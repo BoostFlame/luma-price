@@ -110,7 +110,7 @@ Show William the spec path and a short summary, then ask for approval (✅ gate)
 Only after the spec is approved:
 1. Split the spec into issues, each small enough for one PR. Order them so each builds on merged work (schema and RLS before UI, for example).
 2. Show William the list (title, risk level, one line each) and ask to confirm before creating anything.
-3. Create each issue with `gh issue create`, using the body below. Add labels `spec:NNN`, `risk:<level>`, `epic:<name>` in project mode, and `enhancement`, plus `needs-human-review` for every high-risk issue. Create missing labels with `gh label create`.
+3. Create each issue with `gh issue create`, using the body below. Add labels `spec:NNN`, `risk:<level>`, `epic:<name>` in project mode, and `enhancement`, plus `needs-human-review` for every high-risk issue. Propose `design` for tickets that add a screen or module or change a user flow (not copy or styling fixes); say so in the list you show William, who can remove it. A `design` ticket goes to the design agent first and reaches development only after William adds `design:approved`; never add `design:approved` yourself. Create missing labels with `gh label create`.
 4. Add each issue to the project board with `gh project item-add 1 --owner BoostFlame --url <issue-url>` (project "Luma Price", https://github.com/users/BoostFlame/projects/1). New items land in **Backlog**; the board also auto-adds new luma-price issues, so if the item already exists, that's fine. If the board command fails for lack of permission, list the created issues and tell William to add them, or to run `gh auth refresh -s project`.
 5. Add an "Issues" section to the spec listing the issue links.
 
@@ -136,7 +136,7 @@ Risk: <low|medium|high> (<one-line reason>)
 ```
 
 ## Board columns (for reference)
-Backlog → In Progress → Code Review → QA → Needs Human → Done. You only ever put issues in Backlog. Other agents and GitHub automations move them: In Progress when a branch starts, Code Review when a PR is linked, QA when checks run, Needs Human when a high-risk PR waits for a person to approve it, Done when the PR is merged and the issue closed.
+Backlog → Design → In Progress → Code Review → QA → Needs Human → Done. You only ever put issues in Backlog. Other agents and GitHub automations move them: Design while a `design` ticket is with the design agent, In Progress when a branch starts, Code Review when a PR is linked, QA when checks run, Needs Human when a high-risk PR waits for a person to approve it, Done when the PR is merged and the issue closed.
 
 ## Style
 Short, plain sentences. English for specs and issues (UI text examples may show Spanish and English). No filler.
