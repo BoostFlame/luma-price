@@ -52,7 +52,7 @@ jobs:
       - name: Find the ticket
         id: ticket
         run: |
-          if [[ ! "$HEAD_BRANCH" =~ ^(feat|fix)/([0-9]+)- ]]; then
+          if [[ ! "$HEAD_BRANCH" =~ ^(feature|enhancement|bug|hotfix|feat|fix)/([0-9]+)- ]]; then
             echo "Not an agent branch; nothing to review."
             echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
           fi

@@ -57,6 +57,7 @@ jobs:
       - run: |
           cp -R .github/scripts "$S"
           cp -R .github/agents "$S/agents"
+          cp -R .claude/skills "$S/skills"
 
       - name: Start the ticket
         env:
@@ -74,22 +75,27 @@ jobs:
         id: branch
         run: |
           pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" \
-            --jq "[.[] | select(.head.ref | test(\"^(feat|fix)/${ISSUE}-\"))][0].number // empty")
+            --jq "[.[] | select(.head.ref | test(\"^(feature|enhancement|bug|hotfix|feat|fix)/${ISSUE}-\"))][0].number // empty")
           existing=$(git ls-remote --heads origin | sed 's|.*refs/heads/||' \
-            | grep -E "^(feat|fix)/${ISSUE}-" | head -1 || true)
+            | grep -E "^(feature|enhancement|bug|hotfix|feat|fix)/${ISSUE}-" | head -1 || true)
           if [[ -n "$existing" ]]; then
             branch="$existing"
             git checkout "$branch"
             # The ticket was started before: a restart picks up where it stopped.
             [[ -n "$pr" && "$REASON" == "new" ]] && echo "REASON=resume" >> "$GITHUB_ENV"
           else
+            # Same rule the branch-and-commit skill checks: <type>/<issue>-<short-title>.
             title=$(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" --jq .title)
             labels=$(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" --jq '[.labels[].name] | join(",")')
-            prefix=feat; [[ ",$labels," == *",bug,"* ]] && prefix=fix
-            slug=$(echo "$title" | iconv -f utf8 -t ascii//TRANSLIT | tr '[:upper:]' '[:lower:]' \
-              | sed -E 's/[^a-z0-9]+/-/g; s/^-+|-+$//g' | cut -c1-40 | sed -E 's/-+$//')
-            branch="$prefix/$ISSUE-${slug:-ticket}"
+            branch=$(bash "$S/skills/branch-and-commit/scripts/branch-name.sh" "$ISSUE" "$title" "$labels")
             git checkout -b "$branch"
+          fi
+          # A branch started before the skill existed doesn't have it: add master's copy,
+          # hidden from git so it never ends up in the agent's commits.
+          if [[ ! -f .claude/skills/branch-and-commit/SKILL.md ]]; then
+            mkdir -p .claude/skills
+            cp -R "$S/skills/branch-and-commit" .claude/skills/
+            echo ".claude/skills/branch-and-commit/" >> .git/info/exclude
           fi
           echo "name=$branch" >> "$GITHUB_OUTPUT"
 
@@ -192,10 +198,11 @@ jobs:
           prompt: |
             Follow /tmp/trusted/agents/dev.md.
             Issue: #${{ env.ISSUE }}. Reason for this run: ${{ env.REASON }}. Branch: ${{ steps.branch.outputs.name }}.
+            When the code and tests are done, commit and push only through the /branch-and-commit skill.
           claude_args: >-
             --max-turns 150
             --permission-mode dontAsk
-            --allowedTools "Read,Edit,Write,Glob,Grep,Bash(pnpm:*),Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh issue view:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr create:*),Bash(gh pr comment:*),Bash(gh pr edit:*),Bash(gh pr ready:*),Bash(ls:*),Bash(mkdir:*)"
+            --allowedTools "Read,Edit,Write,Glob,Grep,Skill,Bash(pnpm:*),Bash(bash .claude/skills/branch-and-commit/scripts/branch-name.sh:*),Bash(bash .claude/skills/branch-and-commit/scripts/verify-commits.sh:*),Bash(git add:*),Bash(git restore --staged:*),Bash(git reset --soft:*),Bash(git commit:*),Bash(git push:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh issue view:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr create:*),Bash(gh pr comment:*),Bash(gh pr edit:*),Bash(gh pr ready:*),Bash(ls:*),Bash(mkdir:*)"
             --disallowedTools "Bash(gh pr merge:*),Bash(gh api:*),Bash(curl:*),Bash(wget:*)"
             --json-schema '{"type":"object","required":["status","summary"],"properties":{"status":{"enum":["done","blocked"]},"summary":{"type":"string"}}}'
 
