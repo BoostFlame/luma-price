@@ -1,0 +1,125 @@
+# Review agent: runs when CI passes on an agent branch. Posts findings and sends the
+# ticket back to the dev agent, or approves and starts QA. Caps at 3 review rounds.
+name: Agent · Review
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+concurrency:
+  group: agent-review-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+  actions: write
+  id-token: write
+
+jobs:
+  review:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PROJECTS_TOKEN: ${{ secrets.PROJECTS_TOKEN }}
+      PROJECT_NUMBER: ${{ vars.PROJECT_NUMBER }}
+      HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      S: /tmp/trusted-scripts
+    steps:
+      # Scripts come from master, never from the PR branch, because they run with secrets.
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+      - run: cp -R .github/scripts "$S"
+
+      - name: Find the ticket
+        id: ticket
+        run: |
+          if [[ ! "$HEAD_BRANCH" =~ ^(feat|fix)/([0-9]+)- ]]; then
+            echo "Not an agent branch; nothing to review."
+            echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          issue="${BASH_REMATCH[2]}"
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=$GITHUB_REPOSITORY_OWNER:$HEAD_BRANCH" --jq '.[0].number // empty')
+          [[ -n "$pr" ]] || { echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0; }
+          risk=$(gh api "repos/$GITHUB_REPOSITORY/issues/$issue" \
+            --jq '[.labels[].name | select(startswith("risk:")) | ltrimstr("risk:")][0] // "high"')
+          rounds=$("$S/rounds.sh" "$pr" review)
+          {
+            echo "skip=false"; echo "issue=$issue"; echo "pr=$pr"; echo "risk=$risk"; echo "rounds=$rounds"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        if: steps.ticket.outputs.skip == 'false'
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+
+      - name: Review agent
+        id: claude
+        if: steps.ticket.outputs.skip == 'false'
+        uses: anthropics/claude-code-action@v1
+        env:
+          ISSUE: ${{ steps.ticket.outputs.issue }}
+          RISK: ${{ steps.ticket.outputs.risk }}
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # CI on agent branches is started by the Claude app's pushes.
+          allowed_bots: claude
+          prompt: |
+            Follow .github/agents/review.md.
+            Issue: #${{ steps.ticket.outputs.issue }}. PR: #${{ steps.ticket.outputs.pr }}. Risk label: ${{ steps.ticket.outputs.risk }}.
+          claude_args: >-
+            --max-turns 60
+            --allowedTools "Read,Glob,Grep,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh issue view:*),Bash(gh pr view:*)"
+            --disallowedTools "Edit,Write,Bash(git push:*)"
+            --json-schema '{"type":"object","required":["verdict","risk","findings","summary"],"properties":{"verdict":{"enum":["approve","changes"]},"risk":{"enum":["low","medium","high"]},"summary":{"type":"string"},"findings":{"type":"array","items":{"type":"object","required":["path","line","severity","body"],"properties":{"path":{"type":"string"},"line":{"type":"integer"},"severity":{"enum":["bug","rule","suggestion"]},"body":{"type":"string"}}}}}}'
+
+      - name: Act on the verdict
+        if: steps.ticket.outputs.skip == 'false'
+        env:
+          OUT: ${{ steps.claude.outputs.structured_output }}
+          ISSUE: ${{ steps.ticket.outputs.issue }}
+          PR: ${{ steps.ticket.outputs.pr }}
+          RISK: ${{ steps.ticket.outputs.risk }}
+          ROUNDS: ${{ steps.ticket.outputs.rounds }}
+        run: |
+          if [[ -z "$OUT" ]]; then
+            "$S"/stuck.sh "$ISSUE" "$PR" "Review agent returned no verdict."
+            exit 1
+          fi
+          verdict=$(jq -r .verdict <<<"$OUT")
+          new_risk=$(jq -r .risk <<<"$OUT")
+          round=$((ROUNDS + 1))
+          jq '.findings' <<<"$OUT" > "$RUNNER_TEMP/findings.json"
+          "$S"/post-findings.sh "$PR" "$HEAD_SHA" "$RUNNER_TEMP/findings.json"
+
+          # Risk can only go up: a high-risk diff always needs William.
+          if [[ "$new_risk" == "high" && "$RISK" != "high" ]]; then
+            for n in "$ISSUE" "$PR"; do
+              gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$n/labels" -f "labels[]=needs-human-review" >/dev/null
+            done
+            note=" Risk raised from $RISK to high, so William must approve the merge."
+          fi
+
+          summary=$(jq -r .summary <<<"$OUT")
+          gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$(printf '<!-- agent:review-round -->\n**Review round %s (risk: %s): %s**\n\n%s%s' \
+            "$round" "$new_risk" "$verdict" "$summary" "${note:-}")" >/dev/null
+
+          if [[ "$verdict" == "approve" ]]; then
+            "$S"/board.sh "$ISSUE" "QA"
+            gh workflow run agent-qa.yml -f pr="$PR" -f issue="$ISSUE"
+          elif [[ "$round" -ge 3 ]]; then
+            "$S"/stuck.sh "$ISSUE" "$PR" "Review still has findings after $round rounds."
+          else
+            "$S"/board.sh "$ISSUE" "In Progress"
+            gh workflow run agent-dev.yml -f issue="$ISSUE" -f reason=review
+          fi
