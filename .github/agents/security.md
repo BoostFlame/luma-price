@@ -6,7 +6,7 @@ LumaPrice is a small store's price catalog: Admins edit products and prices and 
 
 ## Read
 1. `CLAUDE.md` (its Security, Money and AI feature rules) and `docs/architecture/overview.md`.
-2. The linked issue (`gh issue view $ISSUE`) and its spec in `docs/specs/`, to know what the change is meant to do.
+2. The linked issue (saved at `/tmp/issue/issue.md`) and its spec in `docs/specs/`, to know what the change is meant to do.
 3. The diff: `git diff origin/master...HEAD`. Read the whole files it touches when you need the context around a change.
 4. The scanner reports in `/tmp/scan/`, made by a separate job on this commit:
    - `gitleaks.json`: secrets found in this PR's commits (values are redacted).

@@ -55,6 +55,7 @@ The **requirements agent** (`.claude/agents/requirements-analyst.md`) is not a G
 | `.github/scripts/rounds.sh` | Counts review, security, QA or design rounds since the ticket last got stuck, using the round markers below. | Design, Review, Security, QA |
 | `.github/scripts/stuck.sh` | Stops the loop: adds `agent-stuck`, comments why with a link to the run, moves the card to Needs Human. | Any workflow on a cap or failure |
 | `.github/scripts/post-findings.sh` | Posts the review or security agent's findings as one PR review with comments on the lines. | Review, Security |
+| `.github/scripts/issue-context.sh` | Saves the ticket's title, labels, body and comments to `/tmp/issue/issue.md` before an agent starts, so the agent reads the ticket from a file instead of calling `gh` (its command list can block that). | Architect, Design, Dev, Review, Security, QA, Answers |
 | `.github/actions/setup/action.yml` | Installs Node 22, pnpm and the project's packages. | CI, Dev, QA |
 
 The agent workflows copy `.github/scripts` and `.github/agents` from `master` to `/tmp/trusted` before anything else, so a PR branch can't change the instructions or scripts that run with secrets.

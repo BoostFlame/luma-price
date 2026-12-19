@@ -111,6 +111,10 @@ jobs:
           rm -rf .claude CLAUDE.md
           git checkout origin/master -- CLAUDE.md .claude 2>/dev/null || git checkout origin/master -- CLAUDE.md
 
+      - name: Save the issue for the agent
+        run: |
+          "$S/issue-context.sh" "$ISSUE" /tmp/issue/issue.md
+
       - name: QA agent
         id: claude
         uses: anthropics/claude-code-action@v1
@@ -122,6 +126,7 @@ jobs:
           allowed_bots: github-actions
           prompt: |
             Follow /tmp/trusted/agents/qa.md.
+            The issue, with its labels and comments, is saved at /tmp/issue/issue.md: read it there.
             Issue: #${{ inputs.issue }}. PR: #${{ inputs.pr }}. App: ${{ env.APP_URL }}. Scripted e2e suite: ${{ steps.e2e.outcome }}.
           claude_args: >-
             --max-turns 100
