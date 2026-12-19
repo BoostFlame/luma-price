@@ -1,6 +1,7 @@
 # QA agent: tests the PR build before merge with Playwright, on a local Supabase with
-# seed data (never production). Pass: merge (low/medium) or Needs Human (high).
-# Bugs: back to the dev agent. Caps at 2 QA rounds.
+# seed data (never production). Started by the security agent on the commit it passed.
+# Pass: merge (low/medium) or Needs Human (high). Bugs: back to the dev agent.
+# Caps at 2 QA rounds.
 name: Agent · QA
 
 on:
@@ -12,6 +13,10 @@ on:
       issue:
         description: Issue number
         required: true
+      sha:
+        description: Commit the security agent passed (defaults to the PR's head)
+        required: false
+        default: ""
 
 concurrency:
   group: agent-qa-${{ inputs.pr }}
@@ -25,6 +30,7 @@ permissions:
 env:
   PR: ${{ inputs.pr }}
   ISSUE: ${{ inputs.issue }}
+  INPUT_SHA: ${{ inputs.sha }}
 
 jobs:
   qa:
@@ -58,7 +64,10 @@ jobs:
         id: ticket
         run: |
           [[ "$PR" =~ ^[0-9]+$ && "$ISSUE" =~ ^[0-9]+$ ]] || { echo "::error::Bad input"; exit 1; }
-          echo "sha=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha)" >> "$GITHUB_OUTPUT"
+          sha="$INPUT_SHA"
+          [[ -z "$sha" || "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Bad sha"; exit 1; }
+          # Test the exact commit review and security passed; the merge gate re-checks it.
+          echo "sha=${sha:-$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha)}" >> "$GITHUB_OUTPUT"
           echo "rounds=$("$S/rounds.sh" "$PR" qa)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v7
@@ -192,12 +201,21 @@ jobs:
             if grep -qxE 'needs-human-review|risk:high' <<<"$labels"; then
               "$S/board.sh" "$ISSUE" "Needs Human"
               gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" \
-                -f body="@$GITHUB_REPOSITORY_OWNER this high-risk PR passed review and QA. It needs your approval to merge." >/dev/null
+                -f body="@$GITHUB_REPOSITORY_OWNER this high-risk PR passed review, security and QA. It needs your approval to merge." >/dev/null
             else
               # No branch protection on this plan, so check the gate here: merge only the
-              # exact commit QA tested, and only if all five required checks passed on it.
+              # exact commit QA tested, only if the security workflow passed that commit
+              # (its marker, posted only by the Actions bot, not by an agent), and only if
+              # all five required checks passed on it.
               head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha)
               [[ "$head" == "$SHA" ]] || { echo "::error::PR changed after QA ($SHA -> $head)"; exit 1; }
+              secured=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments?per_page=100" --paginate --jq \
+                "[.[] | select(.user.login == \"github-actions[bot]\") | select(.body | contains(\"<!-- agent:security-pass:$SHA -->\"))] | length" \
+                | awk '{s+=$1} END {print s+0}')
+              if [[ "$secured" -eq 0 ]]; then
+                echo "::error::The security agent hasn't passed $SHA"
+                exit 1
+              fi
               passed=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs?per_page=100" --jq \
                 '[.check_runs[] | select(.name | IN("lint","typecheck","unit","e2e","build")) | select(.conclusion == "success") | .name] | unique | length')
               if [[ "$passed" -ne 5 ]]; then

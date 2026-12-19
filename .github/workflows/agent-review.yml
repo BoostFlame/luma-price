@@ -1,5 +1,6 @@
 # Review agent: runs when CI passes on an agent branch. Posts findings and sends the
-# ticket back to the dev agent, or approves and starts QA. Caps at 3 review rounds.
+# ticket back to the dev agent, or approves and starts the security agent on the same
+# commit (which starts QA if it's clean). Caps at 3 review rounds.
 name: Agent · Review
 
 on:
@@ -156,8 +157,8 @@ jobs:
             "$round" "$new_risk" "$verdict" "$summary")" >/dev/null
 
           if [[ "$verdict" == "approve" ]]; then
-            "$S/board.sh" "$ISSUE" "QA"
-            gh workflow run agent-qa.yml -f pr="$PR" -f issue="$ISSUE"
+            # The card stays in Code Review while the security agent checks this commit.
+            gh workflow run agent-security.yml -f pr="$PR" -f issue="$ISSUE" -f sha="$HEAD_SHA"
           elif [[ "$round" -ge 3 ]]; then
             "$S/stuck.sh" "$ISSUE" "$PR" "Review still has findings after $round rounds."
           else
