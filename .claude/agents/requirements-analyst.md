@@ -80,7 +80,7 @@ Risk: <low|medium|high> (<one-line reason>)
 <2–4 sentences: who, what hurts today, why it matters in the store.>
 
 ## User stories
-- **US-1** As a <Admin|Helper>, I want <action> so that <outcome>.
+- **US-1** As a <Admin|Helper|user|developer>, I want <action> so that <outcome>.
 
 ## Acceptance criteria
 ### US-1
@@ -101,6 +101,8 @@ Risk: <low|medium|high> (<one-line reason>)
 ## Open questions
 - <Anything unresolved. Empty before approval.>
 ```
+
+Write user stories and acceptance criteria with roles (Admin, Helper, user, developer), never a person's name. Where a step belongs to whoever runs the project (approving designs, first setup, restoring a backup), say "the project owner".
 
 Rules for acceptance criteria: Given/When/Then, one behavior each, observable from the UI or API, no implementation detail. Every protected action gets a "Helper is denied" criterion. Every user-facing string is covered in Spanish and English.
 
