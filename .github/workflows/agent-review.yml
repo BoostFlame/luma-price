@@ -82,6 +82,11 @@ jobs:
           rm -rf .claude CLAUDE.md
           git checkout origin/master -- CLAUDE.md .claude 2>/dev/null || git checkout origin/master -- CLAUDE.md
 
+      - name: Save the issue for the agent
+        if: steps.ticket.outputs.skip == 'false'
+        run: |
+          "$S/issue-context.sh" "${{ steps.ticket.outputs.issue }}" /tmp/issue/issue.md
+
       - name: Review agent
         id: claude
         if: steps.ticket.outputs.skip == 'false'
@@ -97,6 +102,7 @@ jobs:
           allowed_bots: claude
           prompt: |
             Follow /tmp/trusted/agents/review.md.
+            The issue, with its labels and comments, is saved at /tmp/issue/issue.md: read it there.
             Issue: #${{ steps.ticket.outputs.issue }}. PR: #${{ steps.ticket.outputs.pr }}. Risk label: ${{ steps.ticket.outputs.risk }}.
           claude_args: >-
             --max-turns 60

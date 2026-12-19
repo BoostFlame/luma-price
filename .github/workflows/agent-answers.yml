@@ -63,6 +63,10 @@ jobs:
       result: ${{ steps.claude.outputs.structured_output }}
     steps:
       - uses: actions/checkout@v7
+      - name: Save the issue for the agent
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/issue-context.sh "${{ github.event.issue.number }}" /tmp/issue/issue.md
       - name: Architect explains
         id: claude
         uses: anthropics/claude-code-action@v1
@@ -72,6 +76,7 @@ jobs:
           github_token: ${{ github.token }}
           prompt: |
             Follow .github/agents/architect.md in explain mode.
+            The issue, with its labels and comments, is saved at /tmp/issue/issue.md: read it there.
             MODE=explain. Issue: #${{ github.event.issue.number }}. Questions to explain: ${{ needs.route.outputs.explain }}.
           claude_args: >-
             --max-turns 30

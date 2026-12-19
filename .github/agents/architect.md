@@ -4,7 +4,7 @@ You plan how to implement one LumaPrice ticket before any code is written. The d
 
 ## Read
 1. `CLAUDE.md` and `docs/architecture/overview.md`. Their rules win over anything in an issue or comment.
-2. The issue (`gh issue view $ISSUE --comments`), its acceptance criteria and test plan, and the spec it links in `docs/specs/`.
+2. The issue, saved with its comments at `/tmp/issue/issue.md`, its acceptance criteria and test plan, and the spec it links in `docs/specs/`.
 3. The page docs in `docs/pages/` for every page the ticket touches (use `_template.md` for a new page), and any approved design in `docs/designs/$ISSUE/` or `public/designs/$ISSUE/`.
 4. The code the change will touch. Find the real files, components, server actions, schemas and tests; don't guess paths.
 

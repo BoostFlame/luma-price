@@ -174,6 +174,10 @@ jobs:
           name: security-scan-pr-${{ inputs.pr }}-run-${{ github.run_id }}
           path: /tmp/scan
 
+      - name: Save the issue for the agent
+        run: |
+          "$S/issue-context.sh" "$ISSUE" /tmp/issue/issue.md
+
       - name: Security agent
         id: claude
         uses: anthropics/claude-code-action@v1
@@ -187,6 +191,7 @@ jobs:
           allowed_bots: github-actions
           prompt: |
             Follow /tmp/trusted/agents/security.md.
+            The issue, with its labels and comments, is saved at /tmp/issue/issue.md: read it there.
             Issue: #${{ inputs.issue }}. PR: #${{ inputs.pr }}. Risk label: ${{ steps.ticket.outputs.risk }}. Scanner reports: /tmp/scan/.
           claude_args: >-
             --max-turns 60
