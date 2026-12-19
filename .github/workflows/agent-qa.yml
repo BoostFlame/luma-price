@@ -33,6 +33,24 @@ env:
   INPUT_SHA: ${{ inputs.sha }}
 
 jobs:
+  # Posts this run's status comment on the ticket. The agent job has a read-only token,
+  # so this small job, which runs no PR code and no agent, writes it.
+  announce:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+      - name: Post the status comment
+        run: |
+          bash .github/scripts/status.sh "$ISSUE" QA working "Building PR #$PR and testing it like a store worker would."
+
   qa:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -215,6 +233,7 @@ jobs:
               "$S/board.sh" "$ISSUE" "Needs Human"
               gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" \
                 -f body="@$GITHUB_REPOSITORY_OWNER this high-risk PR passed review, security and QA. It needs your approval to merge." >/dev/null
+              "$S/status.sh" "$ISSUE" QA waiting "PR #$PR passed QA. It's high risk, so it needs your approval to merge."
             else
               # No branch protection on this plan, so check the gate here: merge only the
               # exact commit QA tested, only if the security workflow passed that commit
@@ -236,6 +255,7 @@ jobs:
                 exit 1
               fi
               gh api -X PUT "repos/$GITHUB_REPOSITORY/pulls/$PR/merge" -f sha="$SHA" -f merge_method=squash >/dev/null
+              "$S/status.sh" "$ISSUE" QA done "PR #$PR passed QA and was merged."
             fi
           else
             # Bug details also go on the ticket.
@@ -246,6 +266,7 @@ jobs:
             else
               "$S/board.sh" "$ISSUE" "In Progress"
               gh workflow run agent-dev.yml --repo "$GITHUB_REPOSITORY" -f issue="$ISSUE" -f reason=qa
+              "$S/status.sh" "$ISSUE" QA done "QA found bugs in PR #$PR (round $round); sent back to the dev agent."
             fi
           fi
 

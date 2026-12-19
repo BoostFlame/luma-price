@@ -56,6 +56,8 @@ The **requirements agent** (`.claude/agents/requirements-analyst.md`) is not a G
 | `.github/scripts/stuck.sh` | Stops the loop: adds `agent-stuck`, comments why with a link to the run, moves the card to Needs Human. | Any workflow on a cap or failure |
 | `.github/scripts/post-findings.sh` | Posts the review or security agent's findings as one PR review with comments on the lines. | Review, Security |
 | `.github/scripts/issue-context.sh` | Saves the ticket's title, labels, body and comments to `/tmp/issue/issue.md` before an agent starts, so the agent reads the ticket from a file instead of calling `gh` (its command list can block that). | Architect, Design, Dev, Review, Security, QA, Answers |
+| `.github/scripts/status.sh` | Creates or edits this run's status comment on the ticket: sets the state (working, waiting, done, stopped) and adds a timestamped line. `stuck.sh` calls it to mark the run stopped. | Every agent workflow, `stuck.sh` |
+| `.github/scripts/progress.sh` | The one command design and dev agents (and the architect) may run to add a progress line to the status comment. | Design, Dev |
 | `.github/scripts/show-denials.sh` | After each agent run, lists any command the agent's allowlist blocked, as a warning on the run and in its summary. | Every agent workflow |
 | `.github/actions/setup/action.yml` | Installs Node 22, pnpm and the project's packages. | CI, Dev, QA |
 
@@ -75,6 +77,7 @@ Workflows find their place on a ticket by hidden HTML comments at the top of bot
 | `<!-- agent:security-round -->` | Security | One security round (counted, max 2) |
 | `<!-- agent:security-pass:<commit> -->` | Security (Actions bot only) | Security passed that exact commit. QA merges only a commit with this marker; one posted by any other account doesn't count |
 | `<!-- agent:qa-round -->` | QA | One QA round (counted, max 2) |
+| `<!-- agent:status agent=<name> run=<id> attempt=<n> -->` | `status.sh` (every agent workflow) | This run's status comment on the ticket. Later steps find it by this marker and edit it |
 | `<!-- agent:stuck -->` | `stuck.sh` | The loop stopped; round counts restart after this comment |
 
 ## Where Claude is plugged in
@@ -108,6 +111,7 @@ With `risk:high` it would stop twice for William: to add `plan:approved` after s
 | Review approved but the card is still in Code Review | Actions tab: `Agent · Security`. Did it stop because a newer push arrived? | Wait for the newer push's run, or look at the security round comment on the PR |
 | Security comment says a scanner "FAILED to run" | The `scan` job log in that run | Usually a download or network blip; the agent still reviewed the code. Re-run the workflow if you want the scanner's result |
 | QA passed but didn't merge: "security agent hasn't passed" | The PR's security round comments | The tested commit wasn't the one Security passed (a newer push). The newer run will finish the job |
+| Want to know what an agent is doing now | The ⏳ status comment on the ticket | Nothing to fix; it updates as the run goes, and links the run log |
 | `agent-stuck` label | The stuck comment says why and links the run log | Fix the cause, add `agent:go` again (round counts reset) |
 | Card in Needs Human | The newest bot comment on the ticket or PR | Answer the questions, add `plan:approved` / `design:approved`, or merge a high-risk PR |
 | Card didn't move but the run passed | `board.sh` step in the run log | Check `PROJECTS_TOKEN` and that the board has the column names listed in [agent-workflow.md](../agent-workflow.md) |

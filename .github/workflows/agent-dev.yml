@@ -70,6 +70,7 @@ jobs:
             gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$ISSUE/labels/agent-stuck" || true
           fi
           "$S/board.sh" "$ISSUE" "In Progress"
+          "$S/status.sh" "$ISSUE" Dev working "Started (reason: $REASON)."
 
       - name: Pick the branch
         id: branch
@@ -119,11 +120,18 @@ jobs:
           need=false
           [[ "$risk" != "low" && "$plans" -eq 0 && "$REASON" =~ ^(new|design|answers)$ ]] && need=true
           { echo "risk=$risk"; echo "asked=$asked"; echo "need=$need"; } >> "$GITHUB_OUTPUT"
+          if [[ "$need" == "true" ]]; then
+            "$S/status.sh" "$ISSUE" Dev working "The architect is planning first (risk: $risk)."
+          else
+            "$S/status.sh" "$ISSUE" Dev working "The dev agent is starting (risk: $risk)."
+          fi
 
       - name: Architect agent
         id: architect
         if: steps.plan.outputs.need == 'true'
         uses: anthropics/claude-code-action@v1
+        env:
+          AGENT_NAME: Dev
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # Read-only token: the architect can't push, comment or merge.
@@ -132,13 +140,13 @@ jobs:
           prompt: |
             Follow /tmp/trusted/agents/architect.md.
             Also follow the shell rules in /tmp/trusted/agents/shell-rules.md.
-            Workspace: ${{ github.workspace }}. Commands you can run: `gh issue view`, `git log`, `git show`.
+            Workspace: ${{ github.workspace }}. Commands you can run: `gh issue view`, `git log`, `git show`, `bash /tmp/trusted/progress.sh`.
             The issue, with its labels and comments, is saved at /tmp/issue/issue.md: read it there.
             Issue: #${{ env.ISSUE }}. Risk: ${{ steps.plan.outputs.risk }}. Question rounds answered so far: ${{ steps.plan.outputs.asked }} (ROUND is that plus 1).
           claude_args: >-
             --max-turns 60
             --permission-mode dontAsk
-            --allowedTools "Read,Glob,Grep,Bash(gh issue view:*),Bash(git log:*),Bash(git show:*)"
+            --allowedTools "Read,Glob,Grep,Bash(gh issue view:*),Bash(git log:*),Bash(git show:*),Bash(bash /tmp/trusted/progress.sh:*)"
             --disallowedTools "Edit,Write,Bash(git push:*)"
             --json-schema '{"type":"object","required":["status","summary","files","steps","risks","tests","assumptions","questions"],"properties":{"status":{"enum":["ready","blocked"]},"summary":{"type":"string"},"files":{"type":"array","items":{"type":"object","required":["path","change"],"properties":{"path":{"type":"string"},"change":{"type":"string"}}}},"steps":{"type":"array","items":{"type":"string"}},"risks":{"type":"array","items":{"type":"string"}},"tests":{"type":"array","items":{"type":"string"}},"assumptions":{"type":"array","items":{"type":"string"}},"questions":{"type":"array","items":{"type":"object","required":["question","options","recommendation","why"],"properties":{"question":{"type":"string"},"options":{"type":"array","items":{"type":"string"}},"recommendation":{"type":"string"},"why":{"type":"string"}}}}}}'
 
@@ -173,6 +181,7 @@ jobs:
             gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" -f body="$(printf '<!-- agent:plan-questions -->\n**Before I plan this ticket, I need %s answer(s)** (round %s of 2)\n\n%s\n\n---\n@%s reply in this thread:\n- **OK to all** to accept every recommendation\n- or answer by number, for example **2: only Admins**\n- or **explain 2** if a question is unclear, and I will explain it with an example' \
               "$(jq '.questions | length' <<<"$OUT")" "$((ASKED + 1))" "$questions" "$GITHUB_REPOSITORY_OWNER")" >/dev/null
             "$S/board.sh" "$ISSUE" "Needs Human"
+            "$S/status.sh" "$ISSUE" Dev waiting "The architect has questions for you below."
             echo "wait=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -193,7 +202,10 @@ jobs:
             gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" \
               -f body="@$GITHUB_REPOSITORY_OWNER this high-risk ticket has a plan ready. Comment with changes, then add the \`plan:approved\` label to start the build." >/dev/null
             "$S/board.sh" "$ISSUE" "Needs Human"
+            "$S/status.sh" "$ISSUE" Dev waiting "The plan is posted below. Add plan:approved to start the build."
             echo "wait=true" >> "$GITHUB_OUTPUT"
+          else
+            "$S/status.sh" "$ISSUE" Dev working "The plan is posted below; the dev agent is building it."
           fi
 
       - name: Dev agent
@@ -204,6 +216,7 @@ jobs:
           BRANCH: ${{ steps.branch.outputs.name }}
           # The only branch the agent's push can update.
           CLAUDE_PUSH_BRANCH: ${{ steps.branch.outputs.name }}
+          AGENT_NAME: Dev
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # Review, security and QA restart this workflow through workflow_dispatch.
@@ -211,14 +224,14 @@ jobs:
           prompt: |
             Follow /tmp/trusted/agents/dev.md.
             Also follow the shell rules in /tmp/trusted/agents/shell-rules.md.
-            Workspace: ${{ github.workspace }}. Commands you can run: `pnpm`, `bash .claude/skills/branch-and-commit/scripts/branch-name.sh`, `bash .claude/skills/branch-and-commit/scripts/verify-commits.sh`, `git add`, `git restore --staged`, `git reset --soft`, `git rm -r public/designs/`, `git commit`, `git push`, `git status`, `git diff`, `git log`, `git show`, `gh issue view`, `gh pr view`, `gh pr diff`, `gh pr create`, `gh pr comment`, `gh pr edit`, `gh pr ready`, `ls`, `mkdir`.
+            Workspace: ${{ github.workspace }}. Commands you can run: `pnpm`, `bash .claude/skills/branch-and-commit/scripts/branch-name.sh`, `bash .claude/skills/branch-and-commit/scripts/verify-commits.sh`, `git add`, `git restore --staged`, `git reset --soft`, `git rm -r public/designs/`, `git commit`, `git push`, `git status`, `git diff`, `git log`, `git show`, `gh issue view`, `gh pr view`, `gh pr diff`, `gh pr create`, `gh pr comment`, `gh pr edit`, `gh pr ready`, `ls`, `mkdir`, `bash /tmp/trusted/progress.sh`.
             The issue, with its labels and comments, is saved at /tmp/issue/issue.md: read it there.
             Issue: #${{ env.ISSUE }}. Reason for this run: ${{ env.REASON }}. Branch: ${{ steps.branch.outputs.name }}.
             When the code and tests are done, commit and push only through the /branch-and-commit skill.
           claude_args: >-
             --max-turns 150
             --permission-mode dontAsk
-            --allowedTools "Read,Edit,Write,Glob,Grep,Skill,Bash(pnpm:*),Bash(bash .claude/skills/branch-and-commit/scripts/branch-name.sh:*),Bash(bash .claude/skills/branch-and-commit/scripts/verify-commits.sh:*),Bash(git add:*),Bash(git restore --staged:*),Bash(git reset --soft:*),Bash(git rm -r public/designs/:*),Bash(git commit:*),Bash(git push:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh issue view:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr create:*),Bash(gh pr comment:*),Bash(gh pr edit:*),Bash(gh pr ready:*),Bash(ls:*),Bash(mkdir:*)"
+            --allowedTools "Read,Edit,Write,Glob,Grep,Skill,Bash(pnpm:*),Bash(bash .claude/skills/branch-and-commit/scripts/branch-name.sh:*),Bash(bash .claude/skills/branch-and-commit/scripts/verify-commits.sh:*),Bash(git add:*),Bash(git restore --staged:*),Bash(git reset --soft:*),Bash(git rm -r public/designs/:*),Bash(git commit:*),Bash(git push:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh issue view:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr create:*),Bash(gh pr comment:*),Bash(gh pr edit:*),Bash(gh pr ready:*),Bash(ls:*),Bash(mkdir:*),Bash(bash /tmp/trusted/progress.sh:*)"
             --disallowedTools "Bash(gh pr merge:*),Bash(gh api:*),Bash(curl:*),Bash(wget:*)"
             --json-schema '{"type":"object","required":["status","summary"],"properties":{"status":{"enum":["done","blocked"]},"summary":{"type":"string"}}}'
 
@@ -254,6 +267,7 @@ jobs:
             gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$pr/labels" -f "labels[]=$l" >/dev/null
           done
           "$S/board.sh" "$ISSUE" "Code Review"
+          "$S/status.sh" "$ISSUE" Dev done "PR #$pr is ready; moved to Code Review. Review starts when CI passes."
 
       - name: Stop the loop if the agent is blocked or the run failed
         if: failure() || cancelled()

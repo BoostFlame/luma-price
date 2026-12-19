@@ -56,4 +56,5 @@ Agents do the work and return a structured verdict. Plain workflow steps, not th
 ## Using it
 - Start a ticket: add the `agent:go` label (from the card's side panel on the board). The label is removed once the run starts, so you can add it again later.
 - Stop everything: disable the six `Agent ·` workflows under Actions.
+- Follow a run on the ticket: every agent run (design, dev, review, security, QA) posts one status comment on the ticket and keeps editing it. The heading shows the state (⏳ Working, 👀 Waiting for you, ✅ Done, 🛑 Stopped), and below it is a timestamped list of what happened, with a link to the run log. Design and dev agents add their own progress lines while they work; review, security and QA show start and result only, because their agent jobs can't write. A new run gets a new comment.
 - See what an agent did: each PR has one comment per round, marked "Review round N", "Security round N" or "QA round N". QA screenshots and the security scanner reports are run artifacts.
