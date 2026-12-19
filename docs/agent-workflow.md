@@ -3,7 +3,7 @@
 How tickets move on the LumaPrice board, and which agent does what. Approved plan: https://claude.ai/artifact/KhQAWPmWavv9EdTKsNC5qi
 
 ```
-Backlog ──agent:go──▶ In Progress ──PR + CI green──▶ Code Review ──approve──▶ QA ──pass──▶ Done (auto-merge)
+Backlog ──agent:go──▶ In Progress ──PR + CI green──▶ Code Review ──approve──▶ QA ──pass──▶ Done (merged)
                          ▲   ▲                           │                     │  └─pass, high risk─▶ Needs Human ─▶ you merge
                          │   └──── findings (max 3) ─────┘                     │
                          └──────────── bugs (max 2) ───────────────────────────┘
@@ -15,7 +15,7 @@ Agents do the work and return a structured verdict. Plain workflow steps, not th
 |---|---|---|---|
 | `agent-dev.yml` | You add the `agent:go` label, or review/QA send the ticket back | Implements the issue on `feat/<issue>-<slug>` (or `fix/` for `bug` issues), runs lint/typecheck/unit, pushes, opens or updates the PR | Card to Code Review |
 | `agent-review.yml` | `CI` passes on an agent branch | Reviews at the depth for the `risk:` label; can raise risk to high (adds `needs-human-review`) | Findings: post on PR, back to dev. Clean: card to QA, start QA |
-| `agent-qa.yml` | Review approves | Builds the PR, local Supabase with seed data, runs the e2e suite, then walks each acceptance criterion on a phone-size browser (es/en, Admin/Helper) | Pass: auto-merge, or Needs Human if high risk. Bugs: on PR and ticket, back to dev. Bugs elsewhere: new `bug` issue in Backlog |
+| `agent-qa.yml` | Review approves | Builds the PR, local Supabase with seed data, runs the e2e suite, then walks each acceptance criterion on a phone-size browser (es/en, Admin/Helper) | Pass: merge after checking the five checks, or Needs Human if high risk. Bugs: on PR and ticket, back to dev. Bugs elsewhere: new `bug` issue in Backlog |
 
 ## Caps and safety
 - Max 3 review rounds and 2 QA rounds per ticket. A cap, a failed run or a blocked agent labels the ticket `agent-stuck`, moves it to Needs Human and comments why.
@@ -26,15 +26,15 @@ Agents do the work and return a structured verdict. Plain workflow steps, not th
 - Jobs that build or run PR code never see the board token or a write token; a separate job acts on the verdict.
 - Any high-risk verdict (or a `risk:high` label) adds `needs-human-review`, and QA never merges those.
 - QA never touches production data; it runs against a local database in the runner.
-- Merges happen only through auto-merge after every required check passes, or by you for `needs-human-review`.
+- The repo has no branch protection (free private plan), so the QA workflow enforces the gate itself: it merges only the exact commit it tested, and only when lint, typecheck, unit, e2e and build all passed on it. `needs-human-review` PRs are merged by you.
 
 ## One-time setup (William)
 1. **Board**: done. Project 1 under your account, with Status options `Backlog`, `In Progress`, `Code Review`, `QA`, `Needs Human`, `Done`. The workflows use project 1 unless you set a `PROJECT_NUMBER` repository variable.
 2. **CI**: the review agent starts when the workflow named `CI` passes, and QA uses `.github/actions/setup` (both from the scaffold PR).
 3. **Secret** `CLAUDE_CODE_OAUTH_TOKEN`: run `claude setup-token` locally (uses your Claude subscription). Or use `ANTHROPIC_API_KEY` and change `claude_code_oauth_token` to `anthropic_api_key` in the three workflows.
-4. **Secret** `PROJECTS_TOKEN`: a classic personal access token with the `project` scope, so workflows can move cards on a personal board.
+4. **Secret** `PROJECTS_TOKEN`: a classic personal access token with the `project` and `repo` scopes. `project` moves cards; `repo` is needed because the cards are issues in a private repo.
 5. **Claude GitHub App** installed on this repo (github.com/apps/claude). Its pushes trigger CI; the default Actions token's don't.
-6. **Settings**: allow auto-merge; protect `master` with the required checks lint, typecheck, unit, e2e, build; create the label `agent:go`.
+6. **Label**: create `agent:go`. No auto-merge setting or branch protection is needed.
 
 ## Using it
 - Start a ticket: add the `agent:go` label (from the card's side panel on the board). The label is removed once the run starts, so you can add it again later.
