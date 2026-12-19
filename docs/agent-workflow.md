@@ -3,11 +3,14 @@
 How tickets move on the LumaPrice board, and which agent does what. For a map of every workflow, agent file and script, and what to check when something goes wrong, see [How the agent pipeline fits together](workflow/agent-pipeline.md). Approved plan: https://claude.ai/artifact/KhQAWPmWavv9EdTKsNC5qi
 
 ```
-Backlog ──agent:go──▶ In Progress ──PR + CI green──▶ Code Review ──approve──▶ QA ──pass──▶ Done (merged)
-                         ▲   ▲                           │                     │  └─pass, high risk─▶ Needs Human ─▶ you merge
-                         │   └──── findings (max 3) ─────┘                     │
-                         └──────────── bugs (max 2) ───────────────────────────┘
+Backlog ──agent:go──▶ In Progress ──PR + CI green──▶ Code Review ──approve──▶ Security ──clean──▶ QA ──pass──▶ Done (merged)
+                       ▲  ▲  ▲                           │                       │                │  └─pass, high risk─▶ Needs Human ─▶ you merge
+                       │  │  └── findings (max 3) ───────┘                       │                │
+                       │  └── vulnerabilities (max 2) ───────────────────────────┘                │
+                       └── bugs (max 2) ──────────────────────────────────────────────────────────┘
 ```
+
+Security is a step, not a board column: the card stays in Code Review until the security agent passes it, then moves to QA.
 
 Tickets labelled `design` first go through a design loop: `agent:go` starts the design agent, which makes a clickable phone-size prototype on a draft PR and posts screenshots on the ticket, then parks it in Needs Human. Comment on the ticket for another round (max 3), or refine it in Claude Design and attach the exported images or HTML. Add `design:approved` to hand it to the dev agent, which builds from the design on the same branch and marks the PR ready.
 
@@ -24,30 +27,33 @@ Agents do the work and return a structured verdict. Plain workflow steps, not th
 | Workflow | Starts when | Does | Then |
 |---|---|---|---|
 | `agent-design.yml` | `agent:go` on a `design` ticket, or your comment on it before approval | Prototype in `public/designs/<issue>/` (served by the PR preview), screenshots in `docs/designs/<issue>/screens/`, draft PR | Card to Needs Human for your feedback |
-| `agent-dev.yml` | You add `agent:go` (non-design tickets), `design:approved` or `plan:approved`, or review/QA send the ticket back | Architect plan first for medium/high risk (high waits for `plan:approved`), then implements the issue, runs lint/typecheck/unit, and commits and pushes with the `branch-and-commit` skill on `<type>/<issue>-<short-title>` (see [Branches and commits](workflow/sdlc.md#branches-and-commits)), then opens or updates the PR | Card to Code Review. Leaves a handoff note on the PR: what changed, risky spots, suggested test areas |
-| `agent-review.yml` | `CI` passes on an agent branch | Reviews at the depth for the `risk:` label; can raise risk to high (adds `needs-human-review`) | Findings: post on PR, back to dev. Clean: card to QA, start QA |
-| `agent-qa.yml` | Review approves | Builds the PR, local Supabase with seed data, runs the e2e suite, then writes its own test cases from the spec and the PR diff, adds the dev's risky spots as hints only, and walks them on a phone-size browser (es/en, Admin/Helper) | Pass: merge after checking the five checks, or Needs Human if high risk. Bugs: on PR and ticket, back to dev. Bugs elsewhere: new `bug` issue in Backlog |
+| `agent-dev.yml` | You add `agent:go` (non-design tickets), `design:approved` or `plan:approved`, or review, security or QA send the ticket back | Architect plan first for medium/high risk (high waits for `plan:approved`), then implements the issue, runs lint/typecheck/unit, and commits and pushes with the `branch-and-commit` skill on `<type>/<issue>-<short-title>` (see [Branches and commits](workflow/sdlc.md#branches-and-commits)), then opens or updates the PR | Card to Code Review. Leaves a handoff note on the PR: what changed, risky spots, suggested test areas |
+| `agent-review.yml` | `CI` passes on an agent branch | Reviews at the depth for the `risk:` label; can raise risk to high (adds `needs-human-review`) | Findings: post on PR, back to dev. Clean: start the security agent on the same commit |
+| `agent-security.yml` | Review approves | Runs free scanners first (gitleaks for leaked secrets, `pnpm audit` for vulnerable packages, Semgrep for risky code patterns) in a job with no secrets, then the security agent triages their results and checks the diff for weak role checks, RLS gaps, injection, XSS, secrets reaching the browser, unsafe offline caching and AI misuse. Read-only, like the architect. Can raise risk to high | Vulnerabilities: post on PR, back to dev. Clean: card to QA, start QA on the same commit. Scanner hits it judged false positives are listed in its comment |
+| `agent-qa.yml` | Security passes | Builds the PR, local Supabase with seed data, runs the e2e suite, then writes its own test cases from the spec and the PR diff, adds the dev's risky spots as hints only, and walks them on a phone-size browser (es/en, Admin/Helper) | Pass: merge after checking that Security passed this exact commit and the five checks did, or Needs Human if high risk. Bugs: on PR and ticket, back to dev. Bugs elsewhere: new `bug` issue in Backlog |
 
 ## Caps and safety
-- Max 3 review rounds and 2 QA rounds per ticket. A cap, a failed run or a blocked agent labels the ticket `agent-stuck`, moves it to Needs Human and comments why.
-- One run per ticket at a time. Tickets can run side by side, so start one at a time to keep cost and branch conflicts low. Timeouts: dev 45 min, review 20, QA 30, plus `--max-turns` on every run.
+- Max 3 review rounds, 2 security rounds and 2 QA rounds per ticket. A cap, a failed run or a blocked agent labels the ticket `agent-stuck`, moves it to Needs Human and comments why.
+- One run per ticket at a time. Tickets can run side by side, so start one at a time to keep cost and branch conflicts low. Timeouts: dev 45 min, review 20, security 30 (10 for scanners, 20 for the agent), QA 30, plus `--max-turns` on every run.
 - Restarting a stuck ticket (add `agent:go` again) clears `agent-stuck`, resets the round caps and picks up the open PR.
-- Review and QA agents get a read-only token and can't edit or push. The dev agent can only push its own branch, and its shell is limited to pnpm, git, the `branch-and-commit` skill's two scripts, and reading issues and PRs.
-- Scripts, agent prompts, `CLAUDE.md` and `.claude/` settings for review and QA come from `master`, never from the PR branch.
+- Review, security and QA agents get a read-only token and can't edit or push. The dev agent can only push its own branch, and its shell is limited to pnpm, git, the `branch-and-commit` skill's two scripts, and reading issues and PRs.
+- Scripts, agent prompts, `CLAUDE.md` and `.claude/` settings for review, security and QA come from `master`, never from the PR branch.
+- The security scanners run in their own job with no secrets and install none of the project's packages, so a bad package in a PR can't reach a key.
 - Jobs that build or run PR code never see the board token or a write token; a separate job acts on the verdict.
 - Any high-risk verdict (or a `risk:high` label) adds `needs-human-review`, and QA never merges those.
 - QA never touches production data; it runs against a local database in the runner.
-- The repo has no branch protection (free private plan), so the QA workflow enforces the gate itself: it merges only the exact commit it tested, and only when lint, typecheck, unit, e2e and build all passed on it. `needs-human-review` PRs are merged by you.
+- The repo has no branch protection (free private plan), so the QA workflow enforces the gate itself: it merges only the exact commit it tested, only when the security workflow passed that commit, and only when lint, typecheck, unit, e2e and build all passed on it. `needs-human-review` PRs are merged by you.
 
 ## One-time setup (William)
 1. **Board**: project 1 under your account, with Status options `Backlog`, `Design`, `In Progress`, `Code Review`, `QA`, `Needs Human`, `Done`. The workflows use project 1 unless you set a `PROJECT_NUMBER` repository variable.
 2. **CI**: the review agent starts when the workflow named `CI` passes, and QA uses `.github/actions/setup` (both from the scaffold PR).
-3. **Secret** `CLAUDE_CODE_OAUTH_TOKEN`: run `claude setup-token` locally (uses your Claude subscription). Or use `ANTHROPIC_API_KEY` and change `claude_code_oauth_token` to `anthropic_api_key` in the five `agent-*.yml` workflows.
+3. **Secret** `CLAUDE_CODE_OAUTH_TOKEN`: run `claude setup-token` locally (uses your Claude subscription). Or use `ANTHROPIC_API_KEY` and change `claude_code_oauth_token` to `anthropic_api_key` in the six `agent-*.yml` workflows.
 4. **Secret** `PROJECTS_TOKEN`: a classic personal access token with the `project` and `repo` scopes. `project` moves cards; `repo` is needed because the cards are issues in a private repo.
 5. **Claude GitHub App** installed on this repo (github.com/apps/claude). Its pushes trigger CI; the default Actions token's don't.
-6. **Labels**: create `agent:go` and `design` (the workflows create the others), and the ticket types `feature` and `hotfix` (GitHub already has `bug` and `enhancement`). The type label sets the branch prefix. No auto-merge setting or branch protection is needed.
+6. **Dependabot**: under Settings, Advanced Security, turn on Dependabot alerts and Dependabot security updates (both free). `.github/dependabot.yml` already sets up the monthly update PRs. See [Security checks](operations/security.md).
+7. **Labels**: create `agent:go` and `design` (the workflows create the others), and the ticket types `feature` and `hotfix` (GitHub already has `bug` and `enhancement`). The type label sets the branch prefix. No auto-merge setting or branch protection is needed.
 
 ## Using it
 - Start a ticket: add the `agent:go` label (from the card's side panel on the board). The label is removed once the run starts, so you can add it again later.
-- Stop everything: disable the three `Agent ·` workflows under Actions.
-- See what an agent did: each PR has one comment per round, marked "Review round N" or "QA round N", and QA screenshots as a run artifact.
+- Stop everything: disable the six `Agent ·` workflows under Actions.
+- See what an agent did: each PR has one comment per round, marked "Review round N", "Security round N" or "QA round N". QA screenshots and the security scanner reports are run artifacts.

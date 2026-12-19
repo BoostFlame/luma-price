@@ -102,4 +102,4 @@ Never force-push and never push to `master`.
 
 ## Rework rounds
 
-When review or QA send the ticket back, the earlier commits are already pushed. Apply the same rules to this round's new commits only: a file fixed now may also be in an earlier round's commit, but only once in this round. Use `fix(#<issue>): …` for fixes to findings.
+When review, security or QA send the ticket back, the earlier commits are already pushed. Apply the same rules to this round's new commits only: a file fixed now may also be in an earlier round's commit, but only once in this round. Use `fix(#<issue>): …` for fixes to findings.
