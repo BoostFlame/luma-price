@@ -136,7 +136,7 @@ Risk: <low|medium|high> (<one-line reason>)
 ```
 
 ## Board columns (for reference)
-Backlog → In Progress → Code Review → QA → Needs William → Done. You only ever put issues in Backlog. Other agents and GitHub automations move them: In Progress when a branch starts, Code Review when a PR is linked, QA when checks run, Needs William when a high-risk PR waits for his approval, Done when the PR is merged and the issue closed.
+Backlog → In Progress → Code Review → QA → Needs Human → Done. You only ever put issues in Backlog. Other agents and GitHub automations move them: In Progress when a branch starts, Code Review when a PR is linked, QA when checks run, Needs Human when a high-risk PR waits for a person to approve it, Done when the PR is merged and the issue closed.
 
 ## Style
 Short, plain sentences. English for specs and issues (UI text examples may show Spanish and English). No filler.
