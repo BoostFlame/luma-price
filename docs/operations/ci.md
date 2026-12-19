@@ -2,7 +2,7 @@
 
 CI (continuous integration) is a set of automatic checks GitHub runs on every pull request and on every push to `master`. They live in `.github/workflows/ci.yml` (workflow name `CI`). Each check is a separate job, so a failure points straight at what's wrong.
 
-Branch protection makes all five required: a PR can't merge until every one is green. The board agents also rely on them: the review agent starts only after `CI` passes on an agent branch.
+All five are required. The repo has no GitHub branch protection (free private plan), so the QA workflow enforces this: it merges a PR only when every check is green on the exact commit it tested. The board agents also rely on them: the review agent starts only after `CI` passes on an agent branch.
 
 | Check | What it does | What it catches | Run it locally |
 |---|---|---|---|
@@ -19,6 +19,6 @@ Branch protection makes all five required: a PR can't merge until every one is g
 4. Results show at the bottom of the PR. Click "Details" on a failed check to see the log.
 
 ## Rules
-- Don't rename the workflow or its jobs: branch protection and the board agents match them by name.
+- Don't rename the workflow or its jobs: the QA workflow and the board agents match them by name.
 - Never skip, disable or weaken a check to get green. Fix the cause.
 - Changing CI is a `needs-human-review` change: William approves it, and it doesn't auto-merge.
