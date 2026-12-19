@@ -127,7 +127,7 @@ jobs:
             --permission-mode dontAsk
             --allowedTools "Read,Glob,Grep,Bash(gh issue view:*),Bash(git log:*),Bash(git show:*)"
             --disallowedTools "Edit,Write,Bash(git push:*)"
-            --json-schema '{"type":"object","required":["status","summary","files","steps","risks","tests","assumptions","questions"],"properties":{"status":{"enum":["ready","blocked"]},"summary":{"type":"string"},"files":{"type":"array","items":{"type":"object","required":["path","change"],"properties":{"path":{"type":"string"},"change":{"type":"string"}}}},"steps":{"type":"array","items":{"type":"string"}},"risks":{"type":"array","items":{"type":"string"}},"tests":{"type":"array","items":{"type":"string"}},"assumptions":{"type":"array","items":{"type":"string"}},"questions":{"type":"array","items":{"type":"string"}}}}'
+            --json-schema '{"type":"object","required":["status","summary","files","steps","risks","tests","assumptions","questions"],"properties":{"status":{"enum":["ready","blocked"]},"summary":{"type":"string"},"files":{"type":"array","items":{"type":"object","required":["path","change"],"properties":{"path":{"type":"string"},"change":{"type":"string"}}}},"steps":{"type":"array","items":{"type":"string"}},"risks":{"type":"array","items":{"type":"string"}},"tests":{"type":"array","items":{"type":"string"}},"assumptions":{"type":"array","items":{"type":"string"}},"questions":{"type":"array","items":{"type":"object","required":["question","options","recommendation","why"],"properties":{"question":{"type":"string"},"options":{"type":"array","items":{"type":"string"}},"recommendation":{"type":"string"},"why":{"type":"string"}}}}}}'
 
       - name: Post the plan
         id: post_plan
@@ -146,9 +146,13 @@ jobs:
               echo "The architect still has blocking questions after 2 rounds of answers." > "$RUNNER_TEMP/summary.txt"
               exit 1
             fi
-            questions=$(jq -r '.questions | to_entries | map("\(.key + 1). \(.value)") | join("\n")' <<<"$OUT")
-            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" -f body="$(printf '<!-- agent:plan-questions -->\n**The architect needs a few answers before it can plan** (round %s of 2)\n\n%s\n\n%s\n\n@%s reply here, numbering your answers. The plan starts as soon as you reply.' \
-              "$((ASKED + 1))" "$(jq -r .summary <<<"$OUT")" "$questions" "$GITHUB_REPOSITORY_OWNER")" >/dev/null
+            questions=$(jq -r '.questions | to_entries | map(
+              "**\(.key + 1). \(.value.question)**\n"
+              + "Recommended: **\(.value.recommendation)**. \(.value.why)\n"
+              + (if (.value.options | length) > 0 then "Options: " + (.value.options | join(" · ")) else "" end)
+            ) | join("\n\n")' <<<"$OUT")
+            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" -f body="$(printf '<!-- agent:plan-questions -->\n**Before I plan this ticket, I need %s answer(s)** (round %s of 2)\n\n%s\n\n---\n@%s reply in this thread:\n- **OK to all** to accept every recommendation\n- or answer by number, for example **2: only Admins**\n- or **explain 2** if a question is unclear, and I will explain it with an example' \
+              "$(jq '.questions | length' <<<"$OUT")" "$((ASKED + 1))" "$questions" "$GITHUB_REPOSITORY_OWNER")" >/dev/null
             "$S/board.sh" "$ISSUE" "Needs Human"
             echo "wait=true" >> "$GITHUB_OUTPUT"
             exit 0
