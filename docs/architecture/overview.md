@@ -13,7 +13,7 @@ The app shows a home page in Spanish (at `/`) or English (at `/en`), with a lang
 | Tailwind CSS + shadcn/ui | Styling and ready-made components (buttons, etc.), mobile-first. | `src/app/globals.css`, `src/components/ui/`, `components.json` |
 | Vitest | Unit tests that sit next to the code (`*.test.ts(x)`). | `vitest.config.mts` |
 | Playwright | End-to-end tests in a real browser, on a phone and a desktop screen. | `e2e/`, `playwright.config.ts` |
-| GitHub Actions | Runs the required checks on every PR. See [CI](../operations/ci.md). | `.github/` |
+| GitHub Actions | Runs the required checks and the board agents (review, security, QA) on every PR. See [CI](../operations/ci.md) and [Security checks](../operations/security.md). | `.github/` |
 
 ### Folder map
 
