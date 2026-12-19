@@ -19,15 +19,18 @@ Agents do the work and return a structured verdict. Plain workflow steps, not th
 
 ## Caps and safety
 - Max 3 review rounds and 2 QA rounds per ticket. A cap, a failed run or a blocked agent labels the ticket `agent-stuck`, moves it to Needs William and comments why.
-- One ticket in progress at a time (`agent-dev` concurrency group). Timeouts: dev 45 min, review 20, QA 30, plus `--max-turns` on every run.
-- Review and QA agents can't edit or push. The dev agent can only push its own branch.
-- Scripts that hold secrets always run from `master`, never from the PR branch.
+- One run per ticket at a time. Tickets can run side by side, so start one at a time to keep cost and branch conflicts low. Timeouts: dev 45 min, review 20, QA 30, plus `--max-turns` on every run.
+- Restarting a stuck ticket (add `agent:go` again) clears `agent-stuck`, resets the round caps and picks up the open PR.
+- Review and QA agents get a read-only token and can't edit or push. The dev agent can only push its own branch, and its shell is limited to pnpm, git, and reading issues and PRs.
+- Scripts, agent prompts, `CLAUDE.md` and `.claude/` settings for review and QA come from `master`, never from the PR branch.
+- Jobs that build or run PR code never see the board token or a write token; a separate job acts on the verdict.
+- Any high-risk verdict (or a `risk:high` label) adds `needs-human-review`, and QA never merges those.
 - QA never touches production data; it runs against a local database in the runner.
 - Merges happen only through auto-merge after every required check passes, or by you for `needs-human-review`.
 
 ## One-time setup (William)
-1. **Board**: a project under your account, linked to this repo, with a Status field whose options are exactly `Backlog`, `In Progress`, `Code Review`, `QA`, `Needs William`, `Done`. Turn on the built-in workflows "Item added to project → Backlog" and "Item closed → Done".
-2. **Repository variable** `PROJECT_NUMBER`: the number in the board's URL.
+1. **Board**: done. Project 1 under your account, with Status options `Backlog`, `In Progress`, `Code Review`, `QA`, `Needs William`, `Done`. The workflows use project 1 unless you set a `PROJECT_NUMBER` repository variable.
+2. **CI**: the review agent starts when the workflow named `CI` passes, and QA uses `.github/actions/setup` (both from the scaffold PR).
 3. **Secret** `CLAUDE_CODE_OAUTH_TOKEN`: run `claude setup-token` locally (uses your Claude subscription). Or use `ANTHROPIC_API_KEY` and change `claude_code_oauth_token` to `anthropic_api_key` in the three workflows.
 4. **Secret** `PROJECTS_TOKEN`: a classic personal access token with the `project` scope, so workflows can move cards on a personal board.
 5. **Claude GitHub App** installed on this repo (github.com/apps/claude). Its pushes trigger CI; the default Actions token's don't.

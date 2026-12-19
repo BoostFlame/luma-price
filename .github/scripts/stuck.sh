@@ -5,7 +5,7 @@ set -euo pipefail
 issue="$1"; pr="$2"; reason="$3"
 gh label create agent-stuck --color B60205 --description "Agent loop hit a cap or failed; needs William" --force >/dev/null
 gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$issue/labels" -f "labels[]=agent-stuck" >/dev/null
-body=$(printf '**Agents stopped on this ticket.** %s\n\n@%s please take a look. Run log: %s/%s/actions/runs/%s' \
+body=$(printf '<!-- agent:stuck -->\n**Agents stopped on this ticket.** %s\n\n@%s please take a look. Run log: %s/%s/actions/runs/%s' \
   "$reason" "$GITHUB_REPOSITORY_OWNER" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID")
 gh api -X POST "repos/$GITHUB_REPOSITORY/issues/${pr:-$issue}/comments" -f body="$body" >/dev/null
 "$(dirname "$0")/board.sh" "$issue" "Needs William"
