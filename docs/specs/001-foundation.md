@@ -74,7 +74,7 @@ The app today is a scaffold: a home page in Spanish and English, with lint, test
 - Scripts: `db:migrate` (apply local migrations), `db:types` (generate `src/lib/database.types.ts`). Supabase CLI for local dev; CI starts it with the CLI.
 - Schema: `profiles (id uuid pk → auth.users, email, role enum('admin','helper') default 'helper', active boolean default true, created_at, updated_at)`, created by a trigger on new auth users. SQL helper `is_admin()` (security definer, checks role and active) for later RLS policies. The last-admin guard, invites and role changes belong to epic 002 (Login and roles).
 - First admin: a documented script using the service-role key on William's machine, never in the app.
-- Login: email and password through Supabase Auth; the account's password is set from the invite link (invites come in epic 002). Session refresh in `src/proxy.ts` next to the locale handling.
+- Login: email and password through Supabase Auth (decided 2026-12-19); the account's password is set from the invite link (invites come in epic 002). Session refresh in `src/proxy.ts` next to the locale handling.
 - Deploy order: a `deploy` workflow on push to `master` runs `supabase db push` against production, then triggers the Vercel production deploy (Vercel's own auto-deploy for production turned off). Previews stay on Vercel and use a separate dev Supabase project, or none.
 - Secrets in GitHub and Vercel: Supabase URL, anon key, service-role key (server only), DB connection string (deploy and backup only).
 - Docs to add or update in the same PRs: `docs/development/getting-started.md`, `docs/operations/deploy.md`, `docs/operations/keep-alive.md`, `docs/operations/backups.md`, `docs/architecture/overview.md`, and page docs for sign in, reset password and the shell.
@@ -105,7 +105,6 @@ F1 has no dependencies and can start at once. F2 → F3 and F4 → F5 → F6. F7
 - Products, categories, prices and the currency setting (epics 003 and 004).
 - Search, CSV import, service worker and offline cache (epics 005 to 007).
 - Moving hosting to Cloudflare Workers (before daily store use, separate ticket).
-- Magic-link or social login.
+- Magic-link or social login (William chose email and password, 2026-12-19).
 
 ## Open questions
-- Sign-in method: email and password (recommended: works on a slow connection with no trip to the mail app, and the phone can remember it) or a magic link sent by email each time?
