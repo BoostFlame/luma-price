@@ -27,7 +27,8 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: read
+  # write: the agent pushes its commits to the ticket's branch.
+  contents: write
   issues: write
   pull-requests: write
   id-token: write
