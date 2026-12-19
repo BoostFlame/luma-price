@@ -70,12 +70,12 @@ William approves at the gates marked ✅.
 2. **Tickets**: spec is split into GitHub issues, each small enough for one PR, with acceptance criteria and a test plan.
 3. **Dev**: one branch and one PR per issue. Branch `feat/<issue>-<slug>` or `fix/<issue>-<slug>`. Conventional Commits. PR links the issue and lists how each acceptance criterion is verified.
 4. **Test**: write tests with the code. Unit tests for logic (money, search, permissions); Playwright for every user-facing flow; a role test for every protected action (helper is denied).
-5. **Review and merge**: `main` is protected; required checks are lint, typecheck, unit, e2e and build. Every PR gets an agent review (`/code-review`, plus `/security-review` for auth, data or AI changes).
+5. **Review and merge**: `master` is protected; required checks are lint, typecheck, unit, e2e and build. Every PR gets an agent review (`/code-review`, plus `/security-review` for auth, data or AI changes).
     - **Auto-merge**: the agent turns on auto-merge (squash); GitHub merges only after every required check passes and review findings are fixed.
     - **Human review** ✅: William must approve PRs that touch DB migrations, auth, RLS or other security rules, payments, secrets, or CI and branch-protection config. Label them `needs-human-review` and don't enable auto-merge.
-6. **Deploy**: merge to `main` deploys to production on Vercel; every PR gets a preview URL. Migrations run before the app deploys.
+6. **Deploy**: merge to `master` deploys to production on Vercel; every PR gets a preview URL. Migrations run before the app deploys.
 
-Agents must not: push to `main`, merge before all required checks pass, auto-merge a `needs-human-review` PR, skip or disable tests or weaken checks to get green, change scope without updating the brief, or touch production data.
+Agents must not: push to `master`, merge before all required checks pass, auto-merge a `needs-human-review` PR, skip or disable tests or weaken checks to get green, change scope without updating the brief, or touch production data.
 
 ## Commands
 To be filled in when the app is scaffolded (`dev`, `test`, `test:e2e`, `lint`, `typecheck`, `build`, `db:migrate`).
