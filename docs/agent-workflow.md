@@ -4,7 +4,7 @@ How tickets move on the LumaPrice board, and which agent does what. Approved pla
 
 ```
 Backlog ──agent:go──▶ In Progress ──PR + CI green──▶ Code Review ──approve──▶ QA ──pass──▶ Done (auto-merge)
-                         ▲   ▲                           │                     │  └─pass, high risk─▶ Needs William ─▶ you merge
+                         ▲   ▲                           │                     │  └─pass, high risk─▶ Needs Human ─▶ you merge
                          │   └──── findings (max 3) ─────┘                     │
                          └──────────── bugs (max 2) ───────────────────────────┘
 ```
@@ -15,10 +15,10 @@ Agents do the work and return a structured verdict. Plain workflow steps, not th
 |---|---|---|---|
 | `agent-dev.yml` | You add the `agent:go` label, or review/QA send the ticket back | Implements the issue on `feat/<issue>-<slug>` (or `fix/` for `bug` issues), runs lint/typecheck/unit, pushes, opens or updates the PR | Card to Code Review |
 | `agent-review.yml` | `CI` passes on an agent branch | Reviews at the depth for the `risk:` label; can raise risk to high (adds `needs-human-review`) | Findings: post on PR, back to dev. Clean: card to QA, start QA |
-| `agent-qa.yml` | Review approves | Builds the PR, local Supabase with seed data, runs the e2e suite, then walks each acceptance criterion on a phone-size browser (es/en, Admin/Helper) | Pass: auto-merge, or Needs William if high risk. Bugs: on PR and ticket, back to dev. Bugs elsewhere: new `bug` issue in Backlog |
+| `agent-qa.yml` | Review approves | Builds the PR, local Supabase with seed data, runs the e2e suite, then walks each acceptance criterion on a phone-size browser (es/en, Admin/Helper) | Pass: auto-merge, or Needs Human if high risk. Bugs: on PR and ticket, back to dev. Bugs elsewhere: new `bug` issue in Backlog |
 
 ## Caps and safety
-- Max 3 review rounds and 2 QA rounds per ticket. A cap, a failed run or a blocked agent labels the ticket `agent-stuck`, moves it to Needs William and comments why.
+- Max 3 review rounds and 2 QA rounds per ticket. A cap, a failed run or a blocked agent labels the ticket `agent-stuck`, moves it to Needs Human and comments why.
 - One run per ticket at a time. Tickets can run side by side, so start one at a time to keep cost and branch conflicts low. Timeouts: dev 45 min, review 20, QA 30, plus `--max-turns` on every run.
 - Restarting a stuck ticket (add `agent:go` again) clears `agent-stuck`, resets the round caps and picks up the open PR.
 - Review and QA agents get a read-only token and can't edit or push. The dev agent can only push its own branch, and its shell is limited to pnpm, git, and reading issues and PRs.
@@ -29,7 +29,7 @@ Agents do the work and return a structured verdict. Plain workflow steps, not th
 - Merges happen only through auto-merge after every required check passes, or by you for `needs-human-review`.
 
 ## One-time setup (William)
-1. **Board**: done. Project 1 under your account, with Status options `Backlog`, `In Progress`, `Code Review`, `QA`, `Needs William`, `Done`. The workflows use project 1 unless you set a `PROJECT_NUMBER` repository variable.
+1. **Board**: done. Project 1 under your account, with Status options `Backlog`, `In Progress`, `Code Review`, `QA`, `Needs Human`, `Done`. The workflows use project 1 unless you set a `PROJECT_NUMBER` repository variable.
 2. **CI**: the review agent starts when the workflow named `CI` passes, and QA uses `.github/actions/setup` (both from the scaffold PR).
 3. **Secret** `CLAUDE_CODE_OAUTH_TOKEN`: run `claude setup-token` locally (uses your Claude subscription). Or use `ANTHROPIC_API_KEY` and change `claude_code_oauth_token` to `anthropic_api_key` in the three workflows.
 4. **Secret** `PROJECTS_TOKEN`: a classic personal access token with the `project` scope, so workflows can move cards on a personal board.

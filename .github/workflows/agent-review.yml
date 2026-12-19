@@ -141,7 +141,7 @@ jobs:
           jq '.findings' <<<"$OUT" > "$RUNNER_TEMP/findings.json"
           "$S/post-findings.sh" "$PR" "$HEAD_SHA" "$RUNNER_TEMP/findings.json"
 
-          # Every high-risk PR waits for William: label both the ticket and the PR.
+          # Every high-risk PR waits for a human: label both the ticket and the PR.
           if [[ "$new_risk" == "high" ]]; then
             for n in "$ISSUE" "$PR"; do
               gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$n/labels" \

@@ -1,5 +1,5 @@
 # Dev agent: implements a ticket, pushes its branch, opens the PR, moves the card to Code Review.
-# Starts when William adds the `agent:go` label, or when review/QA send the ticket back.
+# Starts when a person adds the `agent:go` label, or when review/QA send the ticket back.
 name: Agent · Dev
 
 on:

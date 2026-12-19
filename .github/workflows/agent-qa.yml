@@ -1,5 +1,5 @@
 # QA agent: tests the PR build before merge with Playwright, on a local Supabase with
-# seed data (never production). Pass: merge (low/medium) or Needs William (high).
+# seed data (never production). Pass: merge (low/medium) or Needs Human (high).
 # Bugs: back to the dev agent. Caps at 2 QA rounds.
 name: Agent · QA
 
@@ -188,7 +188,7 @@ jobs:
             gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/labels" -f "labels[]=qa-passed" >/dev/null
             labels=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR" --jq '.labels[].name')
             if grep -qxE 'needs-human-review|risk:high' <<<"$labels"; then
-              "$S/board.sh" "$ISSUE" "Needs William"
+              "$S/board.sh" "$ISSUE" "Needs Human"
               gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" \
                 -f body="@$GITHUB_REPOSITORY_OWNER this high-risk PR passed review and QA. It needs your approval to merge." >/dev/null
             else
