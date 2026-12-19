@@ -1,4 +1,6 @@
 # Dev agent: implements a ticket, pushes its branch, opens the PR, moves the card to Code Review.
+# On medium and high-risk tickets an architect agent first posts an implementation plan on
+# the ticket; high-risk plans wait in Needs Human until a person adds `plan:approved`.
 # Starts when a person adds the `agent:go` label (or `design:approved` on a design ticket),
 # or when review/QA send the ticket back. Unapproved design tickets go to agent-design.yml.
 name: Agent · Dev
@@ -33,6 +35,7 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       github.event.label.name == 'design:approved' ||
+      github.event.label.name == 'plan:approved' ||
       (github.event.label.name == 'agent:go' &&
        (!contains(github.event.issue.labels.*.name, 'design') ||
         contains(github.event.issue.labels.*.name, 'design:approved')))
@@ -40,7 +43,7 @@ jobs:
     timeout-minutes: 45
     env:
       ISSUE: ${{ inputs.issue || github.event.issue.number }}
-      REASON: ${{ inputs.reason || (github.event.label.name == 'design:approved' && 'design') || 'new' }}
+      REASON: ${{ inputs.reason || (github.event.label.name == 'design:approved' && 'design') || (github.event.label.name == 'plan:approved' && 'plan') || 'new' }}
       GH_TOKEN: ${{ github.token }}
       PROJECT_NUMBER: ${{ vars.PROJECT_NUMBER || '1' }}
       S: /tmp/trusted
@@ -60,7 +63,7 @@ jobs:
           [[ "$ISSUE" =~ ^[0-9]+$ ]] || { echo "::error::Bad issue number"; exit 1; }
           if [[ "$GITHUB_EVENT_NAME" == "issues" ]]; then
             # Clear the start label so it can be used again, and any earlier stop.
-            [[ "$REASON" == "design" ]] || gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$ISSUE/labels/agent:go" || true
+            [[ "$REASON" == "new" ]] && gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$ISSUE/labels/agent:go" || true
             gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$ISSUE/labels/agent-stuck" || true
           fi
           "$S/board.sh" "$ISSUE" "In Progress"
@@ -91,8 +94,73 @@ jobs:
       - uses: ./.github/actions/setup
         if: hashFiles('.github/actions/setup/action.yml') != ''
 
+      - name: Decide whether the architect plans first
+        id: plan
+        run: |
+          # No risk label counts as high.
+          risk=$(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" \
+            --jq '[.labels[].name | select(startswith("risk:")) | ltrimstr("risk:")][0] // "high"')
+          plans=$(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments?per_page=100" \
+            --jq '[.[] | select(.user.type == "Bot" and (.body | contains("<!-- agent:plan -->")))] | length')
+          need=false
+          [[ "$risk" != "low" && "$plans" -eq 0 && ( "$REASON" == "new" || "$REASON" == "design" ) ]] && need=true
+          echo "risk=$risk" >> "$GITHUB_OUTPUT"
+          echo "need=$need" >> "$GITHUB_OUTPUT"
+
+      - name: Architect agent
+        id: architect
+        if: steps.plan.outputs.need == 'true'
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Read-only token: the architect can't push, comment or merge.
+          github_token: ${{ github.token }}
+          allowed_bots: github-actions
+          prompt: |
+            Follow /tmp/trusted/agents/architect.md.
+            Issue: #${{ env.ISSUE }}. Risk: ${{ steps.plan.outputs.risk }}.
+          claude_args: >-
+            --max-turns 60
+            --permission-mode dontAsk
+            --allowedTools "Read,Glob,Grep,Bash(gh issue view:*),Bash(git log:*),Bash(git show:*)"
+            --disallowedTools "Edit,Write,Bash(git push:*)"
+            --json-schema '{"type":"object","required":["status","summary","files","steps","risks","tests","questions"],"properties":{"status":{"enum":["ready","blocked"]},"summary":{"type":"string"},"files":{"type":"array","items":{"type":"object","required":["path","change"],"properties":{"path":{"type":"string"},"change":{"type":"string"}}}},"steps":{"type":"array","items":{"type":"string"}},"risks":{"type":"array","items":{"type":"string"}},"tests":{"type":"array","items":{"type":"string"}},"questions":{"type":"array","items":{"type":"string"}}}}'
+
+      - name: Post the plan
+        id: post_plan
+        if: steps.plan.outputs.need == 'true'
+        env:
+          OUT: ${{ steps.architect.outputs.structured_output }}
+          RISK: ${{ steps.plan.outputs.risk }}
+          PROJECTS_TOKEN: ${{ secrets.PROJECTS_TOKEN }}
+        run: |
+          [[ -n "$OUT" ]] || { echo "The architect returned no plan." > "$RUNNER_TEMP/summary.txt"; exit 1; }
+          body=$(jq -r --arg risk "$RISK" '
+            def list: if length == 0 then "None." else map("- " + .) | join("\n") end;
+            "<!-- agent:plan -->\n**Implementation plan** (risk: \($risk))\n\n\(.summary)\n\n"
+            + "### Files\n| File | Change |\n|---|---|\n"
+            + (.files | map("| `\(.path)` | \(.change | gsub("\\|"; "/")) |") | join("\n"))
+            + "\n\n### Steps\n" + (.steps | to_entries | map("\(.key + 1). \(.value)") | join("\n"))
+            + "\n\n### Risks\n" + (.risks | list)
+            + "\n\n### Tests\n" + (.tests | list)
+            + "\n\n### Open questions\n" + (.questions | list)' <<<"$OUT")
+          gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" -f body="$body" >/dev/null
+          if [[ "$(jq -r .status <<<"$OUT")" != "ready" ]]; then
+            echo "The architect needs answers before it can plan. See the open questions in the plan comment." > "$RUNNER_TEMP/summary.txt"
+            exit 1
+          fi
+          # High-risk plans wait for a person; medium goes straight to the dev agent.
+          if [[ "$RISK" == "high" ]]; then
+            gh label create plan:approved --color 0E8A16 --description "Architect plan approved; dev agent builds it" --force >/dev/null
+            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" \
+              -f body="@$GITHUB_REPOSITORY_OWNER this high-risk ticket has a plan ready. Comment with changes, then add the \`plan:approved\` label to start the build." >/dev/null
+            "$S/board.sh" "$ISSUE" "Needs Human"
+            echo "wait=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Dev agent
         id: claude
+        if: steps.post_plan.outputs.wait != 'true'
         uses: anthropics/claude-code-action@v1
         env:
           BRANCH: ${{ steps.branch.outputs.name }}
@@ -114,6 +182,7 @@ jobs:
 
       - name: Check the result and move to Code Review
         id: result
+        if: steps.post_plan.outputs.wait != 'true'
         env:
           OUT: ${{ steps.claude.outputs.structured_output }}
           BRANCH: ${{ steps.branch.outputs.name }}
