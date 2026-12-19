@@ -1,0 +1,16 @@
+{
+  "Metadata": {
+    "title": "LumaPrice",
+    "description": "Find any product's price in seconds."
+  },
+  "Home": {
+    "title": "LumaPrice",
+    "tagline": "Find any product's price in seconds.",
+    "comingSoon": "The price catalog is coming soon."
+  },
+  "LocaleSwitcher": {
+    "label": "Language",
+    "es": "Español",
+    "en": "English"
+  }
+}
