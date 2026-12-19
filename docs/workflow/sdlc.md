@@ -1,6 +1,6 @@
 # How work gets done
 
-LumaPrice is built with an AI-native workflow: agents write most of the specs, tickets, code, tests and reviews, and William approves at a few key points (marked ✅). The rules agents follow are in `CLAUDE.md`; this page explains the flow.
+LumaPrice is built with an AI-native workflow: agents write most of the specs, tickets, code, tests and reviews, and William approves at a few key points (marked ✅). The rules agents follow are in `CLAUDE.md`; this page explains the flow. How the board agents, workflows and scripts connect is in [agent-pipeline.md](agent-pipeline.md).
 
 ## The steps
 

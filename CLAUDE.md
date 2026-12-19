@@ -67,7 +67,7 @@ Add a dependency only when it removes real work; say why in the PR.
 AI suggests, app code calculates, a person confirms before anything is saved. AI never sets or changes prices. AI output is a draft shown for review, never written straight to the database.
 
 ## Workflow (AI-native SDLC)
-William approves at the gates marked ✅.
+William approves at the gates marked ✅. How the board agents (`.github/workflows/`, `.github/agents/`, `.github/scripts/`) connect, and what to check when one fails: `docs/workflow/agent-pipeline.md`.
 
 1. **Spec**: requirements agent writes a spec in `docs/specs/NNN-name.md` (problem, user stories, acceptance criteria, out of scope). ✅
 2. **Tickets**: spec is split into GitHub issues, each small enough for one PR, with acceptance criteria and a test plan.

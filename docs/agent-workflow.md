@@ -1,6 +1,6 @@
 # Board-driven agent workflow
 
-How tickets move on the LumaPrice board, and which agent does what. Approved plan: https://claude.ai/artifact/KhQAWPmWavv9EdTKsNC5qi
+How tickets move on the LumaPrice board, and which agent does what. For a map of every workflow, agent file and script, and what to check when something goes wrong, see [How the agent pipeline fits together](workflow/agent-pipeline.md). Approved plan: https://claude.ai/artifact/KhQAWPmWavv9EdTKsNC5qi
 
 ```
 Backlog ──agent:go──▶ In Progress ──PR + CI green──▶ Code Review ──approve──▶ QA ──pass──▶ Done (merged)
@@ -42,7 +42,7 @@ Agents do the work and return a structured verdict. Plain workflow steps, not th
 ## One-time setup (William)
 1. **Board**: project 1 under your account, with Status options `Backlog`, `Design`, `In Progress`, `Code Review`, `QA`, `Needs Human`, `Done`. The workflows use project 1 unless you set a `PROJECT_NUMBER` repository variable.
 2. **CI**: the review agent starts when the workflow named `CI` passes, and QA uses `.github/actions/setup` (both from the scaffold PR).
-3. **Secret** `CLAUDE_CODE_OAUTH_TOKEN`: run `claude setup-token` locally (uses your Claude subscription). Or use `ANTHROPIC_API_KEY` and change `claude_code_oauth_token` to `anthropic_api_key` in the three workflows.
+3. **Secret** `CLAUDE_CODE_OAUTH_TOKEN`: run `claude setup-token` locally (uses your Claude subscription). Or use `ANTHROPIC_API_KEY` and change `claude_code_oauth_token` to `anthropic_api_key` in the five `agent-*.yml` workflows.
 4. **Secret** `PROJECTS_TOKEN`: a classic personal access token with the `project` and `repo` scopes. `project` moves cards; `repo` is needed because the cards are issues in a private repo.
 5. **Claude GitHub App** installed on this repo (github.com/apps/claude). Its pushes trigger CI; the default Actions token's don't.
 6. **Labels**: create `agent:go` and `design` (the workflows create the others). No auto-merge setting or branch protection is needed.
