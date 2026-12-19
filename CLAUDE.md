@@ -59,7 +59,7 @@ Add a dependency only when it removes real work; say why in the PR.
 - **Names**: code and commits in English; UI text in Spanish and English via i18n only, never hardcoded.
 - **Performance budget**: search results under 200 ms on a mid-range phone with 500 products.
 - Lint (ESLint) and format (Prettier) must pass; no `any` without a comment explaining why.
-- **Docs**: when a PR changes CI/CD, project structure, environments or another important convention, update or add the matching doc in `docs/` in the same PR, written so a non-developer can follow it. CI is explained in `docs/ci.md`.
+- **Docs**: when a PR changes CI/CD, project structure, environments or another important convention, update or add the matching doc in `docs/` in the same PR, written so a non-developer can follow it. Start at `docs/README.md`: it lists the folders (`architecture/`, `development/`, `operations/`, `workflow/`, `decisions/`, `specs/`, `designs/`) and where a new doc goes. Read `docs/architecture/overview.md` before structural changes.
 
 ## AI feature rules
 AI suggests, app code calculates, a person confirms before anything is saved. AI never sets or changes prices. AI output is a draft shown for review, never written straight to the database.
