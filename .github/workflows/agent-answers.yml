@@ -76,6 +76,8 @@ jobs:
           github_token: ${{ github.token }}
           prompt: |
             Follow .github/agents/architect.md in explain mode.
+            Also follow the shell rules in .github/agents/shell-rules.md.
+            Workspace: ${{ github.workspace }}. Commands you can run: `gh issue view`.
             The issue, with its labels and comments, is saved at /tmp/issue/issue.md: read it there.
             MODE=explain. Issue: #${{ github.event.issue.number }}. Questions to explain: ${{ needs.route.outputs.explain }}.
           claude_args: >-
@@ -84,6 +86,12 @@ jobs:
             --allowedTools "Read,Glob,Grep,Bash(gh issue view:*)"
             --disallowedTools "Edit,Write,Bash(git push:*)"
             --json-schema '{"type":"object","required":["explanations"],"properties":{"explanations":{"type":"array","items":{"type":"object","required":["number","text"],"properties":{"number":{"type":"integer"},"text":{"type":"string"}}}}}}'
+
+      - name: Show blocked tool calls
+        if: always() && steps.claude.outputs.execution_file != ''
+        env:
+          EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
+        run: bash .github/scripts/show-denials.sh "$EXECUTION_FILE"
 
   post:
     needs: explain

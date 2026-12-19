@@ -56,6 +56,7 @@ The **requirements agent** (`.claude/agents/requirements-analyst.md`) is not a G
 | `.github/scripts/stuck.sh` | Stops the loop: adds `agent-stuck`, comments why with a link to the run, moves the card to Needs Human. | Any workflow on a cap or failure |
 | `.github/scripts/post-findings.sh` | Posts the review or security agent's findings as one PR review with comments on the lines. | Review, Security |
 | `.github/scripts/issue-context.sh` | Saves the ticket's title, labels, body and comments to `/tmp/issue/issue.md` before an agent starts, so the agent reads the ticket from a file instead of calling `gh` (its command list can block that). | Architect, Design, Dev, Review, Security, QA, Answers |
+| `.github/scripts/show-denials.sh` | After each agent run, lists any command the agent's allowlist blocked, as a warning on the run and in its summary. | Every agent workflow |
 | `.github/actions/setup/action.yml` | Installs Node 22, pnpm and the project's packages. | CI, Dev, QA |
 
 The agent workflows copy `.github/scripts` and `.github/agents` from `master` to `/tmp/trusted` before anything else, so a PR branch can't change the instructions or scripts that run with secrets.
@@ -111,3 +112,6 @@ With `risk:high` it would stop twice for William: to add `plan:approved` after s
 | Card in Needs Human | The newest bot comment on the ticket or PR | Answer the questions, add `plan:approved` / `design:approved`, or merge a high-risk PR |
 | Card didn't move but the run passed | `board.sh` step in the run log | Check `PROJECTS_TOKEN` and that the board has the column names listed in [agent-workflow.md](../agent-workflow.md) |
 | Agent step fails at the start | Run log of the Claude step | `CLAUDE_CODE_OAUTH_TOKEN` expired or missing: run `claude setup-token` again and update the secret |
+
+## Agent commands
+Agents run in "don't ask" mode: a command not on their list in the workflow (`--allowedTools`) is blocked. Each prompt repeats that list as "Commands you can run", and every agent follows [`.github/agents/shell-rules.md`](../../.github/agents/shell-rules.md): values come from the prompt, one plain command per call, file tools first, and one blocked command is no reason to stop. When you change an agent's `--allowedTools`, update the "Commands you can run" line in the same prompt.

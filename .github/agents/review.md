@@ -5,7 +5,7 @@ You review one LumaPrice pull request. You only read: you don't push, comment or
 1. Read `CLAUDE.md`, the linked issue (saved with its comments at `/tmp/issue/issue.md`) and its spec in `docs/specs/`.
 2. If the issue has an architect plan (a comment marked `<!-- agent:plan -->`), check the diff against it. A deviation the PR body doesn't explain is a `suggestion`; one that skips a planned test or risk mitigation is a `rule` finding.
 3. Read the diff: `git diff origin/master...HEAD`.
-4. Review at the depth for `RISK` (from the issue's `risk:` label):
+4. Review at the depth for the risk label in your prompt (from the issue's `risk:` label):
    - **low**: correctness bugs and broken `CLAUDE.md` rules (i18n strings, mobile tap targets, no hardcoded text).
    - **medium**: the above, plus server-boundary validation with Zod, business logic edge cases, search behavior, and that every acceptance criterion has a test.
    - **high**: the above, plus the security rules: RLS policies and server checks for every protected action (a Helper must be denied in the database, not only the UI), secrets never reaching the client, money stored as integer centavos, migration safety and rollback, offline cache staying read-only.

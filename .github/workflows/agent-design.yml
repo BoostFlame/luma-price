@@ -111,6 +111,8 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           prompt: |
             Follow /tmp/trusted/agents/design.md.
+            Also follow the shell rules in /tmp/trusted/agents/shell-rules.md.
+            Workspace: ${{ github.workspace }}. Commands you can run: `git add`, `git commit`, `git push`, `git status`, `gh issue view`, `gh pr view`, `gh pr create`, `ls`, `mkdir`.
             The issue, with its labels and comments, is saved at /tmp/issue/issue.md: read it there.
             Issue: #${{ github.event.issue.number }}. Round: ${{ steps.round.outputs.number }}. Branch: ${{ steps.branch.outputs.name }}.
           claude_args: >-
@@ -120,6 +122,12 @@ jobs:
             --allowedTools "Read,Edit,Write,Glob,Grep,mcp__playwright,Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(git status:*),Bash(gh issue view:*),Bash(gh pr view:*),Bash(gh pr create:*),Bash(ls:*),Bash(mkdir:*)"
             --disallowedTools "Bash(gh pr merge:*),Bash(gh api:*),Bash(curl:*),Bash(wget:*)"
             --json-schema '{"type":"object","required":["status","summary","screens"],"properties":{"status":{"enum":["done","blocked"]},"summary":{"type":"string"},"screens":{"type":"array","items":{"type":"object","required":["name","file"],"properties":{"name":{"type":"string"},"file":{"type":"string"}}}}}}'
+
+      - name: Show blocked tool calls
+        if: always() && steps.claude.outputs.execution_file != ''
+        env:
+          EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
+        run: bash "$S/show-denials.sh" "$EXECUTION_FILE"
 
       - name: Post the design and park it for review
         id: post
