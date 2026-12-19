@@ -10,7 +10,7 @@ Start here. Every doc is written so someone who isn't a developer can follow it.
 | `pages/` | One doc per page of the app: what it's for, who can see it, what it shows, its data and actions. Copy `_template.md` for a new page. | [home.md](pages/home.md) |
 | `development/` | How to run, test and change the app on your own computer. | [getting-started.md](development/getting-started.md) |
 | `operations/` | What runs automatically around the code: CI checks, deploys, keep-alive, backups. | [ci.md](operations/ci.md) |
-| `workflow/` | How work moves from idea to production, and what agents and William each do. | [sdlc.md](workflow/sdlc.md) |
+| `workflow/` | How work moves from idea to production, and what agents and William each do. How the board agents, workflows and scripts connect. | [sdlc.md](workflow/sdlc.md), [agent-pipeline.md](workflow/agent-pipeline.md) |
 | `decisions/` | Short records of important decisions and why they were made. | [001-stack.md](decisions/001-stack.md) |
 | `specs/` | Feature specs (`NNN-name.md`) written by the requirements agent and approved by William. | |
 | `designs/` | Screenshots of approved designs, one folder per issue, saved by the design agent. | |
