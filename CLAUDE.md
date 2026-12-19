@@ -29,21 +29,31 @@ Fixed decisions: 200–500 products, 2–3 daily users (5 max), one price per pr
 Enforce roles on the server and in the database (RLS), never only in the UI.
 
 ## Tech stack
-- **App**: Next.js 16 (App Router) + TypeScript (strict), one full-stack app. No separate backend.
-- **Data and auth**: Supabase (Postgres, Auth with email, Row Level Security). Schema changes only through SQL migrations in `supabase/migrations/`.
-- **UI**: Tailwind CSS. Mobile-first, large tap targets.
+Decided 2026-12-19 (see stack comparison: https://claude.ai/artifact/5oRwuHWqLJCytgPUEWJmQR).
+- **App**: Next.js (App Router) + TypeScript (strict), one full-stack app. No separate backend; server logic in server actions and route handlers.
+- **Data**: Supabase Postgres. Schema changes only through SQL migrations in `supabase/migrations/`; use generated DB types.
+- **Auth and roles**: Supabase Auth (admin invites by email) + Row Level Security.
+- **Files**: Supabase Storage (product photos, post-MVP).
+- **UI**: Tailwind CSS + shadcn/ui. Mobile-first, large tap targets.
 - **i18n**: next-intl. Every user-facing string goes in `messages/es.json` and `messages/en.json`.
-- **PWA/offline**: Serwist service worker; catalog stored in IndexedDB (Dexie).
-- **Search**: Fuse.js on the client over the cached catalog (fast and works offline).
+- **Validation**: Zod.
+- **PWA/offline**: Serwist service worker; whole catalog cached in IndexedDB.
+- **Search**: MiniSearch on the phone over the cached catalog (instant, typo-tolerant, offline).
 - **Tests**: Vitest (unit), Playwright (e2e, mobile viewport).
-- **Hosting/CI**: Vercel (Hobby), GitHub Actions.
+- **CI**: GitHub Actions.
+- **Hosting**: Vercel Hobby while building; move to Cloudflare Workers (OpenNext) before the store relies on it daily (Hobby is non-commercial only).
 - **AI (post-MVP)**: Claude API, called only from the server.
 
 Add a dependency only when it removes real work; say why in the PR.
 
+## Operations
+- **Keep-alive**: daily GitHub Actions ping so the free Supabase project never pauses (it pauses after 7 idle days).
+- **Backups**: nightly database export from GitHub Actions (free tier has no backups).
+
 ## Coding rules
 - **Money**: store prices as integer minor units (centavos) in Postgres `integer`/`bigint`; never floats. Format with `Intl.NumberFormat` using the currency setting.
 - **Validation**: validate all input at the server boundary with Zod; share schemas with forms.
+- **Search text**: lowercase and strip accents in one shared function ("azucar" matches "azúcar"); test it with real product names.
 - **Security**: secrets only in env vars; never commit `.env*`. Service-role key never reaches the client.
 - **Small units**: small components and functions; colocate tests (`*.test.ts`).
 - **Names**: code and commits in English; UI text in Spanish and English via i18n only, never hardcoded.
