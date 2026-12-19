@@ -169,7 +169,7 @@ jobs:
           rm -rf .claude CLAUDE.md
           git checkout origin/master -- CLAUDE.md .claude 2>/dev/null || git checkout origin/master -- CLAUDE.md
 
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: security-scan-pr-${{ inputs.pr }}-run-${{ github.run_id }}
           path: /tmp/scan

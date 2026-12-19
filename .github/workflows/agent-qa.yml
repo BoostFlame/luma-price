@@ -77,7 +77,7 @@ jobs:
 
       - uses: ./.github/actions/setup
 
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@v3
         if: hashFiles('supabase/config.toml') != ''
       - name: Start local Supabase (applies this PR's migrations and seed data)
         if: hashFiles('supabase/config.toml') != ''
