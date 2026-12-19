@@ -8,21 +8,21 @@ Risk: high (adds the database, auth, secrets and new GitHub Actions workflows)
 The app today is a scaffold: a home page in Spanish and English, with lint, tests and CI already running. There is no database, no login and no agreed look. Every later epic (roles, catalog, price edits, search, CSV import, offline) needs these pieces first. Without a shared design direction, each screen's mockup would look different. And without keep-alive and backups, the free Supabase project could pause or lose data once the store relies on it.
 
 ## User stories
-- **US-1** As William, I want one design direction for the whole app (colors, type, tap sizes, main screens) so that every later mockup and screen looks and feels the same.
-- **US-2** As a developer agent, I want a Supabase project wired into the app (local database, typed clients, env vars, migrations) so that later tickets can store data safely.
-- **US-3** As William, I want migrations applied to production automatically before the app deploys so that the live app never runs against an old schema.
+- **US-1** As a user, I want every screen to share one design direction (colors, type, tap sizes, layout) so that the app looks and feels the same everywhere and is easy to use on a phone.
+- **US-2** As a developer, I want a Supabase project wired into the app (local database, typed clients, env vars, migrations) so that later tickets can store data safely.
+- **US-3** As a user, I want each new version of the app to go live only after its database changes are in place so that the app never breaks after an update.
 - **US-4** As an Admin, I want every account to have a role (Admin or Helper) stored in the database, with the first admin created at setup, so that permissions can be enforced on the server and in RLS.
 - **US-5** As a store worker (Admin or Helper), I want to sign in with my email so that only people the store registered can see prices.
 - **US-6** As a signed-in user, I want a simple app shell (header, language switch, my account, sign out) so that I can move around the app on my phone.
-- **US-7** As William, I want a daily keep-alive ping so that the free Supabase project never pauses.
-- **US-8** As William, I want a nightly database backup so that the catalog and accounts can be restored if something goes wrong.
+- **US-7** As a user, I want the app's database to stay awake so that the app is available whenever I open it, even after a quiet week.
+- **US-8** As an Admin, I want the database backed up every night so that the catalog and accounts can be restored if something goes wrong.
 
 ## Acceptance criteria
 ### US-1 Design direction
 - **AC-1.1** Given the design ticket, when the design agent finishes, then a clickable prototype shows the main screens on a phone: sign in, search and results, product detail, product edit form, users list, and settings.
 - **AC-1.2** Given the prototype, then it defines colors, type sizes, spacing and a minimum tap target of 44×44 px, and every text is readable in bright store light (contrast at least WCAG AA).
 - **AC-1.3** Given the prototype, then each screen is shown in Spanish, with English long enough to check it fits.
-- **AC-1.4** Given William adds `design:approved`, then screenshots are saved in `docs/designs/<issue>/` and a short style guide is saved in `docs/designs/design-direction.md`, which later design tickets follow.
+- **AC-1.4** Given the project owner adds `design:approved`, then screenshots are saved in `docs/designs/<issue>/` and a short style guide is saved in `docs/designs/design-direction.md`, which later design tickets follow.
 
 ### US-2 Supabase setup
 - **AC-2.1** Given a fresh clone, when a developer follows `docs/development/getting-started.md`, then they can start a local Supabase database and the app connects to it.
@@ -40,7 +40,7 @@ The app today is a scaffold: a home page in Spanish and English, with lint, test
 - **AC-4.1** Given a new auth user, then a profile row exists with their role (`admin` or `helper`, default `helper`) and an active flag (default active).
 - **AC-4.2** Given a Helper, when they try to change any profile (their own role included) through the API, then the database rejects it (RLS).
 - **AC-4.3** Given a signed-in user, when they read their own profile, then they get their role; a Helper cannot read other users' profiles.
-- **AC-4.4** Given setup, when William runs the documented first-admin command with an email, then that account exists with role `admin` and can sign in.
+- **AC-4.4** Given setup, when the project owner runs the documented first-admin command with an email, then that account exists with role `admin` and can sign in.
 - **AC-4.5** Given the migration, then it includes a written rollback and is tested on a local database before merge.
 
 ### US-5 Email login
@@ -66,14 +66,14 @@ The app today is a scaffold: a home page in Spanish and English, with lint, test
 ### US-8 Nightly backup
 - **AC-8.1** Given the backup workflow, then it runs every night on a schedule and can be started by hand.
 - **AC-8.2** Given it runs, then it saves a full export of the production database (schema and data) as a private workflow artifact, kept for 30 days.
-- **AC-8.3** Given the backup fails, then the run fails visibly and GitHub emails William.
-- **AC-8.4** Given `docs/operations/backups.md`, when William follows it, then he can restore a backup into a local database.
+- **AC-8.3** Given the backup fails, then the run fails visibly and GitHub emails the repository owner.
+- **AC-8.4** Given `docs/operations/backups.md`, when the project owner follows it, then they can restore a backup into a local database.
 
 ## Technical notes
 - Stack as in `CLAUDE.md`: Supabase Postgres, Auth and RLS; `@supabase/ssr` clients for server and browser; Zod at server boundaries.
 - Scripts: `db:migrate` (apply local migrations), `db:types` (generate `src/lib/database.types.ts`). Supabase CLI for local dev; CI starts it with the CLI.
 - Schema: `profiles (id uuid pk → auth.users, email, role enum('admin','helper') default 'helper', active boolean default true, created_at, updated_at)`, created by a trigger on new auth users. SQL helper `is_admin()` (security definer, checks role and active) for later RLS policies. The last-admin guard, invites and role changes belong to epic 002 (Login and roles).
-- First admin: a documented script using the service-role key on William's machine, never in the app.
+- First admin: a documented script using the service-role key on the project owner's machine, never in the app.
 - Login: email and password through Supabase Auth (decided 2026-12-19); the account's password is set from the invite link (invites come in epic 002). Session refresh in `src/proxy.ts` next to the locale handling.
 - Deploy order: a `deploy` workflow on push to `master` runs `supabase db push` against production, then triggers the Vercel production deploy (Vercel's own auto-deploy for production turned off). Previews stay on Vercel and use a separate dev Supabase project, or none.
 - Secrets in GitHub and Vercel: Supabase URL, anon key, service-role key (server only), DB connection string (deploy and backup only).
@@ -105,6 +105,6 @@ F1 has no dependencies and can start at once. F2 → F3 and F4 → F5 → F6. F7
 - Products, categories, prices and the currency setting (epics 003 and 004).
 - Search, CSV import, service worker and offline cache (epics 005 to 007).
 - Moving hosting to Cloudflare Workers (before daily store use, separate ticket).
-- Magic-link or social login (William chose email and password, 2026-12-19).
+- Magic-link or social login (email and password chosen, 2026-12-19).
 
 ## Open questions
