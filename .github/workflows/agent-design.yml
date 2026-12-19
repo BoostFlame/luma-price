@@ -15,7 +15,8 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: read
+  # write: the agent pushes its prototype to the ticket's branch.
+  contents: write
   issues: write
   pull-requests: write
   id-token: write
@@ -116,7 +117,7 @@ jobs:
             The issue, with its labels and comments, is saved at /tmp/issue/issue.md: read it there.
             Issue: #${{ github.event.issue.number }}. Round: ${{ steps.round.outputs.number }}. Branch: ${{ steps.branch.outputs.name }}.
           claude_args: >-
-            --max-turns 100
+            --max-turns 200
             --permission-mode dontAsk
             --mcp-config '{"mcpServers":{"playwright":{"command":"npx","args":["--yes","@playwright/mcp@${{ env.MCP_VERSION }}","--headless","--isolated","--device","Pixel 7","--allow-unrestricted-file-access","--output-dir","docs/designs/${{ github.event.issue.number }}/screens"]}}}'
             --allowedTools "Read,Edit,Write,Glob,Grep,mcp__playwright,Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(git status:*),Bash(gh issue view:*),Bash(gh pr view:*),Bash(gh pr create:*),Bash(ls:*),Bash(mkdir:*)"
