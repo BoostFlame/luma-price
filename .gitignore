@@ -155,3 +155,20 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# Next.js scaffold
+.pnp
+.pnp.*
+/out/
+/build
+.DS_Store
+*.pem
+.pnpm-debug.log*
+.vercel
+next-env.d.ts
+
+# Playwright
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/

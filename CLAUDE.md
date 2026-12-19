@@ -78,4 +78,13 @@ William approves at the gates marked ✅.
 Agents must not: push to `master`, merge before all required checks pass, auto-merge a `needs-human-review` PR, skip or disable tests or weaken checks to get green, change scope without updating the brief, or touch production data.
 
 ## Commands
-To be filled in when the app is scaffolded (`dev`, `test`, `test:e2e`, `lint`, `typecheck`, `build`, `db:migrate`).
+Package manager: pnpm (Node 22).
+- `pnpm dev`: dev server on http://localhost:3000 (Spanish at `/`, English at `/en`).
+- `pnpm lint`: ESLint + Prettier check. `pnpm format` fixes formatting.
+- `pnpm typecheck`: generates Next route types, then `tsc`.
+- `pnpm test`: Vitest unit tests (`*.test.ts(x)` next to the code).
+- `pnpm build`, then `pnpm start`: production build served on port 3000.
+- `pnpm test:e2e`: Playwright (mobile + desktop) against `pnpm start`; needs `pnpm build` first. Set `PLAYWRIGHT_BASE_URL` to test a running app instead.
+- `db:migrate`: added with Supabase.
+
+CI (`.github/workflows/ci.yml`, workflow name `CI`) runs the required checks `lint`, `typecheck`, `unit`, `e2e`, `build`. Don't rename them.
