@@ -1,0 +1,45 @@
+# Board-driven agent workflow
+
+How tickets move on the LumaPrice board, and which agent does what. Approved plan: https://claude.ai/artifact/KhQAWPmWavv9EdTKsNC5qi
+
+```
+Backlog ──agent:go──▶ In Progress ──PR + CI green──▶ Code Review ──approve──▶ QA ──pass──▶ Done (merged)
+                         ▲   ▲                           │                     │  └─pass, high risk─▶ Needs Human ─▶ you merge
+                         │   └──── findings (max 3) ─────┘                     │
+                         └──────────── bugs (max 2) ───────────────────────────┘
+```
+
+Tickets labelled `design` first go through a design loop: `agent:go` starts the design agent, which makes a clickable phone-size prototype on a draft PR and posts screenshots on the ticket, then parks it in Needs Human. Comment on the ticket for another round (max 3), or refine it in Claude Design and attach the exported images or HTML. Add `design:approved` to hand it to the dev agent, which builds from the design on the same branch and marks the PR ready.
+
+Agents do the work and return a structured verdict. Plain workflow steps, not the model, move cards, count rounds and start the next agent.
+
+| Workflow | Starts when | Does | Then |
+|---|---|---|---|
+| `agent-design.yml` | `agent:go` on a `design` ticket, or your comment on it before approval | Prototype in `public/designs/<issue>/` (served by the PR preview), screenshots in `docs/designs/<issue>/screens/`, draft PR | Card to Needs Human for your feedback |
+| `agent-dev.yml` | You add `agent:go` (non-design tickets) or `design:approved`, or review/QA send the ticket back | Implements the issue on `feat/<issue>-<slug>` (or `fix/` for `bug` issues), runs lint/typecheck/unit, pushes, opens or updates the PR | Card to Code Review |
+| `agent-review.yml` | `CI` passes on an agent branch | Reviews at the depth for the `risk:` label; can raise risk to high (adds `needs-human-review`) | Findings: post on PR, back to dev. Clean: card to QA, start QA |
+| `agent-qa.yml` | Review approves | Builds the PR, local Supabase with seed data, runs the e2e suite, then walks each acceptance criterion on a phone-size browser (es/en, Admin/Helper) | Pass: merge after checking the five checks, or Needs Human if high risk. Bugs: on PR and ticket, back to dev. Bugs elsewhere: new `bug` issue in Backlog |
+
+## Caps and safety
+- Max 3 review rounds and 2 QA rounds per ticket. A cap, a failed run or a blocked agent labels the ticket `agent-stuck`, moves it to Needs Human and comments why.
+- One run per ticket at a time. Tickets can run side by side, so start one at a time to keep cost and branch conflicts low. Timeouts: dev 45 min, review 20, QA 30, plus `--max-turns` on every run.
+- Restarting a stuck ticket (add `agent:go` again) clears `agent-stuck`, resets the round caps and picks up the open PR.
+- Review and QA agents get a read-only token and can't edit or push. The dev agent can only push its own branch, and its shell is limited to pnpm, git, and reading issues and PRs.
+- Scripts, agent prompts, `CLAUDE.md` and `.claude/` settings for review and QA come from `master`, never from the PR branch.
+- Jobs that build or run PR code never see the board token or a write token; a separate job acts on the verdict.
+- Any high-risk verdict (or a `risk:high` label) adds `needs-human-review`, and QA never merges those.
+- QA never touches production data; it runs against a local database in the runner.
+- The repo has no branch protection (free private plan), so the QA workflow enforces the gate itself: it merges only the exact commit it tested, and only when lint, typecheck, unit, e2e and build all passed on it. `needs-human-review` PRs are merged by you.
+
+## One-time setup (William)
+1. **Board**: project 1 under your account, with Status options `Backlog`, `Design`, `In Progress`, `Code Review`, `QA`, `Needs Human`, `Done`. The workflows use project 1 unless you set a `PROJECT_NUMBER` repository variable.
+2. **CI**: the review agent starts when the workflow named `CI` passes, and QA uses `.github/actions/setup` (both from the scaffold PR).
+3. **Secret** `CLAUDE_CODE_OAUTH_TOKEN`: run `claude setup-token` locally (uses your Claude subscription). Or use `ANTHROPIC_API_KEY` and change `claude_code_oauth_token` to `anthropic_api_key` in the three workflows.
+4. **Secret** `PROJECTS_TOKEN`: a classic personal access token with the `project` and `repo` scopes. `project` moves cards; `repo` is needed because the cards are issues in a private repo.
+5. **Claude GitHub App** installed on this repo (github.com/apps/claude). Its pushes trigger CI; the default Actions token's don't.
+6. **Labels**: create `agent:go` and `design` (the workflows create the others). No auto-merge setting or branch protection is needed.
+
+## Using it
+- Start a ticket: add the `agent:go` label (from the card's side panel on the board). The label is removed once the run starts, so you can add it again later.
+- Stop everything: disable the three `Agent ·` workflows under Actions.
+- See what an agent did: each PR has one comment per round, marked "Review round N" or "QA round N", and QA screenshots as a run artifact.

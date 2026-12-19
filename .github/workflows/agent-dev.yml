@@ -1,0 +1,148 @@
+# Dev agent: implements a ticket, pushes its branch, opens the PR, moves the card to Code Review.
+# Starts when a person adds the `agent:go` label (or `design:approved` on a design ticket),
+# or when review/QA send the ticket back. Unapproved design tickets go to agent-design.yml.
+name: Agent · Dev
+
+on:
+  issues:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Issue number
+        required: true
+      reason:
+        description: "Why it runs: new, review or qa"
+        required: false
+        default: new
+
+# One run per ticket at a time. Different tickets can run side by side, so start
+# tickets one at a time if you want to keep cost and branch conflicts low.
+concurrency:
+  group: agent-dev-${{ inputs.issue || github.event.issue.number }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+  id-token: write
+
+jobs:
+  dev:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.label.name == 'design:approved' ||
+      (github.event.label.name == 'agent:go' &&
+       (!contains(github.event.issue.labels.*.name, 'design') ||
+        contains(github.event.issue.labels.*.name, 'design:approved')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      ISSUE: ${{ inputs.issue || github.event.issue.number }}
+      REASON: ${{ inputs.reason || (github.event.label.name == 'design:approved' && 'design') || 'new' }}
+      GH_TOKEN: ${{ github.token }}
+      PROJECT_NUMBER: ${{ vars.PROJECT_NUMBER || '1' }}
+      S: /tmp/trusted
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      # Keep master's scripts and prompts: the PR branch can't change what runs with secrets.
+      - run: |
+          cp -R .github/scripts "$S"
+          cp -R .github/agents "$S/agents"
+
+      - name: Start the ticket
+        env:
+          PROJECTS_TOKEN: ${{ secrets.PROJECTS_TOKEN }}
+        run: |
+          [[ "$ISSUE" =~ ^[0-9]+$ ]] || { echo "::error::Bad issue number"; exit 1; }
+          if [[ "$GITHUB_EVENT_NAME" == "issues" ]]; then
+            # Clear the start label so it can be used again, and any earlier stop.
+            [[ "$REASON" == "design" ]] || gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$ISSUE/labels/agent:go" || true
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$ISSUE/labels/agent-stuck" || true
+          fi
+          "$S/board.sh" "$ISSUE" "In Progress"
+
+      - name: Pick the branch
+        id: branch
+        run: |
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" \
+            --jq "[.[] | select(.head.ref | test(\"^(feat|fix)/${ISSUE}-\"))][0].number // empty")
+          existing=$(git ls-remote --heads origin | sed 's|.*refs/heads/||' \
+            | grep -E "^(feat|fix)/${ISSUE}-" | head -1 || true)
+          if [[ -n "$existing" ]]; then
+            branch="$existing"
+            git checkout "$branch"
+            # The ticket was started before: a restart picks up where it stopped.
+            [[ -n "$pr" && "$REASON" == "new" ]] && echo "REASON=resume" >> "$GITHUB_ENV"
+          else
+            title=$(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" --jq .title)
+            labels=$(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" --jq '[.labels[].name] | join(",")')
+            prefix=feat; [[ ",$labels," == *",bug,"* ]] && prefix=fix
+            slug=$(echo "$title" | iconv -f utf8 -t ascii//TRANSLIT | tr '[:upper:]' '[:lower:]' \
+              | sed -E 's/[^a-z0-9]+/-/g; s/^-+|-+$//g' | cut -c1-40 | sed -E 's/-+$//')
+            branch="$prefix/$ISSUE-${slug:-ticket}"
+            git checkout -b "$branch"
+          fi
+          echo "name=$branch" >> "$GITHUB_OUTPUT"
+
+      - uses: ./.github/actions/setup
+        if: hashFiles('.github/actions/setup/action.yml') != ''
+
+      - name: Dev agent
+        id: claude
+        uses: anthropics/claude-code-action@v1
+        env:
+          BRANCH: ${{ steps.branch.outputs.name }}
+          # The only branch the agent's push can update.
+          CLAUDE_PUSH_BRANCH: ${{ steps.branch.outputs.name }}
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Review and QA restart this workflow through workflow_dispatch.
+          allowed_bots: github-actions
+          prompt: |
+            Follow /tmp/trusted/agents/dev.md.
+            Issue: #${{ env.ISSUE }}. Reason for this run: ${{ env.REASON }}. Branch: ${{ steps.branch.outputs.name }}.
+          claude_args: >-
+            --max-turns 150
+            --permission-mode dontAsk
+            --allowedTools "Read,Edit,Write,Glob,Grep,Bash(pnpm:*),Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh issue view:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr create:*),Bash(gh pr comment:*),Bash(gh pr edit:*),Bash(gh pr ready:*),Bash(ls:*),Bash(mkdir:*)"
+            --disallowedTools "Bash(gh pr merge:*),Bash(gh api:*),Bash(curl:*),Bash(wget:*)"
+            --json-schema '{"type":"object","required":["status","summary"],"properties":{"status":{"enum":["done","blocked"]},"summary":{"type":"string"}}}'
+
+      - name: Check the result and move to Code Review
+        id: result
+        env:
+          OUT: ${{ steps.claude.outputs.structured_output }}
+          BRANCH: ${{ steps.branch.outputs.name }}
+          PROJECTS_TOKEN: ${{ secrets.PROJECTS_TOKEN }}
+        run: |
+          [[ -n "$OUT" ]] || OUT='{}'
+          jq -r '.summary // "The dev agent returned no result."' <<<"$OUT" > "$RUNNER_TEMP/summary.txt"
+          [[ "$(jq -r '.status // ""' <<<"$OUT")" == "done" ]] || exit 1
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=$GITHUB_REPOSITORY_OWNER:$BRANCH" --jq '.[0].number // empty')
+          if [[ -z "$pr" ]]; then
+            echo "The agent reported done but there is no open PR for $BRANCH." > "$RUNNER_TEMP/summary.txt"
+            exit 1
+          fi
+          echo "pr=$pr" >> "$GITHUB_OUTPUT"
+          if [[ "$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq .draft)" == "true" ]]; then
+            echo "The PR is still a draft, so review won't start. Mark it ready to continue." > "$RUNNER_TEMP/summary.txt"
+            exit 1
+          fi
+          for l in $(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" \
+              --jq '.labels[].name | select(startswith("risk:") or . == "needs-human-review")'); do
+            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$pr/labels" -f "labels[]=$l" >/dev/null
+          done
+          "$S/board.sh" "$ISSUE" "Code Review"
+
+      - name: Stop the loop if the agent is blocked or the run failed
+        if: failure() || cancelled()
+        env:
+          PROJECTS_TOKEN: ${{ secrets.PROJECTS_TOKEN }}
+          PR: ${{ steps.result.outputs.pr }}
+        run: |
+          summary=$(cat "$RUNNER_TEMP/summary.txt" 2>/dev/null || echo "The dev run failed before finishing.")
+          "$S/stuck.sh" "$ISSUE" "$PR" "Dev agent: $summary"

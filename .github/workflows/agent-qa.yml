@@ -1,0 +1,225 @@
+# QA agent: tests the PR build before merge with Playwright, on a local Supabase with
+# seed data (never production). Pass: merge (low/medium) or Needs Human (high).
+# Bugs: back to the dev agent. Caps at 2 QA rounds.
+name: Agent · QA
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: PR number
+        required: true
+      issue:
+        description: Issue number
+        required: true
+
+concurrency:
+  group: agent-qa-${{ inputs.pr }}
+  cancel-in-progress: true
+
+# The qa job builds and runs PR code, so it gets a read-only token and no board token.
+# Only the act job, which runs no PR code and no agent, can write.
+permissions:
+  contents: read
+
+env:
+  PR: ${{ inputs.pr }}
+  ISSUE: ${{ inputs.issue }}
+
+jobs:
+  qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      rounds: ${{ steps.ticket.outputs.rounds }}
+      sha: ${{ steps.ticket.outputs.sha }}
+      e2e: ${{ steps.e2e.outcome }}
+      result: ${{ steps.claude.outputs.structured_output }}
+      shots: ${{ steps.upload.outputs.artifact-url }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      APP_URL: http://localhost:3000
+      MCP_VERSION: 0.0.88
+      S: /tmp/trusted
+    steps:
+      # Scripts and prompts come from master, never from the PR branch.
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github
+      - run: |
+          cp -R .github/scripts "$S"
+          cp -R .github/agents "$S/agents"
+
+      - name: Check inputs and count rounds
+        id: ticket
+        run: |
+          [[ "$PR" =~ ^[0-9]+$ && "$ISSUE" =~ ^[0-9]+$ ]] || { echo "::error::Bad input"; exit 1; }
+          echo "sha=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha)" >> "$GITHUB_OUTPUT"
+          echo "rounds=$("$S/rounds.sh" "$PR" qa)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.ticket.outputs.sha }}
+          fetch-depth: 0
+
+      - uses: ./.github/actions/setup
+
+      - uses: supabase/setup-cli@v1
+        if: hashFiles('supabase/config.toml') != ''
+      - name: Start local Supabase (applies this PR's migrations and seed data)
+        if: hashFiles('supabase/config.toml') != ''
+        run: |
+          supabase start
+          supabase status -o env \
+            | sed -E 's/^([A-Z_]+)="(.*)"$/\1=\2/' \
+            | sed -E 's/^API_URL=/NEXT_PUBLIC_SUPABASE_URL=/; s/^ANON_KEY=/NEXT_PUBLIC_SUPABASE_ANON_KEY=/; s/^SERVICE_ROLE_KEY=/SUPABASE_SERVICE_ROLE_KEY=/' \
+            >> "$GITHUB_ENV"
+
+      - name: Build and start the app
+        run: |
+          pnpm build
+          nohup pnpm start > "$RUNNER_TEMP/app.log" 2>&1 &
+          npx --yes wait-on --timeout 120000 "$APP_URL"
+
+      - name: Install browsers (the project's for e2e, the QA agent's for its own Playwright)
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          npx --yes -p "@playwright/mcp@$MCP_VERSION" playwright-core install chromium
+
+      - name: Scripted e2e suite against this build
+        id: e2e
+        continue-on-error: true
+        env:
+          PLAYWRIGHT_BASE_URL: ${{ env.APP_URL }}
+        run: pnpm test:e2e
+
+      - name: Use master's agent settings, not the branch's
+        run: |
+          rm -rf .claude CLAUDE.md
+          git checkout origin/master -- CLAUDE.md .claude 2>/dev/null || git checkout origin/master -- CLAUDE.md
+
+      - name: QA agent
+        id: claude
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Read-only token: the QA agent can't push, comment or merge.
+          github_token: ${{ github.token }}
+          # Started by the review workflow through workflow_dispatch.
+          allowed_bots: github-actions
+          prompt: |
+            Follow /tmp/trusted/agents/qa.md.
+            Issue: #${{ inputs.issue }}. PR: #${{ inputs.pr }}. App: ${{ env.APP_URL }}. Scripted e2e suite: ${{ steps.e2e.outcome }}.
+          claude_args: >-
+            --max-turns 100
+            --permission-mode dontAsk
+            --mcp-config '{"mcpServers":{"playwright":{"command":"npx","args":["--yes","@playwright/mcp@${{ env.MCP_VERSION }}","--headless","--isolated","--device","Pixel 7","--output-dir","qa-artifacts"]}}}'
+            --allowedTools "Read,Glob,Grep,mcp__playwright,Bash(gh issue view:*),Bash(gh pr view:*)"
+            --disallowedTools "Edit,Write,Bash(git push:*)"
+            --json-schema '{"type":"object","required":["verdict","results","bugs","summary"],"properties":{"verdict":{"enum":["pass","bugs"]},"summary":{"type":"string"},"results":{"type":"array","items":{"type":"object","required":["id","status","note"],"properties":{"id":{"type":"string"},"status":{"enum":["pass","fail"]},"note":{"type":"string"}}}},"bugs":{"type":"array","items":{"type":"object","required":["title","steps","expected","actual","in_scope"],"properties":{"title":{"type":"string"},"steps":{"type":"string"},"expected":{"type":"string"},"actual":{"type":"string"},"in_scope":{"type":"boolean"},"screenshot":{"type":"string"}}}}}}'
+
+      - name: Upload screenshots and app log
+        if: always()
+        id: upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-pr-${{ inputs.pr }}-run-${{ github.run_id }}
+          path: |
+            qa-artifacts/
+            ${{ runner.temp }}/app.log
+          if-no-files-found: ignore
+
+  act:
+    needs: qa
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PROJECT_NUMBER: ${{ vars.PROJECT_NUMBER || '1' }}
+      PROJECTS_TOKEN: ${{ secrets.PROJECTS_TOKEN }}
+      OUT: ${{ needs.qa.outputs.result }}
+      E2E: ${{ needs.qa.outputs.e2e }}
+      ROUNDS: ${{ needs.qa.outputs.rounds }}
+      SHOTS: ${{ needs.qa.outputs.shots }}
+      SHA: ${{ needs.qa.outputs.sha }}
+      S: /tmp/trusted
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+      - run: cp -R .github/scripts "$S"
+
+      - name: Act on the verdict
+        if: needs.qa.result == 'success'
+        run: |
+          [[ "$PR" =~ ^[0-9]+$ && "$ISSUE" =~ ^[0-9]+$ ]] || exit 1
+          [[ -n "$OUT" ]] || { echo "::error::QA agent returned no verdict"; exit 1; }
+          round=$((ROUNDS + 1))
+          verdict=$(jq -r .verdict <<<"$OUT")
+          # A red scripted suite or any in-scope bug is a failure whatever the agent says.
+          in_scope=$(jq '[.bugs[] | select(.in_scope)] | length' <<<"$OUT")
+          [[ "$E2E" == "success" && "$in_scope" -eq 0 && "$verdict" == "pass" ]] || verdict=bugs
+
+          table=$(jq -r '"| Criterion | Result | Note |\n|---|---|---|\n" + (.results | map("| \(.id) | \(.status) | \(.note) |") | join("\n"))' <<<"$OUT")
+          bugs=$(jq -r '[.bugs[] | select(.in_scope)] | map("### \(.title)\n**Steps:** \(.steps)\n**Expected:** \(.expected)\n**Actual:** \(.actual)") | join("\n\n")' <<<"$OUT")
+          body=$(printf '<!-- agent:qa-round -->\n**QA round %s: %s** (scripted e2e: %s)\n\n%s\n\n%s\n\n%s\n\nScreenshots: %s' \
+            "$round" "$verdict" "$E2E" "$(jq -r .summary <<<"$OUT")" "$table" "$bugs" "${SHOTS:-none}")
+          gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$body" >/dev/null
+
+          # Bugs outside this ticket become Backlog issues once; they don't block this PR.
+          open_bugs=$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&labels=bug&per_page=100" --jq '.[].title')
+          jq -c '.bugs[] | select(.in_scope | not)' <<<"$OUT" | while read -r b; do
+            title=$(jq -r .title <<<"$b")
+            grep -qxF -- "$title" <<<"$open_bugs" && continue
+            gh api -X POST "repos/$GITHUB_REPOSITORY/issues" -f title="$title" -f "labels[]=bug" \
+              -f body="$(jq -r --arg pr "$PR" '"Found by the QA agent while testing #\($pr).\n\n**Steps:** \(.steps)\n**Expected:** \(.expected)\n**Actual:** \(.actual)"' <<<"$b")" >/dev/null
+          done
+
+          if [[ "$verdict" == "pass" ]]; then
+            gh label create qa-passed --color 0E8A16 --description "QA agent passed this PR" --force >/dev/null
+            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/labels" -f "labels[]=qa-passed" >/dev/null
+            labels=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR" --jq '.labels[].name')
+            if grep -qxE 'needs-human-review|risk:high' <<<"$labels"; then
+              "$S/board.sh" "$ISSUE" "Needs Human"
+              gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" \
+                -f body="@$GITHUB_REPOSITORY_OWNER this high-risk PR passed review and QA. It needs your approval to merge." >/dev/null
+            else
+              # No branch protection on this plan, so check the gate here: merge only the
+              # exact commit QA tested, and only if all five required checks passed on it.
+              head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha)
+              [[ "$head" == "$SHA" ]] || { echo "::error::PR changed after QA ($SHA -> $head)"; exit 1; }
+              passed=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs?per_page=100" --jq \
+                '[.check_runs[] | select(.name | IN("lint","typecheck","unit","e2e","build")) | select(.conclusion == "success") | .name] | unique | length')
+              if [[ "$passed" -ne 5 ]]; then
+                echo "::error::Only $passed of the 5 required checks passed on $SHA"
+                exit 1
+              fi
+              gh api -X PUT "repos/$GITHUB_REPOSITORY/pulls/$PR/merge" -f sha="$SHA" -f merge_method=squash >/dev/null
+            fi
+          else
+            # Bug details also go on the ticket.
+            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" \
+              -f body="$(printf 'QA found bugs in #%s (round %s):\n\n%s' "$PR" "$round" "${bugs:-The scripted e2e suite failed. See the QA comment on the PR.}")" >/dev/null
+            if [[ "$round" -ge 2 ]]; then
+              "$S/stuck.sh" "$ISSUE" "$PR" "QA still fails after $round rounds."
+            else
+              "$S/board.sh" "$ISSUE" "In Progress"
+              gh workflow run agent-dev.yml --repo "$GITHUB_REPOSITORY" -f issue="$ISSUE" -f reason=qa
+            fi
+          fi
+
+      - name: Stop the loop if QA failed
+        if: failure() || needs.qa.result == 'failure'
+        run: |
+          [[ "$PR" =~ ^[0-9]+$ && "$ISSUE" =~ ^[0-9]+$ ]] || exit 1
+          "$S/stuck.sh" "$ISSUE" "$PR" "The QA run failed before finishing (build, app start or agent)."
