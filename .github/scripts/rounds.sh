@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Count agent rounds on a PR since the loop last stopped (restarting a stuck ticket
 # resets the caps). Rounds are marked in the workflows' comments.
-# Usage: rounds.sh <pr-number> <review|qa>
+# Usage: rounds.sh <pr-number> <review|security|qa|design>
 set -euo pipefail
 gh api "repos/$GITHUB_REPOSITORY/issues/$1/comments?per_page=100" --jq "
   [.[] | select(.user.type == \"Bot\")] as \$c

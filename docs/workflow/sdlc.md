@@ -8,8 +8,8 @@ LumaPrice is built with an AI-native workflow: agents write most of the specs, t
 2. **Tickets**. The approved spec is split into GitHub issues on the project board, each small enough for one pull request, with acceptance criteria and a test plan.
 3. **Build**. One branch and one pull request per issue. The PR links its issue and says how each acceptance criterion is checked. See [Branches and commits](#branches-and-commits) below.
 4. **Test**. Tests are written with the code: unit tests for logic (money, search, permissions), a browser test for every user-facing flow, and a test that a helper is blocked from every admin action.
-5. **Review and merge**. Every PR must pass the five [CI checks](../operations/ci.md) and get an agent code review (plus a security review for login, data or AI changes).
-   - Most PRs merge automatically once checks pass and review findings are fixed.
+5. **Review and merge**. Every PR must pass the five [CI checks](../operations/ci.md), an agent code review, and an agent [security check](../operations/security.md) (scanners for leaked secrets, vulnerable packages and risky code, plus an agent that looks for weak permission checks, database access gaps, injection and XSS).
+   - Most PRs merge automatically once checks pass and review and security findings are fixed.
    - ✅ PRs that touch database migrations, login, access rules, secrets, payments or CI are labeled `needs-human-review` and wait for William.
 6. **Deploy**. Merging to `master` deploys to production. Every PR gets a preview link to try it first.
 

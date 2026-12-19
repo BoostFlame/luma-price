@@ -4,15 +4,16 @@ A map of every file behind the board agents, what starts each one, and what it h
 
 ## The path of a ticket
 
-Each name is a column on the project board.
+Each name is a column on the project board, except Security: that step runs while the card stays in Code Review, so the board needs no extra column.
 
 ```
                       Design (only `design` tickets)
                      /          \
-Spec ──▶ Backlog ──agent:go──▶ In Progress ──PR, CI green──▶ Code Review ──approve──▶ QA ──pass──▶ Done
-                                  ▲   ▲                          │                    │
-                                  │   └── findings (max 3) ──────┘                    │
-                                  └────────── bugs (max 2) ───────────────────────────┘
+Spec ──▶ Backlog ──agent:go──▶ In Progress ──PR, CI green──▶ Code Review ──approve──▶ Security ──clean──▶ QA ──pass──▶ Done
+                                ▲  ▲  ▲                           │                       │                │
+                                │  │  └── findings (max 3) ───────┘                       │                │
+                                │  └── vulnerabilities (max 2) ───────────────────────────┘                │
+                                └── bugs (max 2) ──────────────────────────────────────────────────────────┘
 
 Needs Human: questions from the architect, high-risk plans, designs to approve,
 high-risk PRs to merge, and any stuck ticket (`agent-stuck`).
@@ -36,10 +37,13 @@ Agents only read, write code or report. They never move cards, post the verdict 
 |---|---|---|---|---|
 | `ci.yml` (name `CI`) | A PR is opened or updated, or a push to `master` | none | Checks `lint`, `typecheck`, `unit`, `e2e`, `build` | When green on an agent branch, `agent-review.yml` starts (it listens for `CI` finishing) |
 | `agent-design.yml` | `agent:go` on a `design` ticket, or a person's comment on it before approval | `design.md` | `status`, `summary`, `screens` (prototype pushed to the branch, draft PR) | Posts screenshots on the ticket, card to Needs Human. `design:approved` hands it to Dev |
-| `agent-dev.yml` | `agent:go` (non-design), `design:approved`, `plan:approved`, or started by Review, QA or Answers | `architect.md` first for medium and high risk, then `dev.md` | Architect: a plan or blocking `questions`. Dev: `status`, `summary` (code pushed, PR opened) | Posts the plan; high risk or questions wait in Needs Human. After Dev: copies `risk:` labels to the PR, card to Code Review |
+| `agent-dev.yml` | `agent:go` (non-design), `design:approved`, `plan:approved`, or started by Review, Security, QA or Answers | `architect.md` first for medium and high risk, then `dev.md` | Architect: a plan or blocking `questions`. Dev: `status`, `summary` (code pushed, PR opened) | Posts the plan; high risk or questions wait in Needs Human. After Dev: copies `risk:` labels to the PR, card to Code Review |
 | `agent-answers.yml` | A person comments on a ticket whose newest agent comment is the architect's questions | `architect.md` in explain mode, only for "explain N" | `explanations` | "explain N": posts the explanation. Any other reply: restarts `agent-dev.yml` with `reason=answers` |
-| `agent-review.yml` | `CI` passes on a PR branch whose name starts with a ticket type and number (see [Branches and commits](sdlc.md)) | `review.md` | `verdict`, `risk`, `findings`, `summary` | Posts findings on the code lines. Approve: card to QA, starts `agent-qa.yml`. Changes: restarts `agent-dev.yml` with `reason=review` |
-| `agent-qa.yml` | Started by Review on approve | `qa.md` | `verdict`, `results`, `bugs`, `summary` | Pass: checks the 5 CI checks on the exact commit, then squash-merges (or Needs Human if high risk). Bugs: restarts `agent-dev.yml` with `reason=qa`; bugs outside the ticket become new `bug` issues |
+| `agent-review.yml` | `CI` passes on a PR branch whose name starts with a ticket type and number (see [Branches and commits](sdlc.md)) | `review.md` | `verdict`, `risk`, `findings`, `summary` | Posts findings on the code lines. Approve: starts `agent-security.yml` on the same commit (card stays in Code Review). Changes: restarts `agent-dev.yml` with `reason=review` |
+| `agent-security.yml` | Started by Review on approve, with the approved commit | `security.md` | `verdict`, `risk`, `findings` (`vuln` or `suggestion`), `dismissed`, `summary` | First a `scan` job with no secrets runs gitleaks, `pnpm audit` and Semgrep and saves their reports. Then the agent triages them and checks the diff. Posts findings on the code lines and a round comment. Clean: card to QA, starts `agent-qa.yml` on that commit. Vulnerabilities: restarts `agent-dev.yml` with `reason=security`. Stops quietly if the PR got a newer push (that push gets its own run) |
+| `agent-qa.yml` | Started by Security when clean | `qa.md` | `verdict`, `results`, `bugs`, `summary` | Pass: checks that Security passed this exact commit and that the 5 CI checks did, then squash-merges (or Needs Human if high risk). Bugs: restarts `agent-dev.yml` with `reason=qa`; bugs outside the ticket become new `bug` issues |
+
+**Dependabot** (`.github/dependabot.yml`) is GitHub's free update bot, not a board agent. Once a month it opens PRs that update packages and GitHub Actions, and with Dependabot alerts turned on it opens a PR as soon as a package has a known vulnerability. Its branches don't start with a ticket type, so the board agents skip them: CI runs, and William merges. See [Security checks](../operations/security.md).
 
 The **requirements agent** (`.claude/agents/requirements-analyst.md`) is not a GitHub workflow. William runs it from Claude Code on his computer; it writes the spec in `docs/specs/` and creates the tickets that land in Backlog.
 
@@ -47,10 +51,10 @@ The **requirements agent** (`.claude/agents/requirements-analyst.md`) is not a G
 
 | File | What it does | Called by |
 |---|---|---|
-| `.github/scripts/board.sh` | Moves a ticket's card to a board column (needs `PROJECTS_TOKEN`). | Design, Dev, Review, QA, and `stuck.sh` |
-| `.github/scripts/rounds.sh` | Counts review, QA or design rounds since the ticket last got stuck, using the round markers below. | Design, Review, QA |
+| `.github/scripts/board.sh` | Moves a ticket's card to a board column (needs `PROJECTS_TOKEN`). | Design, Dev, Security, QA, and `stuck.sh` |
+| `.github/scripts/rounds.sh` | Counts review, security, QA or design rounds since the ticket last got stuck, using the round markers below. | Design, Review, Security, QA |
 | `.github/scripts/stuck.sh` | Stops the loop: adds `agent-stuck`, comments why with a link to the run, moves the card to Needs Human. | Any workflow on a cap or failure |
-| `.github/scripts/post-findings.sh` | Posts the review agent's findings as one PR review with comments on the lines. | Review |
+| `.github/scripts/post-findings.sh` | Posts the review or security agent's findings as one PR review with comments on the lines. | Review, Security |
 | `.github/actions/setup/action.yml` | Installs Node 22, pnpm and the project's packages. | CI, Dev, QA |
 
 The agent workflows copy `.github/scripts` and `.github/agents` from `master` to `/tmp/trusted` before anything else, so a PR branch can't change the instructions or scripts that run with secrets.
@@ -66,12 +70,14 @@ Workflows find their place on a ticket by hidden HTML comments at the top of bot
 | `<!-- agent:plan-explain -->` | Answers | A re-explanation of questions |
 | `<!-- agent:design-round -->` | Design | One design round (counted, max 3) |
 | `<!-- agent:review-round -->` | Review | One review round (counted, max 3) |
+| `<!-- agent:security-round -->` | Security | One security round (counted, max 2) |
+| `<!-- agent:security-pass:<commit> -->` | Security (Actions bot only) | Security passed that exact commit. QA merges only a commit with this marker; one posted by any other account doesn't count |
 | `<!-- agent:qa-round -->` | QA | One QA round (counted, max 2) |
 | `<!-- agent:stuck -->` | `stuck.sh` | The loop stopped; round counts restart after this comment |
 
 ## Where Claude is plugged in
 
-- **Key**: every agent step passes the repository secret `CLAUDE_CODE_OAUTH_TOKEN` to `anthropics/claude-code-action@v1` (the `claude_code_oauth_token:` lines in the five `agent-*.yml` files). It comes from `claude setup-token` and uses William's Claude subscription. Set it in the repo under Settings, Secrets and variables, Actions.
+- **Key**: every agent step passes the repository secret `CLAUDE_CODE_OAUTH_TOKEN` to `anthropics/claude-code-action@v1` (the `claude_code_oauth_token:` lines in the six `agent-*.yml` files). It comes from `claude setup-token` and uses William's Claude subscription. Set it in the repo under Settings, Secrets and variables, Actions.
 - **Model**: the workflows don't name one, so each run uses Claude Code's default model. To pin one, add `--model <name>` to that step's `claude_args`. The requirements agent sets `model: opus` in its file.
 - **Limits per run**: `--max-turns` and `timeout-minutes` in each workflow, and `--allowedTools` / `--disallowedTools` for what the agent may run.
 - **Board token**: the secret `PROJECTS_TOKEN` is only given to plain steps (`board.sh`), never to an agent step.
@@ -84,11 +90,12 @@ Ticket #12, "Search finds 'azúcar' when I type 'azucar'", labelled `risk:medium
 2. The architect posts a plan (`<!-- agent:plan -->`). Medium risk, so it doesn't wait.
 3. The dev agent writes the code and tests, pushes, and opens the PR. The card moves to Code Review.
 4. `CI` runs on the PR and passes, which starts `agent-review.yml`.
-5. The review agent finds a missing test. The workflow posts it and restarts Dev (`reason=review`). Dev fixes it, CI passes again, review approves. The card moves to QA and `agent-qa.yml` starts.
-6. The QA agent runs the app with seed data on a phone-size browser and walks each acceptance criterion in Spanish and English, as Admin and Helper. Verdict: pass.
-7. The QA workflow confirms the 5 checks passed on that commit and squash-merges. The ticket closes.
+5. The review agent finds a missing test. The workflow posts it and restarts Dev (`reason=review`). Dev fixes it, CI passes again, review approves, and `agent-security.yml` starts on that commit.
+6. The scanners find nothing; the security agent checks that the new search code doesn't put the typed text into a database query string or show it as raw HTML. Verdict: approve. The card moves to QA and `agent-qa.yml` starts on the same commit.
+7. The QA agent runs the app with seed data on a phone-size browser and walks each acceptance criterion in Spanish and English, as Admin and Helper. Verdict: pass.
+8. The QA workflow confirms Security passed that commit and the 5 checks did too, then squash-merges. The ticket closes.
 
-With `risk:high` it would stop twice for William: to add `plan:approved` after step 2, and to merge the PR himself after step 6.
+With `risk:high` it would stop twice for William: to add `plan:approved` after step 2, and to merge the PR himself after step 7.
 
 ## When something goes wrong
 
@@ -96,6 +103,9 @@ With `risk:high` it would stop twice for William: to add `plan:approved` after s
 |---|---|---|
 | Added `agent:go`, nothing happens | Actions tab: did `Agent · Dev` run? A `design` ticket starts `Agent · Design` instead | Check the label name, and that the ticket isn't already running (one run per ticket) |
 | Card stuck in Code Review, no review | Did `CI` pass on the PR? Is the PR a draft? Does the branch name start with a ticket type and number? | Fix CI, or mark the PR ready |
+| Review approved but the card is still in Code Review | Actions tab: `Agent · Security`. Did it stop because a newer push arrived? | Wait for the newer push's run, or look at the security round comment on the PR |
+| Security comment says a scanner "FAILED to run" | The `scan` job log in that run | Usually a download or network blip; the agent still reviewed the code. Re-run the workflow if you want the scanner's result |
+| QA passed but didn't merge: "security agent hasn't passed" | The PR's security round comments | The tested commit wasn't the one Security passed (a newer push). The newer run will finish the job |
 | `agent-stuck` label | The stuck comment says why and links the run log | Fix the cause, add `agent:go` again (round counts reset) |
 | Card in Needs Human | The newest bot comment on the ticket or PR | Answer the questions, add `plan:approved` / `design:approved`, or merge a high-risk PR |
 | Card didn't move but the run passed | `board.sh` step in the run log | Check `PROJECTS_TOKEN` and that the board has the column names listed in [agent-workflow.md](../agent-workflow.md) |

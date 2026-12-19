@@ -73,12 +73,12 @@ William approves at the gates marked ✅. How the board agents (`.github/workflo
 2. **Tickets**: spec is split into GitHub issues, each small enough for one PR, with acceptance criteria and a test plan.
 3. **Dev**: one branch and one PR per issue. Branch `<type>/<issue>-<short-title>` (type `feature`, `enhancement`, `bug` or `hotfix` from the issue's label; under 50 characters), e.g. `feature/1-csv-product-import`. Commits like `feat(#1): add CSV upload endpoint`: each file in one commit, grouped by purpose with tests beside their code, about 8 files max, and every commit builds. The `branch-and-commit` skill (`.claude/skills/branch-and-commit/`) holds the rules and does it. PR links the issue and lists how each acceptance criterion is verified.
 4. **Test**: write tests with the code. Unit tests for logic (money, search, permissions); Playwright for every user-facing flow; a role test for every protected action (helper is denied).
-5. **Review and merge**: `master` has no GitHub branch protection (free private plan); the QA workflow merges only a commit that passed the required checks: lint, typecheck, unit, e2e and build. Every PR gets an agent review (`/code-review`, plus `/security-review` for auth, data or AI changes).
-    - **Auto-merge**: the QA workflow merges (squash) only after every required check passes on the exact commit it tested and review findings are fixed.
+5. **Review and merge**: `master` has no GitHub branch protection (free private plan); the QA workflow merges only a commit that passed the required checks: lint, typecheck, unit, e2e and build. Every PR gets an agent code review and then an agent security check (`.github/agents/security.md`: gitleaks, `pnpm audit` and Semgrep, then an agent that checks roles, RLS, injection, XSS and secrets); QA merges only a commit the security check passed. Dependabot opens update PRs (`docs/operations/security.md`).
+    - **Auto-merge**: the QA workflow merges (squash) only after every required check passes on the exact commit it tested and review and security findings are fixed.
     - **Human review** ✅: William must approve PRs that touch DB migrations, auth, RLS or other security rules, payments, secrets, or CI and branch-protection config. Label them `needs-human-review`; agents never merge them.
 6. **Deploy**: merge to `master` deploys to production on Vercel; every PR gets a preview URL. Migrations run before the app deploys.
 
-Agents must not: push to `master`, merge before all required checks pass, auto-merge a `needs-human-review` PR, skip or disable tests or weaken checks to get green, change scope without updating the brief, or touch production data.
+Agents must not: push to `master`, merge before all required checks and the security check pass, auto-merge a `needs-human-review` PR, skip or disable tests or weaken checks to get green, change scope without updating the brief, or touch production data.
 
 ## Commands
 Package manager: pnpm (Node 22).

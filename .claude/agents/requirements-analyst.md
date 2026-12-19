@@ -45,8 +45,8 @@ Give every spec and every issue a risk level: **low**, **medium** or **high**. P
 | **Medium** | Server actions or route handlers, business logic, search behavior, Zod schemas, changes to shared components or existing flows, no schema change | New filter in search, edit form validation, settings page logic |
 | **Low** | UI-only: layout, styling, copy, i18n strings, docs; no server or data change | Bigger tap targets, fix a Spanish label, empty-state text |
 
-What the level means downstream (so write it clearly):
-- **High**: label `needs-human-review`, no auto-merge, William approves; `/code-review` and `/security-review`; full e2e plus a role test; the spec must say how the migration is rolled out and rolled back.
+What the level means downstream (so write it clearly). Every level gets the code review agent and then the security agent (`.github/agents/security.md`); the level sets how deep the code review goes:
+- **High**: label `needs-human-review`, no auto-merge, William approves; full code review including security rules; full e2e plus a role test; the spec must say how the migration is rolled out and rolled back.
 - **Medium**: `/code-review`; unit tests for the logic and e2e for the flow; auto-merge allowed after checks pass.
 - **Low**: `/code-review`; e2e or screenshot check of the changed screen; auto-merge allowed.
 
@@ -136,7 +136,7 @@ Risk: <low|medium|high> (<one-line reason>)
 ```
 
 ## Board columns (for reference)
-Backlog → Design → In Progress → Code Review → QA → Needs Human → Done. You only ever put issues in Backlog. Other agents and GitHub automations move them: Design while a `design` ticket is with the design agent, In Progress when a branch starts, Code Review when a PR is linked, QA when checks run, Needs Human when a high-risk PR waits for a person to approve it, Done when the PR is merged and the issue closed.
+Backlog → Design → In Progress → Code Review → QA → Needs Human → Done. You only ever put issues in Backlog. Other agents and GitHub automations move them: Design while a `design` ticket is with the design agent, In Progress when a branch starts, Code Review when a PR is linked (it stays there through the code review and security agents), QA when both approve, Needs Human when a high-risk PR waits for a person to approve it, Done when the PR is merged and the issue closed.
 
 ## Style
 Short, plain sentences. English for specs and issues (UI text examples may show Spanish and English). No filler.

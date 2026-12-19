@@ -4,7 +4,7 @@
 # If the architect has blocking questions, it posts them and waits; agent-answers.yml
 # restarts this workflow (reason: answers) when a person replies. Max 2 question rounds.
 # Starts when a person adds the `agent:go` label (or `design:approved` on a design ticket),
-# or when review/QA send the ticket back. Unapproved design tickets go to agent-design.yml.
+# or when review, security or QA send the ticket back. Unapproved design tickets go to agent-design.yml.
 name: Agent · Dev
 
 on:
@@ -16,7 +16,7 @@ on:
         description: Issue number
         required: true
       reason:
-        description: "Why it runs: new, answers, review or qa"
+        description: "Why it runs: new, answers, review, security or qa"
         required: false
         default: new
 
@@ -193,7 +193,7 @@ jobs:
           CLAUDE_PUSH_BRANCH: ${{ steps.branch.outputs.name }}
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          # Review and QA restart this workflow through workflow_dispatch.
+          # Review, security and QA restart this workflow through workflow_dispatch.
           allowed_bots: github-actions
           prompt: |
             Follow /tmp/trusted/agents/dev.md.
