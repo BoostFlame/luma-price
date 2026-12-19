@@ -71,7 +71,7 @@ William approves at the gates marked ✅.
 
 1. **Spec**: requirements agent writes a spec in `docs/specs/NNN-name.md` (problem, user stories, acceptance criteria, out of scope). ✅
 2. **Tickets**: spec is split into GitHub issues, each small enough for one PR, with acceptance criteria and a test plan.
-3. **Dev**: one branch and one PR per issue. Branch `feat/<issue>-<slug>` or `fix/<issue>-<slug>`. Conventional Commits. PR links the issue and lists how each acceptance criterion is verified.
+3. **Dev**: one branch and one PR per issue. Branch `<type>/<issue>-<short-title>` (type `feature`, `enhancement`, `bug` or `hotfix` from the issue's label; under 50 characters), e.g. `feature/1-csv-product-import`. Commits like `feat(#1): add CSV upload endpoint`: each file in one commit, grouped by purpose with tests beside their code, about 8 files max, and every commit builds. The `branch-and-commit` skill (`.claude/skills/branch-and-commit/`) holds the rules and does it. PR links the issue and lists how each acceptance criterion is verified.
 4. **Test**: write tests with the code. Unit tests for logic (money, search, permissions); Playwright for every user-facing flow; a role test for every protected action (helper is denied).
 5. **Review and merge**: `master` has no GitHub branch protection (free private plan); the QA workflow merges only a commit that passed the required checks: lint, typecheck, unit, e2e and build. Every PR gets an agent review (`/code-review`, plus `/security-review` for auth, data or AI changes).
     - **Auto-merge**: the QA workflow merges (squash) only after every required check passes on the exact commit it tested and review findings are fixed.

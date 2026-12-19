@@ -24,7 +24,7 @@ Agents do the work and return a structured verdict. Plain workflow steps, not th
 | Workflow | Starts when | Does | Then |
 |---|---|---|---|
 | `agent-design.yml` | `agent:go` on a `design` ticket, or your comment on it before approval | Prototype in `public/designs/<issue>/` (served by the PR preview), screenshots in `docs/designs/<issue>/screens/`, draft PR | Card to Needs Human for your feedback |
-| `agent-dev.yml` | You add `agent:go` (non-design tickets), `design:approved` or `plan:approved`, or review/QA send the ticket back | Architect plan first for medium/high risk (high waits for `plan:approved`), then implements the issue on `feat/<issue>-<slug>` (or `fix/` for `bug` issues), runs lint/typecheck/unit, pushes, opens or updates the PR | Card to Code Review. Leaves a handoff note on the PR: what changed, risky spots, suggested test areas |
+| `agent-dev.yml` | You add `agent:go` (non-design tickets), `design:approved` or `plan:approved`, or review/QA send the ticket back | Architect plan first for medium/high risk (high waits for `plan:approved`), then implements the issue, runs lint/typecheck/unit, and commits and pushes with the `branch-and-commit` skill on `<type>/<issue>-<short-title>` (see [Branches and commits](workflow/sdlc.md#branches-and-commits)), then opens or updates the PR | Card to Code Review. Leaves a handoff note on the PR: what changed, risky spots, suggested test areas |
 | `agent-review.yml` | `CI` passes on an agent branch | Reviews at the depth for the `risk:` label; can raise risk to high (adds `needs-human-review`) | Findings: post on PR, back to dev. Clean: card to QA, start QA |
 | `agent-qa.yml` | Review approves | Builds the PR, local Supabase with seed data, runs the e2e suite, then writes its own test cases from the spec and the PR diff, adds the dev's risky spots as hints only, and walks them on a phone-size browser (es/en, Admin/Helper) | Pass: merge after checking the five checks, or Needs Human if high risk. Bugs: on PR and ticket, back to dev. Bugs elsewhere: new `bug` issue in Backlog |
 
@@ -32,7 +32,7 @@ Agents do the work and return a structured verdict. Plain workflow steps, not th
 - Max 3 review rounds and 2 QA rounds per ticket. A cap, a failed run or a blocked agent labels the ticket `agent-stuck`, moves it to Needs Human and comments why.
 - One run per ticket at a time. Tickets can run side by side, so start one at a time to keep cost and branch conflicts low. Timeouts: dev 45 min, review 20, QA 30, plus `--max-turns` on every run.
 - Restarting a stuck ticket (add `agent:go` again) clears `agent-stuck`, resets the round caps and picks up the open PR.
-- Review and QA agents get a read-only token and can't edit or push. The dev agent can only push its own branch, and its shell is limited to pnpm, git, and reading issues and PRs.
+- Review and QA agents get a read-only token and can't edit or push. The dev agent can only push its own branch, and its shell is limited to pnpm, git, the `branch-and-commit` skill's two scripts, and reading issues and PRs.
 - Scripts, agent prompts, `CLAUDE.md` and `.claude/` settings for review and QA come from `master`, never from the PR branch.
 - Jobs that build or run PR code never see the board token or a write token; a separate job acts on the verdict.
 - Any high-risk verdict (or a `risk:high` label) adds `needs-human-review`, and QA never merges those.
@@ -45,7 +45,7 @@ Agents do the work and return a structured verdict. Plain workflow steps, not th
 3. **Secret** `CLAUDE_CODE_OAUTH_TOKEN`: run `claude setup-token` locally (uses your Claude subscription). Or use `ANTHROPIC_API_KEY` and change `claude_code_oauth_token` to `anthropic_api_key` in the three workflows.
 4. **Secret** `PROJECTS_TOKEN`: a classic personal access token with the `project` and `repo` scopes. `project` moves cards; `repo` is needed because the cards are issues in a private repo.
 5. **Claude GitHub App** installed on this repo (github.com/apps/claude). Its pushes trigger CI; the default Actions token's don't.
-6. **Labels**: create `agent:go` and `design` (the workflows create the others). No auto-merge setting or branch protection is needed.
+6. **Labels**: create `agent:go` and `design` (the workflows create the others), and the ticket types `feature` and `hotfix` (GitHub already has `bug` and `enhancement`). The type label sets the branch prefix. No auto-merge setting or branch protection is needed.
 
 ## Using it
 - Start a ticket: add the `agent:go` label (from the card's side panel on the board). The label is removed once the run starts, so you can add it again later.

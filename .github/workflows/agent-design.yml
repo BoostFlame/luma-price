@@ -49,6 +49,7 @@ jobs:
       - run: |
           cp -R .github/scripts "$S"
           cp -R .github/agents "$S/agents"
+          cp -R .claude/skills "$S/skills"
 
       - name: Count rounds and start
         id: round
@@ -77,14 +78,15 @@ jobs:
         if: steps.round.outputs.skip == 'false'
         run: |
           existing=$(git ls-remote --heads origin | sed 's|.*refs/heads/||' \
-            | grep -E "^(feat|fix)/${ISSUE}-" | head -1 || true)
+            | grep -E "^(feature|enhancement|bug|hotfix|feat|fix)/${ISSUE}-" | head -1 || true)
           if [[ -n "$existing" ]]; then
             branch="$existing"; git checkout "$branch"
           else
+            # Same rule as the dev workflow and the branch-and-commit skill.
             title=$(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" --jq .title)
-            slug=$(echo "$title" | iconv -f utf8 -t ascii//TRANSLIT | tr '[:upper:]' '[:lower:]' \
-              | sed -E 's/[^a-z0-9]+/-/g; s/^-+|-+$//g' | cut -c1-40 | sed -E 's/-+$//')
-            branch="feat/$ISSUE-${slug:-ticket}"; git checkout -b "$branch"
+            labels=$(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" --jq '[.labels[].name] | join(",")')
+            branch=$(bash "$S/skills/branch-and-commit/scripts/branch-name.sh" "$ISSUE" "$title" "$labels")
+            git checkout -b "$branch"
           fi
           echo "name=$branch" >> "$GITHUB_OUTPUT"
 

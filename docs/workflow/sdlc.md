@@ -6,12 +6,26 @@ LumaPrice is built with an AI-native workflow: agents write most of the specs, t
 
 1. **Spec** ✅. The requirements agent turns an idea into a spec in `docs/specs/NNN-name.md`: the problem, user stories, acceptance criteria and what's out of scope. William approves it.
 2. **Tickets**. The approved spec is split into GitHub issues on the project board, each small enough for one pull request, with acceptance criteria and a test plan.
-3. **Build**. One branch and one pull request per issue (`feat/<issue>-<slug>` or `fix/<issue>-<slug>`). The PR links its issue and says how each acceptance criterion is checked.
+3. **Build**. One branch and one pull request per issue. The PR links its issue and says how each acceptance criterion is checked. See [Branches and commits](#branches-and-commits) below.
 4. **Test**. Tests are written with the code: unit tests for logic (money, search, permissions), a browser test for every user-facing flow, and a test that a helper is blocked from every admin action.
 5. **Review and merge**. Every PR must pass the five [CI checks](../operations/ci.md) and get an agent code review (plus a security review for login, data or AI changes).
    - Most PRs merge automatically once checks pass and review findings are fixed.
    - ✅ PRs that touch database migrations, login, access rules, secrets, payments or CI are labeled `needs-human-review` and wait for William.
 6. **Deploy**. Merging to `master` deploys to production. Every PR gets a preview link to try it first.
+
+## Branches and commits
+
+When the dev agent finishes a ticket, it uses the `branch-and-commit` skill (`.claude/skills/branch-and-commit/SKILL.md`) to commit and push. The same rules apply to anyone working by hand.
+
+- **Branch name**: the ticket type, `/`, the issue number, `-`, and a short version of the ticket title, lowercase with dashes, under 50 characters. Example: `feature/1-csv-product-import`. The type comes from the issue's label: `hotfix`, `bug`, `feature` or `enhancement` (no label means `feature`). A script in the skill builds the name, so the agents always agree on it.
+- **Commits**:
+  1. Each file goes into exactly one commit, even if it has several changes.
+  2. Files are grouped by purpose (database, server, screens), with tests in the same commit as the code they test.
+  3. Commits are small: about 8 files at most, unless one change truly needs more.
+  4. Messages are short and imperative, with the issue number: `feat(#1): add CSV upload endpoint`.
+  5. Every commit builds on its own. The skill's check script runs `pnpm typecheck` and `pnpm build` on each commit before anything is pushed.
+
+Branches started before these rules (`feat/…`, `fix/…`) keep their names until they merge.
 
 ## What agents never do
 
