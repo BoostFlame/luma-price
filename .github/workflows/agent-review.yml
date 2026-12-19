@@ -57,7 +57,9 @@ jobs:
             echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
           issue="${BASH_REMATCH[2]}"
-          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=$GITHUB_REPOSITORY_OWNER:$HEAD_BRANCH" --jq '.[0].number // empty')
+          # Draft PRs hold a design under review; the build is reviewed once it's ready.
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=$GITHUB_REPOSITORY_OWNER:$HEAD_BRANCH" \
+            --jq '[.[] | select(.draft | not)][0].number // empty')
           [[ -n "$pr" ]] || { echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0; }
           # No risk label counts as high.
           risk=$(gh api "repos/$GITHUB_REPOSITORY/issues/$issue" \

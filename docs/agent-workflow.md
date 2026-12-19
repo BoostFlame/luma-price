@@ -9,11 +9,14 @@ Backlog ──agent:go──▶ In Progress ──PR + CI green──▶ Code Re
                          └──────────── bugs (max 2) ───────────────────────────┘
 ```
 
+Tickets labelled `design` first go through a design loop: `agent:go` starts the design agent, which makes a clickable phone-size prototype on a draft PR and posts screenshots on the ticket, then parks it in Needs Human. Comment on the ticket for another round (max 3), or refine it in Claude Design and attach the exported images or HTML. Add `design:approved` to hand it to the dev agent, which builds from the design on the same branch and marks the PR ready.
+
 Agents do the work and return a structured verdict. Plain workflow steps, not the model, move cards, count rounds and start the next agent.
 
 | Workflow | Starts when | Does | Then |
 |---|---|---|---|
-| `agent-dev.yml` | You add the `agent:go` label, or review/QA send the ticket back | Implements the issue on `feat/<issue>-<slug>` (or `fix/` for `bug` issues), runs lint/typecheck/unit, pushes, opens or updates the PR | Card to Code Review |
+| `agent-design.yml` | `agent:go` on a `design` ticket, or your comment on it before approval | Prototype in `public/designs/<issue>/` (served by the PR preview), screenshots in `docs/designs/<issue>/screens/`, draft PR | Card to Needs Human for your feedback |
+| `agent-dev.yml` | You add `agent:go` (non-design tickets) or `design:approved`, or review/QA send the ticket back | Implements the issue on `feat/<issue>-<slug>` (or `fix/` for `bug` issues), runs lint/typecheck/unit, pushes, opens or updates the PR | Card to Code Review |
 | `agent-review.yml` | `CI` passes on an agent branch | Reviews at the depth for the `risk:` label; can raise risk to high (adds `needs-human-review`) | Findings: post on PR, back to dev. Clean: card to QA, start QA |
 | `agent-qa.yml` | Review approves | Builds the PR, local Supabase with seed data, runs the e2e suite, then walks each acceptance criterion on a phone-size browser (es/en, Admin/Helper) | Pass: merge after checking the five checks, or Needs Human if high risk. Bugs: on PR and ticket, back to dev. Bugs elsewhere: new `bug` issue in Backlog |
 
@@ -29,12 +32,12 @@ Agents do the work and return a structured verdict. Plain workflow steps, not th
 - The repo has no branch protection (free private plan), so the QA workflow enforces the gate itself: it merges only the exact commit it tested, and only when lint, typecheck, unit, e2e and build all passed on it. `needs-human-review` PRs are merged by you.
 
 ## One-time setup (William)
-1. **Board**: done. Project 1 under your account, with Status options `Backlog`, `In Progress`, `Code Review`, `QA`, `Needs Human`, `Done`. The workflows use project 1 unless you set a `PROJECT_NUMBER` repository variable.
+1. **Board**: project 1 under your account, with Status options `Backlog`, `Design`, `In Progress`, `Code Review`, `QA`, `Needs Human`, `Done`. The workflows use project 1 unless you set a `PROJECT_NUMBER` repository variable.
 2. **CI**: the review agent starts when the workflow named `CI` passes, and QA uses `.github/actions/setup` (both from the scaffold PR).
 3. **Secret** `CLAUDE_CODE_OAUTH_TOKEN`: run `claude setup-token` locally (uses your Claude subscription). Or use `ANTHROPIC_API_KEY` and change `claude_code_oauth_token` to `anthropic_api_key` in the three workflows.
 4. **Secret** `PROJECTS_TOKEN`: a classic personal access token with the `project` and `repo` scopes. `project` moves cards; `repo` is needed because the cards are issues in a private repo.
 5. **Claude GitHub App** installed on this repo (github.com/apps/claude). Its pushes trigger CI; the default Actions token's don't.
-6. **Label**: create `agent:go`. No auto-merge setting or branch protection is needed.
+6. **Labels**: create `agent:go` and `design` (the workflows create the others). No auto-merge setting or branch protection is needed.
 
 ## Using it
 - Start a ticket: add the `agent:go` label (from the card's side panel on the board). The label is removed once the run starts, so you can add it again later.

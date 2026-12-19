@@ -1,5 +1,6 @@
 # Dev agent: implements a ticket, pushes its branch, opens the PR, moves the card to Code Review.
-# Starts when a person adds the `agent:go` label, or when review/QA send the ticket back.
+# Starts when a person adds the `agent:go` label (or `design:approved` on a design ticket),
+# or when review/QA send the ticket back. Unapproved design tickets go to agent-design.yml.
 name: Agent · Dev
 
 on:
@@ -29,12 +30,17 @@ permissions:
 
 jobs:
   dev:
-    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'agent:go'
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.label.name == 'design:approved' ||
+      (github.event.label.name == 'agent:go' &&
+       (!contains(github.event.issue.labels.*.name, 'design') ||
+        contains(github.event.issue.labels.*.name, 'design:approved')))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
       ISSUE: ${{ inputs.issue || github.event.issue.number }}
-      REASON: ${{ inputs.reason || 'new' }}
+      REASON: ${{ inputs.reason || (github.event.label.name == 'design:approved' && 'design') || 'new' }}
       GH_TOKEN: ${{ github.token }}
       PROJECT_NUMBER: ${{ vars.PROJECT_NUMBER || '1' }}
       S: /tmp/trusted
@@ -54,7 +60,7 @@ jobs:
           [[ "$ISSUE" =~ ^[0-9]+$ ]] || { echo "::error::Bad issue number"; exit 1; }
           if [[ "$GITHUB_EVENT_NAME" == "issues" ]]; then
             # Clear the start label so it can be used again, and any earlier stop.
-            gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$ISSUE/labels/agent:go" || true
+            [[ "$REASON" == "design" ]] || gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$ISSUE/labels/agent:go" || true
             gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$ISSUE/labels/agent-stuck" || true
           fi
           "$S/board.sh" "$ISSUE" "In Progress"
@@ -102,7 +108,7 @@ jobs:
           claude_args: >-
             --max-turns 150
             --permission-mode dontAsk
-            --allowedTools "Read,Edit,Write,Glob,Grep,Bash(pnpm:*),Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh issue view:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr create:*),Bash(gh pr comment:*),Bash(ls:*),Bash(mkdir:*)"
+            --allowedTools "Read,Edit,Write,Glob,Grep,Bash(pnpm:*),Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh issue view:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr create:*),Bash(gh pr comment:*),Bash(gh pr edit:*),Bash(gh pr ready:*),Bash(ls:*),Bash(mkdir:*)"
             --disallowedTools "Bash(gh pr merge:*),Bash(gh api:*),Bash(curl:*),Bash(wget:*)"
             --json-schema '{"type":"object","required":["status","summary"],"properties":{"status":{"enum":["done","blocked"]},"summary":{"type":"string"}}}'
 
@@ -122,6 +128,10 @@ jobs:
             exit 1
           fi
           echo "pr=$pr" >> "$GITHUB_OUTPUT"
+          if [[ "$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq .draft)" == "true" ]]; then
+            echo "The PR is still a draft, so review won't start. Mark it ready to continue." > "$RUNNER_TEMP/summary.txt"
+            exit 1
+          fi
           for l in $(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" \
               --jq '.labels[].name | select(startswith("risk:") or . == "needs-human-review")'); do
             gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$pr/labels" -f "labels[]=$l" >/dev/null
