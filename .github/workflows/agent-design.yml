@@ -73,6 +73,7 @@ jobs:
           echo "skip=false" >> "$GITHUB_OUTPUT"
           echo "number=$((rounds + 1))" >> "$GITHUB_OUTPUT"
           "$S/board.sh" "$ISSUE" "Design"
+          "$S/status.sh" "$ISSUE" Design working "Started design round $((rounds + 1))."
 
       - name: Pick the branch
         id: branch
@@ -108,19 +109,20 @@ jobs:
           BRANCH: ${{ steps.branch.outputs.name }}
           CLAUDE_PUSH_BRANCH: ${{ steps.branch.outputs.name }}
           ROUND: ${{ steps.round.outputs.number }}
+          AGENT_NAME: Design
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           prompt: |
             Follow /tmp/trusted/agents/design.md.
             Also follow the shell rules in /tmp/trusted/agents/shell-rules.md.
-            Workspace: ${{ github.workspace }}. Commands you can run: `git add`, `git commit`, `git push`, `git status`, `gh issue view`, `gh pr view`, `gh pr create`, `ls`, `mkdir`.
+            Workspace: ${{ github.workspace }}. Commands you can run: `git add`, `git commit`, `git push`, `git status`, `gh issue view`, `gh pr view`, `gh pr create`, `ls`, `mkdir`, `bash /tmp/trusted/progress.sh`.
             The issue, with its labels and comments, is saved at /tmp/issue/issue.md: read it there.
             Issue: #${{ github.event.issue.number }}. Round: ${{ steps.round.outputs.number }}. Branch: ${{ steps.branch.outputs.name }}.
           claude_args: >-
             --max-turns 200
             --permission-mode dontAsk
             --mcp-config '{"mcpServers":{"playwright":{"command":"npx","args":["--yes","@playwright/mcp@${{ env.MCP_VERSION }}","--headless","--isolated","--device","Pixel 7","--allow-unrestricted-file-access","--output-dir","docs/designs/${{ github.event.issue.number }}/screens"]}}}'
-            --allowedTools "Read,Edit,Write,Glob,Grep,mcp__playwright,Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(git status:*),Bash(gh issue view:*),Bash(gh pr view:*),Bash(gh pr create:*),Bash(ls:*),Bash(mkdir:*)"
+            --allowedTools "Read,Edit,Write,Glob,Grep,mcp__playwright,Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(git status:*),Bash(gh issue view:*),Bash(gh pr view:*),Bash(gh pr create:*),Bash(ls:*),Bash(mkdir:*),Bash(bash /tmp/trusted/progress.sh:*)"
             --disallowedTools "Bash(gh pr merge:*),Bash(gh api:*),Bash(curl:*),Bash(wget:*)"
             --json-schema '{"type":"object","required":["status","summary","screens"],"properties":{"status":{"enum":["done","blocked"]},"summary":{"type":"string"},"screens":{"type":"array","items":{"type":"object","required":["name","file"],"properties":{"name":{"type":"string"},"file":{"type":"string"}}}}}}'
 
@@ -153,6 +155,7 @@ jobs:
             "$ROUND" "$(cat "$RUNNER_TEMP/summary.txt")" "$images" "$ISSUE" "$BRANCH" "${pr:+ (draft PR #$pr)}" "$ISSUE")
           gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" -f body="$body" >/dev/null
           "$S/board.sh" "$ISSUE" "Needs Human"
+          "$S/status.sh" "$ISSUE" Design waiting "Design round $ROUND is posted below${pr:+ (draft PR #$pr)}. Reply with changes, or add design:approved to start the build."
 
       - name: Stop the loop if the design run failed
         if: failure() || cancelled()

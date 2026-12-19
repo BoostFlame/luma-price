@@ -9,3 +9,5 @@ body=$(printf '<!-- agent:stuck -->\n**Agents stopped on this ticket.** %s\n\n@%
   "$reason" "$GITHUB_REPOSITORY_OWNER" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID")
 gh api -X POST "repos/$GITHUB_REPOSITORY/issues/${pr:-$issue}/comments" -f body="$body" >/dev/null
 "$(dirname "$0")/board.sh" "$issue" "Needs Human"
+# Mark this run's status comment on the ticket as stopped, if the run has one.
+"$(dirname "$0")/status.sh" "$issue" - stopped "$reason"
