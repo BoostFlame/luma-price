@@ -1,0 +1,269 @@
+# Security agent: runs after the review agent approves a PR, before QA. Free scanners
+# (gitleaks, pnpm audit, Semgrep) run first in a job with no secrets; the agent triages
+# their results and reviews the diff for security problems. Clean: starts QA on the same
+# commit. Vulnerabilities: back to the dev agent. Caps at 2 security rounds.
+name: Agent · Security
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: PR number
+        required: true
+      issue:
+        description: Issue number
+        required: true
+      sha:
+        description: Commit the review agent approved
+        required: true
+
+concurrency:
+  group: agent-security-${{ inputs.pr }}
+  cancel-in-progress: true
+
+# Read-only by default; only the act job, which runs no PR code and no agent, can write.
+permissions:
+  contents: read
+
+env:
+  PR: ${{ inputs.pr }}
+  ISSUE: ${{ inputs.issue }}
+  SHA: ${{ inputs.sha }}
+
+jobs:
+  # Runs the scanners on the PR's code. No secrets and a read-only token.
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      current: ${{ steps.check.outputs.current }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GITLEAKS_VERSION: 8.30.1
+      SEMGREP_VERSION: 1.190.0
+    steps:
+      - name: Check inputs and that the PR hasn't moved on
+        id: check
+        run: |
+          [[ "$PR" =~ ^[0-9]+$ && "$ISSUE" =~ ^[0-9]+$ && "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Bad input"; exit 1; }
+          head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha)
+          # A newer push starts its own CI, review and security run, so this one stops quietly.
+          if [[ "$head" != "$SHA" ]]; then
+            echo "PR moved on from $SHA to $head; the newer run will check it."
+            echo "current=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "current=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        if: steps.check.outputs.current == 'true'
+        with:
+          ref: ${{ inputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Secrets in this PR's commits (gitleaks)
+        if: steps.check.outputs.current == 'true'
+        continue-on-error: true
+        run: |
+          mkdir -p scan
+          cd "$RUNNER_TEMP"
+          base="https://github.com/gitleaks/gitleaks/releases/download/v$GITLEAKS_VERSION"
+          curl -sSfLO "$base/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfLO "$base/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          grep "linux_x64.tar.gz" "gitleaks_${GITLEAKS_VERSION}_checksums.txt" | sha256sum -c -
+          tar -xzf "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" gitleaks
+          cd "$GITHUB_WORKSPACE"
+          # --redact keeps secret values out of the report and so out of PR comments.
+          "$RUNNER_TEMP/gitleaks" git --log-opts="origin/master..HEAD" --redact \
+            --report-format json --report-path scan/gitleaks.json --exit-code 0 .
+          echo "gitleaks: ran ($(jq length scan/gitleaks.json) results)" >> scan/status.txt
+
+      # Installs pnpm itself only, not the project's packages.
+      - uses: pnpm/action-setup@v6
+        if: steps.check.outputs.current == 'true'
+        continue-on-error: true
+      - name: Known vulnerable packages (pnpm audit)
+        if: steps.check.outputs.current == 'true'
+        continue-on-error: true
+        run: |
+          mkdir -p scan
+          # Reads pnpm-lock.yaml only; nothing is installed, so no package code runs.
+          pnpm audit --json > scan/audit.json || true
+          jq -e .metadata scan/audit.json >/dev/null
+          echo "pnpm audit: ran" >> scan/status.txt
+
+      - name: Risky code patterns in changed files (Semgrep)
+        if: steps.check.outputs.current == 'true'
+        continue-on-error: true
+        run: |
+          mkdir -p scan
+          mapfile -t files < <(git diff --name-only --diff-filter=d origin/master...HEAD \
+            | grep -E '\.(ts|tsx|js|jsx|mjs|cjs|json|ya?ml|sql|toml)$' || true)
+          if [[ ${#files[@]} -eq 0 ]]; then
+            echo '{"results":[]}' > scan/semgrep.json
+            echo "semgrep: no code files changed" >> scan/status.txt; exit 0
+          fi
+          pipx install --quiet "semgrep==$SEMGREP_VERSION"
+          semgrep scan --metrics=off --json --output scan/semgrep.json \
+            --config p/javascript --config p/typescript --config p/react \
+            --config p/nextjs --config p/secrets -- "${files[@]}"
+          echo "semgrep: ran ($(jq '.results | length' scan/semgrep.json) results)" >> scan/status.txt
+
+      - name: Note scanners that didn't run
+        if: steps.check.outputs.current == 'true'
+        run: |
+          mkdir -p scan; touch scan/status.txt
+          for s in gitleaks "pnpm audit" semgrep; do
+            grep -q "^$s:" scan/status.txt || echo "$s: FAILED to run, see the scan job log" >> scan/status.txt
+          done
+          cat scan/status.txt
+
+      - uses: actions/upload-artifact@v7
+        if: steps.check.outputs.current == 'true'
+        with:
+          name: security-scan-pr-${{ inputs.pr }}-run-${{ github.run_id }}
+          path: scan/
+
+  security:
+    needs: scan
+    if: needs.scan.outputs.current == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      risk: ${{ steps.ticket.outputs.risk }}
+      rounds: ${{ steps.ticket.outputs.rounds }}
+      result: ${{ steps.claude.outputs.structured_output }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      S: /tmp/trusted
+    steps:
+      # Scripts and prompts come from master, never from the PR branch.
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github
+      - run: |
+          cp -R .github/scripts "$S"
+          cp -R .github/agents "$S/agents"
+
+      - name: Read the risk and count rounds
+        id: ticket
+        run: |
+          # No risk label counts as high.
+          risk=$(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" \
+            --jq '[.labels[].name | select(startswith("risk:")) | ltrimstr("risk:")][0] // "high"')
+          { echo "risk=$risk"; echo "rounds=$("$S/rounds.sh" "$PR" security)"; } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.sha }}
+          fetch-depth: 0
+
+      - name: Use master's agent settings, not the branch's
+        run: |
+          rm -rf .claude CLAUDE.md
+          git checkout origin/master -- CLAUDE.md .claude 2>/dev/null || git checkout origin/master -- CLAUDE.md
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: security-scan-pr-${{ inputs.pr }}-run-${{ github.run_id }}
+          path: /tmp/scan
+
+      - name: Security agent
+        id: claude
+        uses: anthropics/claude-code-action@v1
+        env:
+          ISSUE: ${{ inputs.issue }}
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Read-only token: the security agent can't push, comment or merge.
+          github_token: ${{ github.token }}
+          # Started by the review workflow through workflow_dispatch.
+          allowed_bots: github-actions
+          prompt: |
+            Follow /tmp/trusted/agents/security.md.
+            Issue: #${{ inputs.issue }}. PR: #${{ inputs.pr }}. Risk label: ${{ steps.ticket.outputs.risk }}. Scanner reports: /tmp/scan/.
+          claude_args: >-
+            --max-turns 60
+            --permission-mode dontAsk
+            --allowedTools "Read,Glob,Grep,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh issue view:*),Bash(gh pr view:*)"
+            --disallowedTools "Edit,Write,Bash(git push:*)"
+            --json-schema '{"type":"object","required":["verdict","risk","findings","dismissed","summary"],"properties":{"verdict":{"enum":["approve","changes"]},"risk":{"enum":["low","medium","high"]},"summary":{"type":"string"},"dismissed":{"type":"array","items":{"type":"string"}},"findings":{"type":"array","items":{"type":"object","required":["path","line","severity","body"],"properties":{"path":{"type":"string"},"line":{"type":"integer"},"severity":{"enum":["vuln","suggestion"]},"body":{"type":"string"}}}}}}'
+
+  act:
+    needs: [scan, security]
+    # Skipped only when the PR moved on; a failed scan still reaches the stop step.
+    if: always() && needs.scan.outputs.current != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PROJECT_NUMBER: ${{ vars.PROJECT_NUMBER || '1' }}
+      PROJECTS_TOKEN: ${{ secrets.PROJECTS_TOKEN }}
+      OUT: ${{ needs.security.outputs.result }}
+      RISK: ${{ needs.security.outputs.risk }}
+      ROUNDS: ${{ needs.security.outputs.rounds }}
+      S: /tmp/trusted
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+      - run: cp -R .github/scripts "$S"
+
+      - name: Act on the verdict
+        if: needs.security.result == 'success'
+        run: |
+          [[ "$PR" =~ ^[0-9]+$ && "$ISSUE" =~ ^[0-9]+$ && "$SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          [[ -n "$OUT" ]] || { echo "::error::Security agent returned no verdict"; exit 1; }
+          round=$((ROUNDS + 1))
+          verdict=$(jq -r .verdict <<<"$OUT")
+          new_risk=$(jq -r .risk <<<"$OUT")
+          # Risk only goes up, and any vulnerability blocks whatever the verdict says.
+          [[ "$RISK" == "high" ]] && new_risk=high
+          vulns=$(jq '[.findings[] | select(.severity == "vuln")] | length' <<<"$OUT")
+          [[ "$vulns" -eq 0 ]] || verdict=changes
+
+          jq '.findings' <<<"$OUT" > "$RUNNER_TEMP/findings.json"
+          "$S/post-findings.sh" "$PR" "$SHA" "$RUNNER_TEMP/findings.json" "Security agent"
+
+          if [[ "$new_risk" == "high" ]]; then
+            for n in "$ISSUE" "$PR"; do
+              gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$n/labels" \
+                -f "labels[]=needs-human-review" -f "labels[]=risk:high" >/dev/null
+            done
+          fi
+
+          # The pass marker names the exact commit; QA merges only a commit that carries it.
+          pass=""
+          [[ "$verdict" == "approve" ]] && pass="<!-- agent:security-pass:$SHA -->"
+          dismissed=$(jq -r 'if (.dismissed | length) > 0 then "Scanner results judged false positives:\n" + (.dismissed | map("- " + .) | join("\n")) else "" end' <<<"$OUT")
+          body=$(printf '<!-- agent:security-round -->%s\n**Security round %s (risk: %s): %s**\n\n%s\n\n%s\n\nScanner reports: %s/%s/actions/runs/%s' \
+            "$pass" "$round" "$new_risk" "$verdict" "$(jq -r .summary <<<"$OUT")" "$dismissed" \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID")
+          gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$body" >/dev/null
+
+          if [[ "$verdict" == "approve" ]]; then
+            "$S/board.sh" "$ISSUE" "QA"
+            gh workflow run agent-qa.yml --repo "$GITHUB_REPOSITORY" -f pr="$PR" -f issue="$ISSUE" -f sha="$SHA"
+          elif [[ "$round" -ge 2 ]]; then
+            "$S/stuck.sh" "$ISSUE" "$PR" "The security check still has findings after $round rounds."
+          else
+            "$S/board.sh" "$ISSUE" "In Progress"
+            gh workflow run agent-dev.yml --repo "$GITHUB_REPOSITORY" -f issue="$ISSUE" -f reason=security
+          fi
+
+      - name: Stop the loop if the security check failed
+        if: failure() || needs.scan.result == 'failure' || needs.security.result == 'failure'
+        run: |
+          [[ "$PR" =~ ^[0-9]+$ && "$ISSUE" =~ ^[0-9]+$ ]] || exit 1
+          "$S/stuck.sh" "$ISSUE" "$PR" "The security run failed before finishing."
