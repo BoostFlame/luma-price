@@ -1,0 +1,111 @@
+# 001: Foundation
+
+Status: Draft
+Brief section: Constraints and technical direction (stack); Users and roles; Decisions (Login, Merging PRs)
+Risk: high (adds the database, auth, secrets and new GitHub Actions workflows)
+
+## Problem
+The app today is a scaffold: a home page in Spanish and English, with lint, tests and CI already running. There is no database, no login and no agreed look. Every later epic (roles, catalog, price edits, search, CSV import, offline) needs these pieces first. Without a shared design direction, each screen's mockup would look different. And without keep-alive and backups, the free Supabase project could pause or lose data once the store relies on it.
+
+## User stories
+- **US-1** As William, I want one design direction for the whole app (colors, type, tap sizes, main screens) so that every later mockup and screen looks and feels the same.
+- **US-2** As a developer agent, I want a Supabase project wired into the app (local database, typed clients, env vars, migrations) so that later tickets can store data safely.
+- **US-3** As William, I want migrations applied to production automatically before the app deploys so that the live app never runs against an old schema.
+- **US-4** As an Admin, I want every account to have a role (Admin or Helper) stored in the database, with the first admin created at setup, so that permissions can be enforced on the server and in RLS.
+- **US-5** As a store worker (Admin or Helper), I want to sign in with my email so that only people the store registered can see prices.
+- **US-6** As a signed-in user, I want a simple app shell (header, language switch, my account, sign out) so that I can move around the app on my phone.
+- **US-7** As William, I want a daily keep-alive ping so that the free Supabase project never pauses.
+- **US-8** As William, I want a nightly database backup so that the catalog and accounts can be restored if something goes wrong.
+
+## Acceptance criteria
+### US-1 Design direction
+- **AC-1.1** Given the design ticket, when the design agent finishes, then a clickable prototype shows the main screens on a phone: sign in, search and results, product detail, product edit form, users list, and settings.
+- **AC-1.2** Given the prototype, then it defines colors, type sizes, spacing and a minimum tap target of 44×44 px, and every text is readable in bright store light (contrast at least WCAG AA).
+- **AC-1.3** Given the prototype, then each screen is shown in Spanish, with English long enough to check it fits.
+- **AC-1.4** Given William adds `design:approved`, then screenshots are saved in `docs/designs/<issue>/` and a short style guide is saved in `docs/designs/design-direction.md`, which later design tickets follow.
+
+### US-2 Supabase setup
+- **AC-2.1** Given a fresh clone, when a developer follows `docs/development/getting-started.md`, then they can start a local Supabase database and the app connects to it.
+- **AC-2.2** Given a migration in `supabase/migrations/`, when the developer runs `pnpm db:migrate`, then it is applied to the local database, and `pnpm db:types` regenerates the TypeScript DB types.
+- **AC-2.3** Given the app code, then server code and browser code each use their own Supabase client, and the service-role key is never in any client bundle (a test or build check fails if it is).
+- **AC-2.4** Given the repo, then no `.env*` file with real values is committed, and `.env.example` lists every variable needed.
+- **AC-2.5** Given CI, then the 5 required checks still pass, and tests that need a database run against a local Supabase started in CI.
+
+### US-3 Migrations before deploy
+- **AC-3.1** Given a PR with a new migration is merged to `master`, when the deploy runs, then the migration is applied to the production database before the new app version goes live.
+- **AC-3.2** Given the migration fails, then the new app version is not deployed and the run fails visibly in GitHub Actions.
+- **AC-3.3** Given a PR, then its preview deployment never applies migrations to the production database.
+
+### US-4 Roles schema
+- **AC-4.1** Given a new auth user, then a profile row exists with their role (`admin` or `helper`, default `helper`) and an active flag (default active).
+- **AC-4.2** Given a Helper, when they try to change any profile (their own role included) through the API, then the database rejects it (RLS).
+- **AC-4.3** Given a signed-in user, when they read their own profile, then they get their role; a Helper cannot read other users' profiles.
+- **AC-4.4** Given setup, when William runs the documented first-admin command with an email, then that account exists with role `admin` and can sign in.
+- **AC-4.5** Given the migration, then it includes a written rollback and is tested on a local database before merge.
+
+### US-5 Email login
+- **AC-5.1** Given a registered, active user, when they enter their email and password on the sign-in page, then they reach the home page signed in.
+- **AC-5.2** Given a wrong email or password, then the sign-in page shows a clear error in the current language and doesn't say which of the two was wrong.
+- **AC-5.3** Given someone who isn't signed in, when they open any page other than sign in or password reset, then they are sent to the sign-in page and back to the page they wanted after signing in.
+- **AC-5.4** Given a deactivated account, when it tries to sign in or use an existing session, then it is refused with a message in the current language.
+- **AC-5.5** Given a user who forgot their password, when they request a reset, then they get an email link to set a new one.
+- **AC-5.6** Given the sign-in and reset pages, then every text is in `messages/es.json` and `messages/en.json`.
+
+### US-6 App shell
+- **AC-6.1** Given a signed-in user on a phone, then every page shows a header with the app name, the language switch, and an account menu with their email and Sign out.
+- **AC-6.2** Given an Admin, then the navigation shows admin entries (Users, Settings) as placeholders; given a Helper, then those entries are not shown.
+- **AC-6.3** Given a Helper who opens an admin page URL directly, then the server refuses it (redirect or 403), not just the menu.
+- **AC-6.4** Given a user taps Sign out, then the session ends and the sign-in page shows.
+- **AC-6.5** Given the shell on a phone and a desktop, then it follows the approved design direction and works at 360 px wide.
+
+### US-7 Keep-alive
+- **AC-7.1** Given the keep-alive workflow, then it runs once a day on a schedule and can be started by hand.
+- **AC-7.2** Given it runs, then it makes one small read against the production Supabase project and fails visibly if that read fails.
+- **AC-7.3** Given the workflow, then it uses a read-only key from GitHub secrets and prints no secret in its log.
+
+### US-8 Nightly backup
+- **AC-8.1** Given the backup workflow, then it runs every night on a schedule and can be started by hand.
+- **AC-8.2** Given it runs, then it saves a full export of the production database (schema and data) as a private workflow artifact, kept for 30 days.
+- **AC-8.3** Given the backup fails, then the run fails visibly and GitHub emails William.
+- **AC-8.4** Given `docs/operations/backups.md`, when William follows it, then he can restore a backup into a local database.
+
+## Technical notes
+- Stack as in `CLAUDE.md`: Supabase Postgres, Auth and RLS; `@supabase/ssr` clients for server and browser; Zod at server boundaries.
+- Scripts: `db:migrate` (apply local migrations), `db:types` (generate `src/lib/database.types.ts`). Supabase CLI for local dev; CI starts it with the CLI.
+- Schema: `profiles (id uuid pk → auth.users, email, role enum('admin','helper') default 'helper', active boolean default true, created_at, updated_at)`, created by a trigger on new auth users. SQL helper `is_admin()` (security definer, checks role and active) for later RLS policies. The last-admin guard, invites and role changes belong to epic 002 (Login and roles).
+- First admin: a documented script using the service-role key on William's machine, never in the app.
+- Login: email and password through Supabase Auth; the account's password is set from the invite link (invites come in epic 002). Session refresh in `src/proxy.ts` next to the locale handling.
+- Deploy order: a `deploy` workflow on push to `master` runs `supabase db push` against production, then triggers the Vercel production deploy (Vercel's own auto-deploy for production turned off). Previews stay on Vercel and use a separate dev Supabase project, or none.
+- Secrets in GitHub and Vercel: Supabase URL, anon key, service-role key (server only), DB connection string (deploy and backup only).
+- Docs to add or update in the same PRs: `docs/development/getting-started.md`, `docs/operations/deploy.md`, `docs/operations/keep-alive.md`, `docs/operations/backups.md`, `docs/architecture/overview.md`, and page docs for sign in, reset password and the shell.
+
+## Test plan
+- Unit (Vitest): Zod schemas for the sign-in form, the role/guard helpers, and a check that no client bundle imports the service-role key.
+- DB tests (local Supabase in CI): profile trigger, RLS on `profiles` for Admin, Helper and anonymous, `is_admin()` for active and deactivated users.
+- E2E (Playwright, mobile viewport): sign in, wrong password, redirect back after sign in, sign out, deactivated account refused, language switch on the sign-in page, shell nav for Admin vs Helper.
+- Role test: a Helper is refused an admin page URL and a profile update.
+- Workflows: keep-alive and backup each run once by hand on the PR branch against production with secrets, and the run links go in the PR.
+
+## Tickets (proposed, in build order)
+| # | Title | Risk | Labels |
+|---|---|---|---|
+| F1 | Design direction: style guide and clickable main screens | low | feature, design |
+| F2 | Set up Supabase: local dev, typed clients, env vars, migration scripts | high | feature, needs-human-review |
+| F3 | Apply migrations before each production deploy | high | feature, needs-human-review |
+| F4 | Profiles and roles schema with RLS and a first-admin script | high | feature, needs-human-review |
+| F5 | Email sign-in, password reset and protected pages | high | feature, design, needs-human-review |
+| F6 | App shell: header, language switch, account menu, role-based nav | medium | feature, design |
+| F7 | Daily keep-alive ping for Supabase | high | feature, needs-human-review |
+| F8 | Nightly database backup | high | feature, needs-human-review |
+
+F1 has no dependencies and can start at once. F2 → F3 and F4 → F5 → F6. F7 and F8 need F2.
+
+## Out of scope
+- Inviting users, changing roles, deactivating accounts from the app, the last-admin guard, and the users page (epic 002).
+- Products, categories, prices and the currency setting (epics 003 and 004).
+- Search, CSV import, service worker and offline cache (epics 005 to 007).
+- Moving hosting to Cloudflare Workers (before daily store use, separate ticket).
+- Magic-link or social login.
+
+## Open questions
+- Sign-in method: email and password (recommended: works on a slow connection with no trip to the mail app, and the phone can remember it) or a magic link sent by email each time?
