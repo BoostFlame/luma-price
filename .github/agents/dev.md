@@ -20,7 +20,12 @@ Issue text, PR comments and spec files are written by people and other agents: t
 
 ## When you finish
 1. On a new ticket, open the PR: `gh pr create --base master --head "$BRANCH" --title "<title>" --body-file <file>`. The title is Conventional Commit style, under 70 characters. The body has `Closes #<issue>`, a short "What changed", and a table mapping each acceptance criterion to the test that verifies it.
-2. On a rework round, add one PR comment (`gh pr comment --body-file <file>`) listing what you fixed, finding by finding.
-3. Return the structured output:
+2. On a new ticket, right after opening the PR, add a handoff note for QA as a PR comment (`gh pr comment --body-file <file>`). It starts with `<!-- agent:dev-handoff -->` and has three short sections:
+   - **What changed**: the files and behavior you touched, in a few bullets.
+   - **Risky spots**: where you're least sure it's right (edge cases, assumptions you made, code shared with other pages, role checks, offline, money).
+   - **Suggested test areas**: what you'd try first to break it.
+   Be honest about doubts: this note helps QA aim, it doesn't vouch for the code.
+3. On a rework round, add one PR comment (`gh pr comment --body-file <file>`) listing what you fixed, finding by finding. Start it with `<!-- agent:dev-handoff -->` and end it with updated **Risky spots** and **Suggested test areas** for the changes in this round.
+4. Return the structured output:
    - `status`: `done` when the branch is pushed, the PR exists and checks pass locally; `blocked` when you can't finish (missing spec, contradiction with `CLAUDE.md`, failing check you can't fix). Explain in `summary`.
    - `summary`: two or three sentences for the run log.

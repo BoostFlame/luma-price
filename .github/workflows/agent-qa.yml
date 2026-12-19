@@ -118,7 +118,7 @@ jobs:
             --max-turns 100
             --permission-mode dontAsk
             --mcp-config '{"mcpServers":{"playwright":{"command":"npx","args":["--yes","@playwright/mcp@${{ env.MCP_VERSION }}","--headless","--isolated","--device","Pixel 7","--output-dir","qa-artifacts"]}}}'
-            --allowedTools "Read,Glob,Grep,mcp__playwright,Bash(gh issue view:*),Bash(gh pr view:*)"
+            --allowedTools "Read,Glob,Grep,mcp__playwright,Bash(gh issue view:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(git diff:*)"
             --disallowedTools "Edit,Write,Bash(git push:*)"
             --json-schema '{"type":"object","required":["verdict","results","bugs","summary"],"properties":{"verdict":{"enum":["pass","bugs"]},"summary":{"type":"string"},"results":{"type":"array","items":{"type":"object","required":["id","status","note"],"properties":{"id":{"type":"string"},"status":{"enum":["pass","fail"]},"note":{"type":"string"}}}},"bugs":{"type":"array","items":{"type":"object","required":["title","steps","expected","actual","in_scope"],"properties":{"title":{"type":"string"},"steps":{"type":"string"},"expected":{"type":"string"},"actual":{"type":"string"},"in_scope":{"type":"boolean"},"screenshot":{"type":"string"}}}}}}'
 
