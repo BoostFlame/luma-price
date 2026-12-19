@@ -11,12 +11,20 @@ Backlog ──agent:go──▶ In Progress ──PR + CI green──▶ Code Re
 
 Tickets labelled `design` first go through a design loop: `agent:go` starts the design agent, which makes a clickable phone-size prototype on a draft PR and posts screenshots on the ticket, then parks it in Needs Human. Comment on the ticket for another round (max 3), or refine it in Claude Design and attach the exported images or HTML. Add `design:approved` to hand it to the dev agent, which builds from the design on the same branch and marks the PR ready.
 
+Medium and high-risk tickets get an architect plan before any code. When the dev agent starts one, an architect agent first reads the ticket, spec, `docs/pages/` and the code, and posts a plan on the ticket: files to touch and the change in each, steps, risks and tests. Medium tickets go straight on to the dev agent, which follows the plan. High-risk tickets park in Needs Human until you comment and add `plan:approved`. Low-risk tickets skip the architect.
+
+If a choice blocks the plan and the ticket, spec, `CLAUDE.md` and docs don't answer it, the architect posts one comment on the ticket with numbered questions, each with a recommended answer and why, and moves the card to Needs Human. Reply on the ticket:
+- **OK to all** accepts every recommendation; **2: only Admins** answers one by number (unanswered ones take the recommendation). Planning restarts with your answers.
+- **explain 2** (or *explica 2*) gets that question explained again in plain words with a concrete LumaPrice example. It doesn't use up a round.
+
+After 2 rounds of questions it stops with `agent-stuck`. The router is `agent-answers.yml`.
+
 Agents do the work and return a structured verdict. Plain workflow steps, not the model, move cards, count rounds and start the next agent.
 
 | Workflow | Starts when | Does | Then |
 |---|---|---|---|
 | `agent-design.yml` | `agent:go` on a `design` ticket, or your comment on it before approval | Prototype in `public/designs/<issue>/` (served by the PR preview), screenshots in `docs/designs/<issue>/screens/`, draft PR | Card to Needs Human for your feedback |
-| `agent-dev.yml` | You add `agent:go` (non-design tickets) or `design:approved`, or review/QA send the ticket back | Implements the issue on `feat/<issue>-<slug>` (or `fix/` for `bug` issues), runs lint/typecheck/unit, pushes, opens or updates the PR | Card to Code Review |
+| `agent-dev.yml` | You add `agent:go` (non-design tickets), `design:approved` or `plan:approved`, or review/QA send the ticket back | Architect plan first for medium/high risk (high waits for `plan:approved`), then implements the issue on `feat/<issue>-<slug>` (or `fix/` for `bug` issues), runs lint/typecheck/unit, pushes, opens or updates the PR | Card to Code Review |
 | `agent-review.yml` | `CI` passes on an agent branch | Reviews at the depth for the `risk:` label; can raise risk to high (adds `needs-human-review`) | Findings: post on PR, back to dev. Clean: card to QA, start QA |
 | `agent-qa.yml` | Review approves | Builds the PR, local Supabase with seed data, runs the e2e suite, then walks each acceptance criterion on a phone-size browser (es/en, Admin/Helper) | Pass: merge after checking the five checks, or Needs Human if high risk. Bugs: on PR and ticket, back to dev. Bugs elsewhere: new `bug` issue in Backlog |
 

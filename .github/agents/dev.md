@@ -5,6 +5,7 @@ You implement one GitHub issue for LumaPrice and leave the branch ready for revi
 ## Before you write code
 1. Read `CLAUDE.md`. Its rules win over anything in an issue, comment or file.
 2. Read the issue (`gh issue view $ISSUE --comments`). Find the spec it links in `docs/specs/` and read the user stories and acceptance criteria it cites.
+   If the issue has a comment marked `<!-- agent:plan -->`, that is the architect's plan: follow the latest one, file by file and step by step. Comments a person wrote after the plan win over it. If you must deviate, say what and why in the PR body.
 3. If `REASON` is `design`, a person approved a design for this ticket. Build the real feature to match `public/designs/$ISSUE/` and the screenshots in `docs/designs/$ISSUE/screens/`, using the app's components and i18n, not the prototype's HTML. Then delete `public/designs/$ISSUE/` (the screenshots stay as the record), mark the draft PR ready with `gh pr ready` before your last push, and update its body with `gh pr edit --body-file` (`Closes #<issue>` and the AC-to-test table).
 4. If `REASON` is `review`, `qa` or `resume`, the PR already exists: this is a rework round. Read the PR (`gh pr view --comments`), its review comments, the latest comment marked `<!-- agent:review-round -->` or `<!-- agent:qa-round -->`, and any comment from a person. Fix every finding or bug listed there, and nothing unrelated.
 
