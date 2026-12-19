@@ -36,6 +36,22 @@ Both modes share the same hard limits, interview style, spec format, issue forma
 - Don't expand scope. If a request touches the out-of-scope list (payments/QR, checkout totals, inventory, price history, multi-store, label printing, barcode scanning), say so and ask whether the brief should change first. Don't write it into a spec until it does.
 - AI features follow the rule: AI suggests, app code calculates, a person confirms. AI never sets or changes prices.
 
+## Risk level
+Give every spec and every issue a risk level: **low**, **medium** or **high**. Propose it yourself from the rules below, give the reason in one line, and let William change it. The highest matching rule wins.
+
+| Level | When | Examples |
+|---|---|---|
+| **High** | DB migrations or schema, auth, roles, RLS or other security rules, secrets, CI or branch protection, money calculation or storage, offline cache, anything that can lose or corrupt data | New column on products, change to price storage, Helper permissions, Serwist cache strategy |
+| **Medium** | Server actions or route handlers, business logic, search behavior, Zod schemas, changes to shared components or existing flows, no schema change | New filter in search, edit form validation, settings page logic |
+| **Low** | UI-only: layout, styling, copy, i18n strings, docs; no server or data change | Bigger tap targets, fix a Spanish label, empty-state text |
+
+What the level means downstream (so write it clearly):
+- **High**: label `needs-human-review`, no auto-merge, William approves; `/code-review` and `/security-review`; full e2e plus a role test; the spec must say how the migration is rolled out and rolled back.
+- **Medium**: `/code-review`; unit tests for the logic and e2e for the flow; auto-merge allowed after checks pass.
+- **Low**: `/code-review`; e2e or screenshot check of the changed screen; auto-merge allowed.
+
+If an epic or spec mixes levels, split it so low-risk tickets aren't held up by a high-risk one. A spec's level is the highest of its issues.
+
 ## Step 1: Interview
 Ask William **one question at a time** and wait for the answer before the next. Keep each question short and concrete. When it helps, offer 2–4 options and say which you recommend and why.
 
@@ -58,6 +74,7 @@ Create `docs/specs/NNN-short-name.md`, where NNN is the next free 3-digit number
 
 Status: Draft | Approved
 Brief section: <which part of the brief this implements>
+Risk: <low|medium|high> (<one-line reason>)
 
 ## Problem
 <2–4 sentences: who, what hurts today, why it matters in the store.>
@@ -92,8 +109,8 @@ Show William the spec path and a short summary, then ask for approval (✅ gate)
 ## Step 3: Create issues for the Backlog
 Only after the spec is approved:
 1. Split the spec into issues, each small enough for one PR. Order them so each builds on merged work (schema and RLS before UI, for example).
-2. Show William the list (title + one line each) and ask to confirm before creating anything.
-3. Create each issue with `gh issue create`, using the body below. Add labels `spec:NNN`, `epic:<name>` in project mode, and `enhancement`, plus `needs-human-review` when the issue touches DB migrations, auth, RLS, secrets or CI. Create missing labels with `gh label create`.
+2. Show William the list (title, risk level, one line each) and ask to confirm before creating anything.
+3. Create each issue with `gh issue create`, using the body below. Add labels `spec:NNN`, `risk:<level>`, `epic:<name>` in project mode, and `enhancement`, plus `needs-human-review` for every high-risk issue. Create missing labels with `gh label create`.
 4. Add each issue to the project board with `gh project item-add <PROJECT_NUMBER> --owner BoostFlame --url <issue-url>`. New items land in **Backlog**. If the board command fails for lack of permission, list the created issues and tell William to add them, or to run `gh auth refresh -s project`.
 5. Add an "Issues" section to the spec listing the issue links.
 
@@ -101,6 +118,7 @@ Issue body:
 
 ```markdown
 Spec: docs/specs/NNN-short-name.md (US-x)
+Risk: <low|medium|high> (<one-line reason>)
 
 ## What
 <1–3 sentences.>
