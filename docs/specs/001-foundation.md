@@ -1,6 +1,6 @@
 # 001: Foundation
 
-Status: Draft
+Status: Approved
 Brief section: Constraints and technical direction (stack); Users and roles; Decisions (Login, Merging PRs)
 Risk: high (adds the database, auth, secrets and new GitHub Actions workflows)
 
@@ -103,6 +103,16 @@ The app today is a scaffold: a home page in Spanish and English, with lint, test
 | F8 | Nightly database backup | high | feature, needs-human-review |
 
 F1 has no dependencies and can start at once. F2 → F3 and F4 → F5 → F6. F7 and F8 need F2.
+
+## Issues
+- F1 [#13 Design system: compare 2 to 3 options and pick one](https://github.com/BoostFlame/luma-price/issues/13)
+- F2 [#14 Set up Supabase: local dev, typed clients, env vars, migration scripts](https://github.com/BoostFlame/luma-price/issues/14)
+- F3 [#15 Apply migrations before each production deploy](https://github.com/BoostFlame/luma-price/issues/15)
+- F4 [#16 Profiles and roles schema with RLS and a first-admin script](https://github.com/BoostFlame/luma-price/issues/16)
+- F5 [#17 Email sign-in, password reset and protected pages](https://github.com/BoostFlame/luma-price/issues/17)
+- F6 [#18 App shell: header, language switch, account menu, role-based nav](https://github.com/BoostFlame/luma-price/issues/18)
+- F7 [#19 Daily keep-alive ping for Supabase](https://github.com/BoostFlame/luma-price/issues/19)
+- F8 [#20 Nightly database backup](https://github.com/BoostFlame/luma-price/issues/20)
 
 ## Out of scope
 - Inviting users, changing roles, deactivating accounts from the app, the last-admin guard, and the users page (epic 002).
