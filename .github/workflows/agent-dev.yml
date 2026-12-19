@@ -131,6 +131,8 @@ jobs:
           allowed_bots: github-actions
           prompt: |
             Follow /tmp/trusted/agents/architect.md.
+            Also follow the shell rules in /tmp/trusted/agents/shell-rules.md.
+            Workspace: ${{ github.workspace }}. Commands you can run: `gh issue view`, `git log`, `git show`.
             The issue, with its labels and comments, is saved at /tmp/issue/issue.md: read it there.
             Issue: #${{ env.ISSUE }}. Risk: ${{ steps.plan.outputs.risk }}. Question rounds answered so far: ${{ steps.plan.outputs.asked }} (ROUND is that plus 1).
           claude_args: >-
@@ -139,6 +141,12 @@ jobs:
             --allowedTools "Read,Glob,Grep,Bash(gh issue view:*),Bash(git log:*),Bash(git show:*)"
             --disallowedTools "Edit,Write,Bash(git push:*)"
             --json-schema '{"type":"object","required":["status","summary","files","steps","risks","tests","assumptions","questions"],"properties":{"status":{"enum":["ready","blocked"]},"summary":{"type":"string"},"files":{"type":"array","items":{"type":"object","required":["path","change"],"properties":{"path":{"type":"string"},"change":{"type":"string"}}}},"steps":{"type":"array","items":{"type":"string"}},"risks":{"type":"array","items":{"type":"string"}},"tests":{"type":"array","items":{"type":"string"}},"assumptions":{"type":"array","items":{"type":"string"}},"questions":{"type":"array","items":{"type":"object","required":["question","options","recommendation","why"],"properties":{"question":{"type":"string"},"options":{"type":"array","items":{"type":"string"}},"recommendation":{"type":"string"},"why":{"type":"string"}}}}}}'
+
+      - name: Show blocked tool calls
+        if: always() && steps.architect.outputs.execution_file != ''
+        env:
+          EXECUTION_FILE: ${{ steps.architect.outputs.execution_file }}
+        run: bash "$S/show-denials.sh" "$EXECUTION_FILE"
 
       - name: Post the plan
         id: post_plan
@@ -202,6 +210,8 @@ jobs:
           allowed_bots: github-actions
           prompt: |
             Follow /tmp/trusted/agents/dev.md.
+            Also follow the shell rules in /tmp/trusted/agents/shell-rules.md.
+            Workspace: ${{ github.workspace }}. Commands you can run: `pnpm`, `bash .claude/skills/branch-and-commit/scripts/branch-name.sh`, `bash .claude/skills/branch-and-commit/scripts/verify-commits.sh`, `git add`, `git restore --staged`, `git reset --soft`, `git rm -r public/designs/`, `git commit`, `git push`, `git status`, `git diff`, `git log`, `git show`, `gh issue view`, `gh pr view`, `gh pr diff`, `gh pr create`, `gh pr comment`, `gh pr edit`, `gh pr ready`, `ls`, `mkdir`.
             The issue, with its labels and comments, is saved at /tmp/issue/issue.md: read it there.
             Issue: #${{ env.ISSUE }}. Reason for this run: ${{ env.REASON }}. Branch: ${{ steps.branch.outputs.name }}.
             When the code and tests are done, commit and push only through the /branch-and-commit skill.
@@ -211,6 +221,12 @@ jobs:
             --allowedTools "Read,Edit,Write,Glob,Grep,Skill,Bash(pnpm:*),Bash(bash .claude/skills/branch-and-commit/scripts/branch-name.sh:*),Bash(bash .claude/skills/branch-and-commit/scripts/verify-commits.sh:*),Bash(git add:*),Bash(git restore --staged:*),Bash(git reset --soft:*),Bash(git rm -r public/designs/:*),Bash(git commit:*),Bash(git push:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh issue view:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr create:*),Bash(gh pr comment:*),Bash(gh pr edit:*),Bash(gh pr ready:*),Bash(ls:*),Bash(mkdir:*)"
             --disallowedTools "Bash(gh pr merge:*),Bash(gh api:*),Bash(curl:*),Bash(wget:*)"
             --json-schema '{"type":"object","required":["status","summary"],"properties":{"status":{"enum":["done","blocked"]},"summary":{"type":"string"}}}'
+
+      - name: Show blocked tool calls
+        if: always() && steps.claude.outputs.execution_file != ''
+        env:
+          EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
+        run: bash "$S/show-denials.sh" "$EXECUTION_FILE"
 
       - name: Check the result and move to Code Review
         id: result

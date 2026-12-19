@@ -8,7 +8,7 @@ allowed-tools: Bash(bash .claude/skills/branch-and-commit/scripts/branch-name.sh
 
 You finished a ticket: the code and its tests are written and `pnpm lint`, `pnpm typecheck` and `pnpm test` pass, but nothing is committed yet. This skill names the branch, splits the changes into commits, checks them and pushes.
 
-You need: the issue number (`$ISSUE`) and the branch the workflow checked out (`$BRANCH`).
+You need: the issue number and the branch the workflow checked out, both in your prompt. Below they are written `<issue>` and `<branch>`: type the values, never `$VARIABLES`, and run one plain command per call (no pipes or `&&`).
 
 ## 1. Branch name
 
@@ -24,14 +24,15 @@ The rule: `<type>/<issue>-<short title>`, all lowercase, words joined by `-`, at
 
 Don't build the name by hand. Run the script, which the workflow also used to create the branch:
 
+Take the title and labels from `/tmp/issue/issue.md` (in a workflow) or `gh issue view <issue>`, then:
+
 ```bash
-gh issue view $ISSUE --json title,labels --jq '[.title, ([.labels[].name] | join(","))] | @tsv'
-bash .claude/skills/branch-and-commit/scripts/branch-name.sh $ISSUE "<title>" "<labels>"
+bash .claude/skills/branch-and-commit/scripts/branch-name.sh <issue> "<title>" "<labels>"
 ```
 
-- If it prints `$BRANCH`, carry on.
-- If it differs, the branch was created earlier (an older naming rule, or the ticket's title or labels changed since). **Keep `$BRANCH`**: renaming a pushed branch breaks the open PR and the review and QA agents. Mention the difference in your summary.
-- Never create, switch, rename or delete branches yourself. You only push to `$BRANCH`.
+- If it prints `<branch>`, carry on.
+- If it differs, the branch was created earlier (an older naming rule, or the ticket's title or labels changed since). **Keep `<branch>`**: renaming a pushed branch breaks the open PR and the review and QA agents. Mention the difference in your summary.
+- Never create, switch, rename or delete branches yourself. You only push to `<branch>`.
 
 ## 2. Plan the commits
 
@@ -56,7 +57,7 @@ For each group, oldest first:
 
 ```bash
 git add -- <file> <file> ...
-git commit -m "feat(#$ISSUE): add CSV upload endpoint"
+git commit -m "feat(#<issue>): add CSV upload endpoint"
 ```
 
 Message: `<type>(#<issue>): <subject>`, 72 characters max.
@@ -78,10 +79,10 @@ Examples for ticket #1, "Import products from a CSV file":
 ## 4. Check the commits
 
 ```bash
-bash .claude/skills/branch-and-commit/scripts/verify-commits.sh $ISSUE
+bash .claude/skills/branch-and-commit/scripts/verify-commits.sh <issue>
 ```
 
-It checks only this round's new commits (after `origin/$BRANCH`, or after `master` on a new branch): nothing left uncommitted, no file in two commits, the message format, a warning past 8 files, and then `pnpm typecheck` and `pnpm build` at every commit, oldest first. It takes about a minute per commit.
+It checks only this round's new commits (after `origin/<branch>`, or after `master` on a new branch): nothing left uncommitted, no file in two commits, the message format, a warning past 8 files, and then `pnpm typecheck` and `pnpm build` at every commit, oldest first. It takes about a minute per commit.
 
 If it fails, redo the commits rather than adding a fix-up commit (a fix-up would put a file in two commits):
 
@@ -95,7 +96,7 @@ Fix the code or the grouping, run `pnpm lint`, `pnpm typecheck` and `pnpm test` 
 ## 5. Push
 
 ```bash
-git push origin HEAD:$BRANCH
+git push origin HEAD:<branch>
 ```
 
 Never force-push and never push to `master`.
