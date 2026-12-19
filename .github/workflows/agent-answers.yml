@@ -1,0 +1,40 @@
+# When a person replies to the architect's questions on a ticket, restart the dev
+# workflow so the architect can plan with the answers.
+name: Agent · Answers
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  issues: read
+  actions: write
+
+jobs:
+  route:
+    if: >-
+      !github.event.issue.pull_request &&
+      github.event.comment.user.type == 'User' &&
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ISSUE: ${{ github.event.issue.number }}
+    steps:
+      - name: Restart planning if the architect is waiting for answers
+        run: |
+          # The newest agent marker on the ticket says what it's waiting for.
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments?per_page=100" --jq '
+            [.[] | select(.user.type == "Bot") | .body
+             | (if contains("<!-- agent:plan-questions -->") then "questions"
+                elif contains("<!-- agent:plan -->") then "plan"
+                elif contains("<!-- agent:stuck -->") then "stuck"
+                else empty end)] | last // ""')
+          if [[ "$latest" == "questions" ]]; then
+            gh workflow run agent-dev.yml --repo "$GITHUB_REPOSITORY" -f issue="$ISSUE" -f reason=answers
+            echo "Answers received; planning restarted."
+          else
+            echo "Nothing is waiting for answers on this ticket."
+          fi

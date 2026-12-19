@@ -1,6 +1,8 @@
 # Dev agent: implements a ticket, pushes its branch, opens the PR, moves the card to Code Review.
 # On medium and high-risk tickets an architect agent first posts an implementation plan on
 # the ticket; high-risk plans wait in Needs Human until a person adds `plan:approved`.
+# If the architect has blocking questions, it posts them and waits; agent-answers.yml
+# restarts this workflow (reason: answers) when a person replies. Max 2 question rounds.
 # Starts when a person adds the `agent:go` label (or `design:approved` on a design ticket),
 # or when review/QA send the ticket back. Unapproved design tickets go to agent-design.yml.
 name: Agent · Dev
@@ -14,7 +16,7 @@ on:
         description: Issue number
         required: true
       reason:
-        description: "Why it runs: new, review or qa"
+        description: "Why it runs: new, answers, review or qa"
         required: false
         default: new
 
@@ -102,10 +104,11 @@ jobs:
             --jq '[.labels[].name | select(startswith("risk:")) | ltrimstr("risk:")][0] // "high"')
           plans=$(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments?per_page=100" \
             --jq '[.[] | select(.user.type == "Bot" and (.body | contains("<!-- agent:plan -->")))] | length')
+          asked=$(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments?per_page=100" \
+            --jq '[.[] | select(.user.type == "Bot" and (.body | contains("<!-- agent:plan-questions -->")))] | length')
           need=false
-          [[ "$risk" != "low" && "$plans" -eq 0 && ( "$REASON" == "new" || "$REASON" == "design" ) ]] && need=true
-          echo "risk=$risk" >> "$GITHUB_OUTPUT"
-          echo "need=$need" >> "$GITHUB_OUTPUT"
+          [[ "$risk" != "low" && "$plans" -eq 0 && "$REASON" =~ ^(new|design|answers)$ ]] && need=true
+          { echo "risk=$risk"; echo "asked=$asked"; echo "need=$need"; } >> "$GITHUB_OUTPUT"
 
       - name: Architect agent
         id: architect
@@ -118,13 +121,13 @@ jobs:
           allowed_bots: github-actions
           prompt: |
             Follow /tmp/trusted/agents/architect.md.
-            Issue: #${{ env.ISSUE }}. Risk: ${{ steps.plan.outputs.risk }}.
+            Issue: #${{ env.ISSUE }}. Risk: ${{ steps.plan.outputs.risk }}. Question rounds answered so far: ${{ steps.plan.outputs.asked }} (ROUND is that plus 1).
           claude_args: >-
             --max-turns 60
             --permission-mode dontAsk
             --allowedTools "Read,Glob,Grep,Bash(gh issue view:*),Bash(git log:*),Bash(git show:*)"
             --disallowedTools "Edit,Write,Bash(git push:*)"
-            --json-schema '{"type":"object","required":["status","summary","files","steps","risks","tests","questions"],"properties":{"status":{"enum":["ready","blocked"]},"summary":{"type":"string"},"files":{"type":"array","items":{"type":"object","required":["path","change"],"properties":{"path":{"type":"string"},"change":{"type":"string"}}}},"steps":{"type":"array","items":{"type":"string"}},"risks":{"type":"array","items":{"type":"string"}},"tests":{"type":"array","items":{"type":"string"}},"questions":{"type":"array","items":{"type":"string"}}}}'
+            --json-schema '{"type":"object","required":["status","summary","files","steps","risks","tests","assumptions","questions"],"properties":{"status":{"enum":["ready","blocked"]},"summary":{"type":"string"},"files":{"type":"array","items":{"type":"object","required":["path","change"],"properties":{"path":{"type":"string"},"change":{"type":"string"}}}},"steps":{"type":"array","items":{"type":"string"}},"risks":{"type":"array","items":{"type":"string"}},"tests":{"type":"array","items":{"type":"string"}},"assumptions":{"type":"array","items":{"type":"string"}},"questions":{"type":"array","items":{"type":"string"}}}}'
 
       - name: Post the plan
         id: post_plan
@@ -132,9 +135,25 @@ jobs:
         env:
           OUT: ${{ steps.architect.outputs.structured_output }}
           RISK: ${{ steps.plan.outputs.risk }}
+          ASKED: ${{ steps.plan.outputs.asked }}
           PROJECTS_TOKEN: ${{ secrets.PROJECTS_TOKEN }}
         run: |
           [[ -n "$OUT" ]] || { echo "The architect returned no plan." > "$RUNNER_TEMP/summary.txt"; exit 1; }
+
+          # Blocking questions: post them, wait for answers in Needs Human (max 2 rounds).
+          if [[ "$(jq -r .status <<<"$OUT")" != "ready" ]]; then
+            if [[ "$ASKED" -ge 2 ]]; then
+              echo "The architect still has blocking questions after 2 rounds of answers." > "$RUNNER_TEMP/summary.txt"
+              exit 1
+            fi
+            questions=$(jq -r '.questions | to_entries | map("\(.key + 1). \(.value)") | join("\n")' <<<"$OUT")
+            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" -f body="$(printf '<!-- agent:plan-questions -->\n**The architect needs a few answers before it can plan** (round %s of 2)\n\n%s\n\n%s\n\n@%s reply here, numbering your answers. The plan starts as soon as you reply.' \
+              "$((ASKED + 1))" "$(jq -r .summary <<<"$OUT")" "$questions" "$GITHUB_REPOSITORY_OWNER")" >/dev/null
+            "$S/board.sh" "$ISSUE" "Needs Human"
+            echo "wait=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
           body=$(jq -r --arg risk "$RISK" '
             def list: if length == 0 then "None." else map("- " + .) | join("\n") end;
             "<!-- agent:plan -->\n**Implementation plan** (risk: \($risk))\n\n\(.summary)\n\n"
@@ -143,12 +162,8 @@ jobs:
             + "\n\n### Steps\n" + (.steps | to_entries | map("\(.key + 1). \(.value)") | join("\n"))
             + "\n\n### Risks\n" + (.risks | list)
             + "\n\n### Tests\n" + (.tests | list)
-            + "\n\n### Open questions\n" + (.questions | list)' <<<"$OUT")
+            + "\n\n### Assumptions\n" + (.assumptions | list)' <<<"$OUT")
           gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" -f body="$body" >/dev/null
-          if [[ "$(jq -r .status <<<"$OUT")" != "ready" ]]; then
-            echo "The architect needs answers before it can plan. See the open questions in the plan comment." > "$RUNNER_TEMP/summary.txt"
-            exit 1
-          fi
           # High-risk plans wait for a person; medium goes straight to the dev agent.
           if [[ "$RISK" == "high" ]]; then
             gh label create plan:approved --color 0E8A16 --description "Architect plan approved; dev agent builds it" --force >/dev/null

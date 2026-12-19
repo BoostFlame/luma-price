@@ -13,6 +13,8 @@ Tickets labelled `design` first go through a design loop: `agent:go` starts the 
 
 Medium and high-risk tickets get an architect plan before any code. When the dev agent starts one, an architect agent first reads the ticket, spec, `docs/pages/` and the code, and posts a plan on the ticket: files to touch and the change in each, steps, risks and tests. Medium tickets go straight on to the dev agent, which follows the plan. High-risk tickets park in Needs Human until you comment and add `plan:approved`. Low-risk tickets skip the architect.
 
+If a choice blocks the plan and the ticket, spec, `CLAUDE.md` and docs don't answer it, the architect posts numbered questions on the ticket and moves it to Needs Human. Reply on the ticket and planning restarts with your answers (`agent-answers.yml`). After 2 rounds of questions it stops with `agent-stuck`.
+
 Agents do the work and return a structured verdict. Plain workflow steps, not the model, move cards, count rounds and start the next agent.
 
 | Workflow | Starts when | Does | Then |
