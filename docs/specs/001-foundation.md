@@ -8,7 +8,7 @@ Risk: high (adds the database, auth, secrets and new GitHub Actions workflows)
 The app today is a scaffold: a home page in Spanish and English, with lint, tests and CI already running. There is no database, no login and no agreed look. Every later epic (roles, catalog, price edits, search, CSV import, offline) needs these pieces first. Without a shared design direction, each screen's mockup would look different. And without keep-alive and backups, the free Supabase project could pause or lose data once the store relies on it.
 
 ## User stories
-- **US-1** As the project owner, I want to try and compare a few design options (color palettes, type, component styles) on the app's main screens so that I can pick the one that works best in the store and make it the app's design system.
+- **US-1** As the project owner, I want to try and compare a few design options (color palettes, type, component styles) in light and dark mode, on the app's main screens filled with realistic store products, so that I can pick the one that works best in the store and make it the app's design system.
 - **US-2** As a developer, I want a Supabase project wired into the app (local database, typed clients, env vars, migrations) so that later tickets can store data safely.
 - **US-3** As a user, I want each new version of the app to go live only after its database changes are in place so that the app never breaks after an update.
 - **US-4** As an Admin, I want every account to have a role (Admin or Helper) stored in the database, with the first admin created at setup, so that permissions can be enforced on the server and in RLS.
@@ -21,10 +21,11 @@ The app today is a scaffold: a home page in Spanish and English, with lint, test
 ### US-1 Design system
 - **AC-1.1** Given the design ticket, when the design agent finishes, then it shows 2 to 3 distinct design options, each with its own color palette, type and component style.
 - **AC-1.2** Given each option, then it is a clickable prototype of the same main screens on a phone: sign in, search and results, product detail, product edit form, users list, and settings, so the options can be compared side by side.
-- **AC-1.3** Given each option, then it uses a minimum tap target of 44×44 px and every text is readable in bright store light (contrast at least WCAG AA).
-- **AC-1.4** Given each option, then screens are shown in Spanish, with English long enough to check it fits.
-- **AC-1.5** Given the project owner picks one option (or asks for a mix and the agent revises it), when they add `design:approved`, then screenshots are saved in `docs/designs/<issue>/` and the chosen design system (colors, type, spacing, tap sizes, components) is written to `docs/designs/design-system.md`, which every later design ticket follows.
-- **AC-1.6** Given the chosen option, then its colors and type are set as the app's Tailwind and shadcn/ui theme tokens, so later screens use them without extra work.
+- **AC-1.3** Given each option, then it has a light and a dark version of every screen, and both use a minimum tap target of 44×44 px with text readable in bright store light (contrast at least WCAG AA in both modes).
+- **AC-1.4** Given each prototype, then it shows realistic products from a Bolivian store with plausible prices in Bs, never placeholder text or lorem ipsum. The sample covers every product type: box and unit price (e.g. a 12-pack of Paseña beer and a single bottle), unit price only, box price only, a long name, names with accents (azúcar, aceite), and a product with no brand. If the project owner shares a short list of real products and prices from the store, those are used instead.
+- **AC-1.5** Given each option, then screens are shown in Spanish, with English long enough to check it fits.
+- **AC-1.6** Given the project owner picks one option (or asks for a mix and the agent revises it), when they add `design:approved`, then screenshots are saved in `docs/designs/<issue>/` and the chosen design system (colors, type, spacing, tap sizes, components) is written to `docs/designs/design-system.md`, which every later design ticket follows.
+- **AC-1.7** Given the chosen option, then its colors (light and dark) and type are set as the app's Tailwind and shadcn/ui theme tokens, so later screens use them without extra work.
 
 ### US-2 Supabase setup
 - **AC-2.1** Given a fresh clone, when a developer follows `docs/development/getting-started.md`, then they can start a local Supabase database and the app connects to it.
@@ -58,7 +59,8 @@ The app today is a scaffold: a home page in Spanish and English, with lint, test
 - **AC-6.2** Given an Admin, then the navigation shows admin entries (Users, Settings) as placeholders; given a Helper, then those entries are not shown.
 - **AC-6.3** Given a Helper who opens an admin page URL directly, then the server refuses it (redirect or 403), not just the menu.
 - **AC-6.4** Given a user taps Sign out, then the session ends and the sign-in page shows.
-- **AC-6.5** Given the shell on a phone and a desktop, then it follows the approved design direction and works at 360 px wide.
+- **AC-6.5** Given the shell on a phone and a desktop, then it follows the approved design system and works at 360 px wide.
+- **AC-6.6** Given the phone is set to dark mode, then the app shows in dark mode, and in light mode otherwise; a setting in the account menu lets the user pick Light, Dark or System, remembered on that device.
 
 ### US-7 Keep-alive
 - **AC-7.1** Given the keep-alive workflow, then it runs once a day on a schedule and can be started by hand.
@@ -84,7 +86,7 @@ The app today is a scaffold: a home page in Spanish and English, with lint, test
 ## Test plan
 - Unit (Vitest): Zod schemas for the sign-in form, the role/guard helpers, and a check that no client bundle imports the service-role key.
 - DB tests (local Supabase in CI): profile trigger, RLS on `profiles` for Admin, Helper and anonymous, `is_admin()` for active and deactivated users.
-- E2E (Playwright, mobile viewport): sign in, wrong password, redirect back after sign in, sign out, deactivated account refused, language switch on the sign-in page, shell nav for Admin vs Helper.
+- E2E (Playwright, mobile viewport): dark and light mode follow the phone setting and the user's choice, sign in, wrong password, redirect back after sign in, sign out, deactivated account refused, language switch on the sign-in page, shell nav for Admin vs Helper.
 - Role test: a Helper is refused an admin page URL and a profile update.
 - Workflows: keep-alive and backup each run once by hand on the PR branch against production with secrets, and the run links go in the PR.
 
