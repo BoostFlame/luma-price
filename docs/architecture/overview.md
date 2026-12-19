@@ -21,7 +21,7 @@ The app shows a home page in Spanish (at `/`) or English (at `/en`), with a lang
 src/
   app/[locale]/     pages; [locale] is "es" or "en"
     layout.tsx      page shell: sets the language, title and translations
-    page.tsx        home page
+    page.tsx        home page (each page is described in docs/pages/)
   components/       shared UI pieces (ui/ holds shadcn/ui components)
   i18n/             language setup: supported languages, how messages load, links
   lib/              small helpers
