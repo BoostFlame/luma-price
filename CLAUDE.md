@@ -8,15 +8,16 @@ LumaPrice is a mobile-first PWA that replaces handwritten price lists in a famil
 Source of truth for scope and decisions: the project brief (https://claude.ai/artifact/TjfDGCoPStzgebAFVnfavx). If this file and the brief disagree, the brief wins. Flag the conflict; don't guess.
 
 ## MVP scope
-1. **Catalog**: name, brand, category, box price, unit price, units per box, last-updated date.
+1. **Catalog**: name, brand, category, box price, unit price, units per box, last-updated date. At least one of box or unit price is required; units per box is required when both exist. Categories are a list the admin manages (add, rename, delete) and picks from a dropdown.
 2. **Search**: by name, brand or category; typo-tolerant, partial words, accent-insensitive.
-3. **Price edits**: a few taps, admin only.
-4. **Login and roles**: email login, accounts created by an admin.
+3. **Price edits**: a few taps, admin only. With box price and units per box filled in, the form suggests a unit price (box ÷ units) that the admin can use or overwrite; only the saved value is stored. Delete hides a product (restore from a Deleted products list); Delete forever needs a second confirmation; products deleted for 30 days are removed automatically.
+4. **Login and roles**: email login, accounts created by an admin. Admins invite by email (Admin or Helper), change roles and deactivate accounts. The first admin is created by hand at setup; the last admin can't be removed or demoted.
 5. **i18n**: Spanish default, English supported.
 6. **PWA**: installable, mobile-first, usable on desktop.
 7. **Slow connection**: catalog cached on the device; lookups work offline. **Offline is read-only.** No offline edits or sync.
+8. **CSV import**: admins upload a spreadsheet of products and prices to fill the catalog in bulk, with a preview that flags errors before anything is saved.
 
-Fixed decisions: 200–500 products, 2–3 daily users (5 max), one price per product for every customer (no tiers or discounts), most products have no barcodes, currency Bs by default with a setting.
+Fixed decisions: 200–500 products, 2–3 daily users (5 max), one price per product for every customer (no tiers or discounts), most products have no barcodes, currency Bs by default with one store-wide setting for symbol and format (prices are never converted).
 
 **Out of scope** (don't build, don't scaffold for): payments/QR, checkout totals, inventory, price history, multi-store/multi-tenant, label printing, barcode scanning.
 
@@ -72,9 +73,9 @@ William approves at the gates marked ✅.
 2. **Tickets**: spec is split into GitHub issues, each small enough for one PR, with acceptance criteria and a test plan.
 3. **Dev**: one branch and one PR per issue. Branch `feat/<issue>-<slug>` or `fix/<issue>-<slug>`. Conventional Commits. PR links the issue and lists how each acceptance criterion is verified.
 4. **Test**: write tests with the code. Unit tests for logic (money, search, permissions); Playwright for every user-facing flow; a role test for every protected action (helper is denied).
-5. **Review and merge**: `master` is protected; required checks are lint, typecheck, unit, e2e and build. Every PR gets an agent review (`/code-review`, plus `/security-review` for auth, data or AI changes).
-    - **Auto-merge**: the agent turns on auto-merge (squash); GitHub merges only after every required check passes and review findings are fixed.
-    - **Human review** ✅: William must approve PRs that touch DB migrations, auth, RLS or other security rules, payments, secrets, or CI and branch-protection config. Label them `needs-human-review` and don't enable auto-merge.
+5. **Review and merge**: `master` has no GitHub branch protection (free private plan); the QA workflow merges only a commit that passed the required checks: lint, typecheck, unit, e2e and build. Every PR gets an agent review (`/code-review`, plus `/security-review` for auth, data or AI changes).
+    - **Auto-merge**: the QA workflow merges (squash) only after every required check passes on the exact commit it tested and review findings are fixed.
+    - **Human review** ✅: William must approve PRs that touch DB migrations, auth, RLS or other security rules, payments, secrets, or CI and branch-protection config. Label them `needs-human-review`; agents never merge them.
 6. **Deploy**: merge to `master` deploys to production on Vercel; every PR gets a preview URL. Migrations run before the app deploys.
 
 Agents must not: push to `master`, merge before all required checks pass, auto-merge a `needs-human-review` PR, skip or disable tests or weaken checks to get green, change scope without updating the brief, or touch production data.
