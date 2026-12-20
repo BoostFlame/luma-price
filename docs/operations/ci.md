@@ -14,6 +14,8 @@ All five are required. The repo has no GitHub branch protection (free private pl
 
 ### The local Supabase in CI
 
+> **Status:** agents can't change workflow files, so this part of CI comes from the `ci.yml` patch posted on PR #41, which William applies by hand. Until that patch is on `master`, `unit` skips the database tests and `build` and `e2e` don't run `pnpm check:bundle`. Remove this note in the same commit that applies the patch.
+
 The `unit` and `e2e` jobs start their own Supabase in Docker with the CLI from `package.json` (only the database, API and login services, to save time; this adds about a minute). They copy its address and keys into the job with `pnpm db:env`, and stop it at the end. These are the CLI's public demo keys, which only work against that throwaway database: CI uses no real secrets, and none need to be added to GitHub. See [Environments](environments.md).
 
 ## How a run works
