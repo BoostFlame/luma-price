@@ -55,6 +55,8 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+      # read: the first step checks the PR's head commit hasn't moved on since review.
+      pull-requests: read
     outputs:
       current: ${{ steps.check.outputs.current }}
     env:
