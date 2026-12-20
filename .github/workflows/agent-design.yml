@@ -47,6 +47,11 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          # The agent's `git push` uses this token. GitHub holds CI on pushes made with
+          # the default Actions token until a person approves the run, so review never
+          # starts. AGENT_PUSH_TOKEN (fine-grained: this repo only, Contents and Pull
+          # requests read/write) makes CI start on its own. Falls back to the default.
+          token: ${{ secrets.AGENT_PUSH_TOKEN || github.token }}
       # Keep master's scripts and prompts: the branch can't change what runs with secrets.
       - run: |
           cp -R .github/scripts "$S"
