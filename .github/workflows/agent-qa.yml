@@ -183,6 +183,8 @@ jobs:
       issues: write
       pull-requests: write
       actions: write
+      # read: before merging, check that lint, typecheck, unit, e2e and build passed.
+      checks: read
     env:
       GH_TOKEN: ${{ github.token }}
       PROJECT_NUMBER: ${{ vars.PROJECT_NUMBER || '1' }}
