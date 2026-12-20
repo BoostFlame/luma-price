@@ -16,6 +16,8 @@ Tickets labelled `design` first go through a design loop: `agent:go` starts the 
 
 Medium and high-risk tickets get an architect plan before any code. When the dev agent starts one, an architect agent first reads the ticket, spec, `docs/pages/` and the code, and posts a plan on the ticket: files to touch and the change in each, steps, risks and tests. Medium tickets go straight on to the dev agent, which follows the plan. High-risk tickets park in Needs Human until you comment and add `plan:approved`. Low-risk tickets skip the architect.
 
+Agents never push changes to CI files (`.github/workflows/`): their push token isn't allowed to, and that keeps an agent from changing what runs with the repo's secrets. When a ticket needs one, the architect's plan shows a **CI change** warning and the ticket gets `needs-human-review`. The dev agent builds everything else, then the workflow posts the new version of each CI file on the PR with an **Edit on this branch** link. Open the link, paste the file, and commit it to the PR's branch. CI runs again with your change, and you merge the PR yourself.
+
 If a choice blocks the plan and the ticket, spec, `CLAUDE.md` and docs don't answer it, the architect posts one comment on the ticket with numbered questions, each with a recommended answer and why, and moves the card to Needs Human. Reply on the ticket:
 - **OK to all** accepts every recommendation; **2: only Admins** answers one by number (unanswered ones take the recommendation). Planning restarts with your answers.
 - **explain 2** (or *explica 2*) gets that question explained again in plain words with a concrete LumaPrice example. It doesn't use up a round.
@@ -53,7 +55,7 @@ Agents do the work and return a structured verdict. Plain workflow steps, not th
 5. **Claude GitHub App** installed on this repo (github.com/apps/claude). Its pushes trigger CI; the default Actions token's don't.
 6. **Secret** `AGENT_PUSH_TOKEN`: the design and dev agents push their branch with it, so CI starts by itself. QA also merges with it, so GitHub closes the ticket from "Closes #N" (QA closes it itself if GitHub didn't). Without it they push with the default Actions token, and GitHub holds CI at "Action required" until you approve the run, so review never starts. Create it at GitHub, Settings, Developer settings, Personal access tokens, **Fine-grained tokens**:
    - Repository access: **Only select repositories**, `luma-price`.
-   - Repository permissions: **Contents: Read and write** and **Pull requests: Read and write**. Leave everything else at No access (Metadata: Read is added automatically).
+   - Repository permissions: **Contents: Read and write** and **Pull requests: Read and write**. Leave everything else at No access (Metadata: Read is added automatically). Don't add **Workflows**: without it, agents can't change CI files, and you apply those changes yourself (see above).
    - Expiration: 90 days is a good balance; set a reminder to renew it.
    Then add it under the repo's Settings, Secrets and variables, Actions, as `AGENT_PUSH_TOKEN`.
 7. **Dependabot**: under Settings, Advanced Security, turn on Dependabot alerts and Dependabot security updates (both free). `.github/dependabot.yml` already sets up the monthly update PRs. See [Security checks](operations/security.md).
