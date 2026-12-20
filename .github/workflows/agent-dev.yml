@@ -107,7 +107,7 @@ jobs:
           fi
           # Workflow files the agent can't push go here; the result step posts them on the PR.
           echo ".ci-patch/" >> .git/info/exclude
-          echo "name=$branch" >> "$GITHUB_OUTPUT"
+          { echo "name=$branch"; echo "pr=$pr"; } >> "$GITHUB_OUTPUT"
 
       - uses: ./.github/actions/setup
         if: hashFiles('.github/actions/setup/action.yml') != ''
@@ -115,6 +115,15 @@ jobs:
       - name: Save the issue for the agent
         run: |
           "$S/issue-context.sh" "$ISSUE" /tmp/issue/issue.md
+
+      # Rework rounds: the open review and security threads, so the agent can answer each one.
+      - name: Save the PR's review threads for the agent
+        if: steps.branch.outputs.pr != ''
+        env:
+          PR: ${{ steps.branch.outputs.pr }}
+        run: |
+          mkdir -p /tmp/pr
+          "$S/review-threads.sh" "$PR" /tmp/pr/threads.json || echo '[]' > /tmp/pr/threads.json
 
       - name: Decide whether the architect plans first
         id: plan
@@ -245,6 +254,7 @@ jobs:
             Workspace: ${{ github.workspace }}. Commands you can run: `pnpm`, `bash .claude/skills/branch-and-commit/scripts/branch-name.sh`, `bash .claude/skills/branch-and-commit/scripts/verify-commits.sh`, `git add`, `git restore --staged`, `git reset --soft`, `git rm -r public/designs/`, `git commit`, `git push`, `git status`, `git diff`, `git log`, `git show`, `gh issue view`, `gh pr view`, `gh pr diff`, `gh pr create`, `gh pr comment`, `gh pr edit`, `gh pr ready`, `ls`, `mkdir`, `bash /tmp/trusted/progress.sh`.
             The issue, with its labels and comments, is saved at /tmp/issue/issue.md: read it there.
             Issue: #${{ env.ISSUE }}. Reason for this run: ${{ env.REASON }}. Branch: ${{ steps.branch.outputs.name }}.
+            On a rework round, the PR's review threads (findings on code lines, with any replies) are saved at /tmp/pr/threads.json: answer each open one in `thread_replies`.
             When the code and tests are done, commit and push only through the /branch-and-commit skill.
           claude_args: >-
             --model opus
@@ -252,7 +262,7 @@ jobs:
             --permission-mode dontAsk
             --allowedTools "Read,Edit,Write,Glob,Grep,Skill,Bash(pnpm:*),Bash(bash .claude/skills/branch-and-commit/scripts/branch-name.sh:*),Bash(bash .claude/skills/branch-and-commit/scripts/verify-commits.sh:*),Bash(git add:*),Bash(git restore --staged:*),Bash(git reset --soft:*),Bash(git rm -r public/designs/:*),Bash(git commit:*),Bash(git push:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh issue view:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr create:*),Bash(gh pr comment:*),Bash(gh pr edit:*),Bash(gh pr ready:*),Bash(ls:*),Bash(mkdir:*),Bash(bash /tmp/trusted/progress.sh:*)"
             --disallowedTools "Edit(.github/workflows/**),Write(.github/workflows/**),Bash(gh pr merge:*),Bash(gh api:*),Bash(curl:*),Bash(wget:*)"
-            --json-schema '{"type":"object","required":["status","summary"],"properties":{"status":{"enum":["done","blocked"]},"summary":{"type":"string"}}}'
+            --json-schema '{"type":"object","required":["status","summary","thread_replies"],"properties":{"status":{"enum":["done","blocked"]},"summary":{"type":"string"},"thread_replies":{"type":"array","items":{"type":"object","required":["comment_id","fixed","reply"],"properties":{"comment_id":{"type":"integer"},"fixed":{"type":"boolean"},"reply":{"type":"string"}}}}}}'
 
       - name: Show blocked tool calls
         if: always() && steps.claude.outputs.execution_file != ''
@@ -293,6 +303,10 @@ jobs:
             exit 1
           fi
           echo "pr=$pr" >> "$GITHUB_OUTPUT"
+          # Answer the review threads: a short reply on each, and resolve the agent ones it fixed.
+          jq '.thread_replies // []' <<<"$OUT" > "$RUNNER_TEMP/thread-replies.json"
+          "$S/reply-threads.sh" "$pr" /tmp/pr/threads.json "$RUNNER_TEMP/thread-replies.json" \
+            "$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq .head.sha)"
           if [[ "$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq .draft)" == "true" ]]; then
             echo "The PR is still a draft, so review won't start. Mark it ready to continue." > "$RUNNER_TEMP/summary.txt"
             exit 1
