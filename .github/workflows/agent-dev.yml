@@ -105,6 +105,8 @@ jobs:
             cp -R "$S/skills/branch-and-commit" .claude/skills/
             echo ".claude/skills/branch-and-commit/" >> .git/info/exclude
           fi
+          # Workflow files the agent can't push go here; the result step posts them on the PR.
+          echo ".ci-patch/" >> .git/info/exclude
           echo "name=$branch" >> "$GITHUB_OUTPUT"
 
       - uses: ./.github/actions/setup
@@ -202,6 +204,12 @@ jobs:
             + "\n\n### Risks\n" + (.risks | list)
             + "\n\n### Tests\n" + (.tests | list)
             + "\n\n### Assumptions\n" + (.assumptions | list)' <<<"$OUT")
+          # Agents can't push workflow files: flag the ticket so William knows he applies that part.
+          ci=$(jq -r '[.files[].path | select(startswith(".github/workflows/"))] | map("`" + . + "`") | join(", ")' <<<"$OUT")
+          if [[ -n "$ci" ]]; then
+            body+=$(printf '\n\n> [!WARNING]\n> **CI change:** this plan changes %s. Agents can'"'"'t push workflow files, so the dev agent will post the new version on the PR and you apply it by hand.' "$ci")
+            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$ISSUE/labels" -f "labels[]=needs-human-review" >/dev/null
+          fi
           gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" -f body="$body" >/dev/null
           # High-risk plans wait for a person; medium goes straight to the dev agent.
           if [[ "$RISK" == "high" ]]; then
@@ -231,6 +239,7 @@ jobs:
           prompt: |
             Follow /tmp/trusted/agents/dev.md.
             Also follow the shell rules in /tmp/trusted/agents/shell-rules.md.
+            Never edit `.github/workflows/`: write a needed workflow change to `.ci-patch/<file name>` as dev.md says.
             Workspace: ${{ github.workspace }}. Commands you can run: `pnpm`, `bash .claude/skills/branch-and-commit/scripts/branch-name.sh`, `bash .claude/skills/branch-and-commit/scripts/verify-commits.sh`, `git add`, `git restore --staged`, `git reset --soft`, `git rm -r public/designs/`, `git commit`, `git push`, `git status`, `git diff`, `git log`, `git show`, `gh issue view`, `gh pr view`, `gh pr diff`, `gh pr create`, `gh pr comment`, `gh pr edit`, `gh pr ready`, `ls`, `mkdir`, `bash /tmp/trusted/progress.sh`.
             The issue, with its labels and comments, is saved at /tmp/issue/issue.md: read it there.
             Issue: #${{ env.ISSUE }}. Reason for this run: ${{ env.REASON }}. Branch: ${{ steps.branch.outputs.name }}.
@@ -239,7 +248,7 @@ jobs:
             --max-turns 150
             --permission-mode dontAsk
             --allowedTools "Read,Edit,Write,Glob,Grep,Skill,Bash(pnpm:*),Bash(bash .claude/skills/branch-and-commit/scripts/branch-name.sh:*),Bash(bash .claude/skills/branch-and-commit/scripts/verify-commits.sh:*),Bash(git add:*),Bash(git restore --staged:*),Bash(git reset --soft:*),Bash(git rm -r public/designs/:*),Bash(git commit:*),Bash(git push:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh issue view:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr create:*),Bash(gh pr comment:*),Bash(gh pr edit:*),Bash(gh pr ready:*),Bash(ls:*),Bash(mkdir:*),Bash(bash /tmp/trusted/progress.sh:*)"
-            --disallowedTools "Bash(gh pr merge:*),Bash(gh api:*),Bash(curl:*),Bash(wget:*)"
+            --disallowedTools "Edit(.github/workflows/**),Write(.github/workflows/**),Bash(gh pr merge:*),Bash(gh api:*),Bash(curl:*),Bash(wget:*)"
             --json-schema '{"type":"object","required":["status","summary"],"properties":{"status":{"enum":["done","blocked"]},"summary":{"type":"string"}}}'
 
       - name: Show blocked tool calls
@@ -268,6 +277,10 @@ jobs:
           if [[ "$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq .draft)" == "true" ]]; then
             echo "The PR is still a draft, so review won't start. Mark it ready to continue." > "$RUNNER_TEMP/summary.txt"
             exit 1
+          fi
+          if bash "$S/ci-patch.sh" "$pr" "$BRANCH" .ci-patch; then
+            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$pr/labels" -f "labels[]=needs-human-review" >/dev/null
+            "$S/status.sh" "$ISSUE" Dev working "The PR needs a CI file change the agent can't push: it is posted on PR #$pr for you to apply."
           fi
           for l in $(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" \
               --jq '.labels[].name | select(startswith("risk:") or . == "needs-human-review")'); do
