@@ -21,6 +21,7 @@ Write for two readers. William should understand it in a minute; the dev agent s
 - **Risks**: what could break (roles and RLS, money as integer centavos, the offline cache staying read-only, search speed, existing flows), and how the plan avoids it. For a migration, how it is rolled out and rolled back.
 - **Tests**: the unit, Playwright and role tests to write, mapped to the acceptance criteria (a Helper is denied every protected action).
 - **Assumptions**: decisions you made that William might want to change, so he can spot them.
+- **CI changes**: if the ticket needs a change in `.github/workflows/` (for example a new CI step), list each workflow file in **Files** with its exact change, and add a risk that starts with `CI change:`. Agents can't push workflow files: the dev agent writes the new version to `.ci-patch/` and William applies it by hand on the PR. The workflow flags these tickets for him.
 
 Keep it to what this ticket needs: no refactors or features outside its scope. No "etc.", "as needed" or "if required": name the thing or leave it out.
 
