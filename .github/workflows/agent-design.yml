@@ -9,11 +9,6 @@ on:
   issue_comment:
     types: [created]
 
-# Shares the dev agent's group, so a ticket never has two agents on it at once.
-concurrency:
-  group: agent-dev-${{ github.event.issue.number }}
-  cancel-in-progress: false
-
 permissions:
   # write: the agent pushes its prototype to the ticket's branch.
   contents: write
@@ -34,6 +29,12 @@ jobs:
          github.event.comment.user.type == 'User' &&
          contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))
       )
+    # Shares the dev agent's group, so a ticket never has two agents on it at once.
+    # Set on the job, not the workflow: a run whose `if` is false (any comment or label
+    # on any issue) then never joins the queue, so it can't push out a waiting dev run.
+    concurrency:
+      group: agent-dev-${{ github.event.issue.number }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -56,7 +57,14 @@ jobs:
         id: round
         env:
           PROJECTS_TOKEN: ${{ secrets.PROJECTS_TOKEN }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
         run: |
+          # A short comment that only approves ("Approved, looks good") isn't feedback.
+          # Approval is the design:approved label, so say that instead of running a round.
+          if [[ "$GITHUB_EVENT_NAME" == "issue_comment" ]] && "$S/is-approval.sh" "$COMMENT_BODY"; then
+            "$S/status.sh" "$ISSUE" Design waiting "Your comment reads as an approval, so I didn't start another round. Add the design:approved label to start the build. If you meant changes, comment again and list them."
+            echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
           rounds=$("$S/rounds.sh" "$ISSUE" design)
           # A comment only counts as feedback once a first design exists.
           if [[ "$GITHUB_EVENT_NAME" == "issue_comment" && "$rounds" -eq 0 ]]; then
