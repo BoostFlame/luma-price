@@ -50,8 +50,13 @@ Agents do the work and return a structured verdict. Plain workflow steps, not th
 3. **Secret** `CLAUDE_CODE_OAUTH_TOKEN`: run `claude setup-token` locally (uses your Claude subscription). Or use `ANTHROPIC_API_KEY` and change `claude_code_oauth_token` to `anthropic_api_key` in the six `agent-*.yml` workflows.
 4. **Secret** `PROJECTS_TOKEN`: a classic personal access token with the `project` and `repo` scopes. `project` moves cards; `repo` is needed because the cards are issues in a private repo.
 5. **Claude GitHub App** installed on this repo (github.com/apps/claude). Its pushes trigger CI; the default Actions token's don't.
-6. **Dependabot**: under Settings, Advanced Security, turn on Dependabot alerts and Dependabot security updates (both free). `.github/dependabot.yml` already sets up the monthly update PRs. See [Security checks](operations/security.md).
-7. **Labels**: create `agent:go` and `design` (the workflows create the others), and the ticket types `feature` and `hotfix` (GitHub already has `bug` and `enhancement`). The type label sets the branch prefix. No auto-merge setting or branch protection is needed.
+6. **Secret** `AGENT_PUSH_TOKEN`: the design and dev agents push their branch with it, so CI starts by itself. Without it they push with the default Actions token, and GitHub holds CI at "Action required" until you approve the run, so review never starts. Create it at GitHub, Settings, Developer settings, Personal access tokens, **Fine-grained tokens**:
+   - Repository access: **Only select repositories**, `luma-price`.
+   - Repository permissions: **Contents: Read and write** and **Pull requests: Read and write**. Leave everything else at No access (Metadata: Read is added automatically).
+   - Expiration: 90 days is a good balance; set a reminder to renew it.
+   Then add it under the repo's Settings, Secrets and variables, Actions, as `AGENT_PUSH_TOKEN`.
+7. **Dependabot**: under Settings, Advanced Security, turn on Dependabot alerts and Dependabot security updates (both free). `.github/dependabot.yml` already sets up the monthly update PRs. See [Security checks](operations/security.md).
+8. **Labels**: create `agent:go` and `design` (the workflows create the others), and the ticket types `feature` and `hotfix` (GitHub already has `bug` and `enhancement`). The type label sets the branch prefix. No auto-merge setting or branch protection is needed.
 
 ## Using it
 - Start a ticket: add the `agent:go` label (from the card's side panel on the board). The label is removed once the run starts, so you can add it again later.
