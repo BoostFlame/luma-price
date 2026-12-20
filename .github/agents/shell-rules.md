@@ -7,3 +7,14 @@ The workflow runs you in "don't ask" mode: a command that isn't on your allowed 
 - **Only the commands in your prompt's "Commands you can run" work.** Everything else is blocked.
 - **Prefer file tools.** Read instead of `cat`, Glob instead of `find`, Grep instead of `grep`, Write to create a file (it creates missing folders, so you rarely need `mkdir`).
 - **A blocked command is not the end.** Use an allowed command or a file tool instead. Return `blocked` only when the task truly can't be done with what you have, and name the exact command that was blocked and why you needed it.
+
+## Progress updates
+If your prompt lists `bash /tmp/trusted/progress.sh`, post short progress lines to the ticket's status comment, which the project owner watches instead of the Actions log:
+
+```bash
+bash /tmp/trusted/progress.sh "Read the ticket and spec; starting option A."
+```
+
+- Post when you start and finish each major step: about 4 to 8 lines a run, not every command.
+- One plain sentence in English for the project owner: what you did or are doing, never file contents, secrets or long output.
+- The workflow posts the start and the final result itself, so don't announce those.

@@ -36,7 +36,7 @@ Agents only read, write code or report. They never move cards, post the verdict 
 | Workflow | Starts when | Agent file | Agent answers with | Then the workflow |
 |---|---|---|---|---|
 | `ci.yml` (name `CI`) | A PR is opened or updated, or a push to `master` | none | Checks `lint`, `typecheck`, `unit`, `e2e`, `build` | When green on an agent branch, `agent-review.yml` starts (it listens for `CI` finishing) |
-| `agent-design.yml` | `agent:go` on a `design` ticket, or a person's comment on it before approval | `design.md` | `status`, `summary`, `screens` (prototype pushed to the branch, draft PR) | Posts screenshots on the ticket, card to Needs Human. `design:approved` hands it to Dev |
+| `agent-design.yml` | `agent:go` on a `design` ticket, or a person's comment on it before approval (a short comment that only approves, like "Approved, looks good", doesn't start a round: the status comment asks for the `design:approved` label instead) | `design.md` | `status`, `summary`, `screens` (prototype pushed to the branch, draft PR) | Posts screenshots on the ticket, card to Needs Human. `design:approved` hands it to Dev |
 | `agent-dev.yml` | `agent:go` (non-design), `design:approved`, `plan:approved`, or started by Review, Security, QA or Answers | `architect.md` first for medium and high risk, then `dev.md` | Architect: a plan or blocking `questions`. Dev: `status`, `summary` (code pushed, PR opened) | Posts the plan; high risk or questions wait in Needs Human. After Dev: copies `risk:` labels to the PR, card to Code Review |
 | `agent-answers.yml` | A person comments on a ticket whose newest agent comment is the architect's questions | `architect.md` in explain mode, only for "explain N" | `explanations` | "explain N": posts the explanation. Any other reply: restarts `agent-dev.yml` with `reason=answers` |
 | `agent-review.yml` | `CI` passes on a PR branch whose name starts with a ticket type and number (see [Branches and commits](sdlc.md)) | `review.md` | `verdict`, `risk`, `findings`, `summary` | Posts findings on the code lines. Approve: starts `agent-security.yml` on the same commit (card stays in Code Review). Changes: restarts `agent-dev.yml` with `reason=review` |
@@ -56,8 +56,13 @@ The **requirements agent** (`.claude/agents/requirements-analyst.md`) is not a G
 | `.github/scripts/stuck.sh` | Stops the loop: adds `agent-stuck`, comments why with a link to the run, moves the card to Needs Human. | Any workflow on a cap or failure |
 | `.github/scripts/post-findings.sh` | Posts the review or security agent's findings as one PR review with comments on the lines. | Review, Security |
 | `.github/scripts/issue-context.sh` | Saves the ticket's title, labels, body and comments to `/tmp/issue/issue.md` before an agent starts, so the agent reads the ticket from a file instead of calling `gh` (its command list can block that). | Architect, Design, Dev, Review, Security, QA, Answers |
+| `.github/scripts/status.sh` | Creates or edits this run's status comment on the ticket: sets the state (working, waiting, done, stopped) and adds a timestamped line. `stuck.sh` calls it to mark the run stopped. | Every agent workflow, `stuck.sh` |
+| `.github/scripts/progress.sh` | The one command design and dev agents (and the architect) may run to add a progress line to the status comment. | Design, Dev |
+| `.github/scripts/is-approval.sh` | Tells whether a design-ticket comment only approves ("Approved, looks good", "Aprobado, se ve bien") and asks for nothing. Checked by `is-approval.test.sh`. | Design |
 | `.github/scripts/show-denials.sh` | After each agent run, lists any command the agent's allowlist blocked, as a warning on the run and in its summary. | Every agent workflow |
 | `.github/actions/setup/action.yml` | Installs Node 22, pnpm and the project's packages. | CI, Dev, QA |
+
+Design and Dev share one queue per ticket (`agent-dev-<number>`), so a ticket never has two agents on it at once. The queue is set on the job, not the whole workflow: a run that has nothing to do (an unrelated label or comment) is skipped without joining the queue. GitHub keeps only one waiting run per queue, so a skipped run that joined it would push out a real one waiting behind it.
 
 The agent workflows copy `.github/scripts` and `.github/agents` from `master` to `/tmp/trusted` before anything else, so a PR branch can't change the instructions or scripts that run with secrets.
 
@@ -75,6 +80,7 @@ Workflows find their place on a ticket by hidden HTML comments at the top of bot
 | `<!-- agent:security-round -->` | Security | One security round (counted, max 2) |
 | `<!-- agent:security-pass:<commit> -->` | Security (Actions bot only) | Security passed that exact commit. QA merges only a commit with this marker; one posted by any other account doesn't count |
 | `<!-- agent:qa-round -->` | QA | One QA round (counted, max 2) |
+| `<!-- agent:status agent=<name> run=<id> attempt=<n> -->` | `status.sh` (every agent workflow) | This run's status comment on the ticket. Later steps find it by this marker and edit it |
 | `<!-- agent:stuck -->` | `stuck.sh` | The loop stopped; round counts restart after this comment |
 
 ## Where Claude is plugged in
@@ -83,6 +89,7 @@ Workflows find their place on a ticket by hidden HTML comments at the top of bot
 - **Model**: the workflows don't name one, so each run uses Claude Code's default model. To pin one, add `--model <name>` to that step's `claude_args`. The requirements agent sets `model: opus` in its file.
 - **Limits per run**: `--max-turns` and `timeout-minutes` in each workflow, and `--allowedTools` / `--disallowedTools` for what the agent may run.
 - **Board token**: the secret `PROJECTS_TOKEN` is only given to plain steps (`board.sh`), never to an agent step.
+- **Push token**: the secret `AGENT_PUSH_TOKEN` (fine-grained, this repo only, Contents and Pull requests) is set on the checkout in the design and dev workflows, so the agents' `git push` uses it and CI starts without approval. It is never put in an agent's environment, but it sits in the job's git settings, so keep its permissions to those two and give it an expiry.
 
 ## Example: one ticket
 
@@ -108,7 +115,10 @@ With `risk:high` it would stop twice for William: to add `plan:approved` after s
 | Review approved but the card is still in Code Review | Actions tab: `Agent · Security`. Did it stop because a newer push arrived? | Wait for the newer push's run, or look at the security round comment on the PR |
 | Security comment says a scanner "FAILED to run" | The `scan` job log in that run | Usually a download or network blip; the agent still reviewed the code. Re-run the workflow if you want the scanner's result |
 | QA passed but didn't merge: "security agent hasn't passed" | The PR's security round comments | The tested commit wasn't the one Security passed (a newer push). The newer run will finish the job |
+| Want to know what an agent is doing now | The ⏳ status comment on the ticket | Nothing to fix; it updates as the run goes, and links the run log |
 | `agent-stuck` label | The stuck comment says why and links the run log | Fix the cause, add `agent:go` again (round counts reset) |
+| Added `design:approved`, but the Dev run shows *cancelled* with no jobs | Actions tab: another run for the same ticket was queued right after it | Run **Agent · Dev** by hand (Run workflow) with the issue number and reason `design` |
+| Card in Code Review, CI shows "Action required" | The CI run on the PR: was it started by `github-actions[bot]`? | Click **Approve and run workflows** on that run. For good: add the `AGENT_PUSH_TOKEN` secret ([setup](../agent-workflow.md)) |
 | Card in Needs Human | The newest bot comment on the ticket or PR | Answer the questions, add `plan:approved` / `design:approved`, or merge a high-risk PR |
 | Card didn't move but the run passed | `board.sh` step in the run log | Check `PROJECTS_TOKEN` and that the board has the column names listed in [agent-workflow.md](../agent-workflow.md) |
 | Agent step fails at the start | Run log of the Claude step | `CLAUDE_CODE_OAUTH_TOKEN` expired or missing: run `claude setup-token` again and update the secret |

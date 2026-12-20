@@ -9,11 +9,6 @@ on:
   issue_comment:
     types: [created]
 
-# Shares the dev agent's group, so a ticket never has two agents on it at once.
-concurrency:
-  group: agent-dev-${{ github.event.issue.number }}
-  cancel-in-progress: false
-
 permissions:
   # write: the agent pushes its prototype to the ticket's branch.
   contents: write
@@ -34,6 +29,12 @@ jobs:
          github.event.comment.user.type == 'User' &&
          contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))
       )
+    # Shares the dev agent's group, so a ticket never has two agents on it at once.
+    # Set on the job, not the workflow: a run whose `if` is false (any comment or label
+    # on any issue) then never joins the queue, so it can't push out a waiting dev run.
+    concurrency:
+      group: agent-dev-${{ github.event.issue.number }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -46,6 +47,11 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          # The agent's `git push` uses this token. GitHub holds CI on pushes made with
+          # the default Actions token until a person approves the run, so review never
+          # starts. AGENT_PUSH_TOKEN (fine-grained: this repo only, Contents and Pull
+          # requests read/write) makes CI start on its own. Falls back to the default.
+          token: ${{ secrets.AGENT_PUSH_TOKEN || github.token }}
       # Keep master's scripts and prompts: the branch can't change what runs with secrets.
       - run: |
           cp -R .github/scripts "$S"
@@ -56,7 +62,14 @@ jobs:
         id: round
         env:
           PROJECTS_TOKEN: ${{ secrets.PROJECTS_TOKEN }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
         run: |
+          # A short comment that only approves ("Approved, looks good") isn't feedback.
+          # Approval is the design:approved label, so say that instead of running a round.
+          if [[ "$GITHUB_EVENT_NAME" == "issue_comment" ]] && "$S/is-approval.sh" "$COMMENT_BODY"; then
+            "$S/status.sh" "$ISSUE" Design waiting "Your comment reads as an approval, so I didn't start another round. Add the design:approved label to start the build. If you meant changes, comment again and list them."
+            echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
           rounds=$("$S/rounds.sh" "$ISSUE" design)
           # A comment only counts as feedback once a first design exists.
           if [[ "$GITHUB_EVENT_NAME" == "issue_comment" && "$rounds" -eq 0 ]]; then
@@ -73,6 +86,7 @@ jobs:
           echo "skip=false" >> "$GITHUB_OUTPUT"
           echo "number=$((rounds + 1))" >> "$GITHUB_OUTPUT"
           "$S/board.sh" "$ISSUE" "Design"
+          "$S/status.sh" "$ISSUE" Design working "Started design round $((rounds + 1))."
 
       - name: Pick the branch
         id: branch
@@ -108,19 +122,20 @@ jobs:
           BRANCH: ${{ steps.branch.outputs.name }}
           CLAUDE_PUSH_BRANCH: ${{ steps.branch.outputs.name }}
           ROUND: ${{ steps.round.outputs.number }}
+          AGENT_NAME: Design
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           prompt: |
             Follow /tmp/trusted/agents/design.md.
             Also follow the shell rules in /tmp/trusted/agents/shell-rules.md.
-            Workspace: ${{ github.workspace }}. Commands you can run: `git add`, `git commit`, `git push`, `git status`, `gh issue view`, `gh pr view`, `gh pr create`, `ls`, `mkdir`.
+            Workspace: ${{ github.workspace }}. Commands you can run: `git add`, `git commit`, `git push`, `git status`, `gh issue view`, `gh pr view`, `gh pr create`, `ls`, `mkdir`, `bash /tmp/trusted/progress.sh`.
             The issue, with its labels and comments, is saved at /tmp/issue/issue.md: read it there.
             Issue: #${{ github.event.issue.number }}. Round: ${{ steps.round.outputs.number }}. Branch: ${{ steps.branch.outputs.name }}.
           claude_args: >-
             --max-turns 200
             --permission-mode dontAsk
             --mcp-config '{"mcpServers":{"playwright":{"command":"npx","args":["--yes","@playwright/mcp@${{ env.MCP_VERSION }}","--headless","--isolated","--device","Pixel 7","--allow-unrestricted-file-access","--output-dir","docs/designs/${{ github.event.issue.number }}/screens"]}}}'
-            --allowedTools "Read,Edit,Write,Glob,Grep,mcp__playwright,Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(git status:*),Bash(gh issue view:*),Bash(gh pr view:*),Bash(gh pr create:*),Bash(ls:*),Bash(mkdir:*)"
+            --allowedTools "Read,Edit,Write,Glob,Grep,mcp__playwright,Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(git status:*),Bash(gh issue view:*),Bash(gh pr view:*),Bash(gh pr create:*),Bash(ls:*),Bash(mkdir:*),Bash(bash /tmp/trusted/progress.sh:*)"
             --disallowedTools "Bash(gh pr merge:*),Bash(gh api:*),Bash(curl:*),Bash(wget:*)"
             --json-schema '{"type":"object","required":["status","summary","screens"],"properties":{"status":{"enum":["done","blocked"]},"summary":{"type":"string"},"screens":{"type":"array","items":{"type":"object","required":["name","file"],"properties":{"name":{"type":"string"},"file":{"type":"string"}}}}}}'
 
@@ -153,6 +168,7 @@ jobs:
             "$ROUND" "$(cat "$RUNNER_TEMP/summary.txt")" "$images" "$ISSUE" "$BRANCH" "${pr:+ (draft PR #$pr)}" "$ISSUE")
           gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" -f body="$body" >/dev/null
           "$S/board.sh" "$ISSUE" "Needs Human"
+          "$S/status.sh" "$ISSUE" Design waiting "Design round $ROUND is posted below${pr:+ (draft PR #$pr)}. Reply with changes, or add design:approved to start the build."
 
       - name: Stop the loop if the design run failed
         if: failure() || cancelled()

@@ -31,6 +31,24 @@ env:
   SHA: ${{ inputs.sha }}
 
 jobs:
+  # Posts this run's status comment on the ticket. The agent job has a read-only token,
+  # so this small job, which runs no PR code and no agent, writes it.
+  announce:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+      - name: Post the status comment
+        run: |
+          bash .github/scripts/status.sh "$ISSUE" Security working "Checking PR #$PR: scanners first, then the security agent."
+
   # Runs the scanners on the PR's code. No secrets and a read-only token.
   scan:
     runs-on: ubuntu-latest
@@ -268,11 +286,13 @@ jobs:
           if [[ "$verdict" == "approve" ]]; then
             "$S/board.sh" "$ISSUE" "QA"
             gh workflow run agent-qa.yml --repo "$GITHUB_REPOSITORY" -f pr="$PR" -f issue="$ISSUE" -f sha="$SHA"
+            "$S/status.sh" "$ISSUE" Security done "No security problems in PR #$PR (round $round). QA starts next."
           elif [[ "$round" -ge 2 ]]; then
             "$S/stuck.sh" "$ISSUE" "$PR" "The security check still has findings after $round rounds."
           else
             "$S/board.sh" "$ISSUE" "In Progress"
             gh workflow run agent-dev.yml --repo "$GITHUB_REPOSITORY" -f issue="$ISSUE" -f reason=security
+            "$S/status.sh" "$ISSUE" Security done "Security findings on PR #$PR (round $round); sent back to the dev agent."
           fi
 
       - name: Stop the loop if the security check failed

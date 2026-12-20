@@ -17,6 +17,35 @@ permissions:
   contents: read
 
 jobs:
+  # Posts this run's status comment on the ticket. The agent job has a read-only token,
+  # so this small job, which runs no PR code and no agent, writes it.
+  announce:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+      - name: Post the status comment
+        run: |
+          [[ "$HEAD_BRANCH" =~ ^(feature|enhancement|bug|hotfix|feat|fix)/([0-9]+)- ]] || exit 0
+          issue="${BASH_REMATCH[2]}"
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=$GITHUB_REPOSITORY_OWNER:$HEAD_BRANCH" \
+            --jq '[.[] | select(.draft | not)][0].number // empty')
+          [[ -n "$pr" ]] || exit 0
+          bash .github/scripts/status.sh "$issue" Review working "CI passed; reviewing PR #$pr."
+
   review:
     if: >-
       github.event.workflow_run.conclusion == 'success' &&
@@ -173,11 +202,13 @@ jobs:
           if [[ "$verdict" == "approve" ]]; then
             # The card stays in Code Review while the security agent checks this commit.
             gh workflow run agent-security.yml -f pr="$PR" -f issue="$ISSUE" -f sha="$HEAD_SHA"
+            "$S/status.sh" "$ISSUE" Review done "Approved PR #$PR (round $round). The security check starts next."
           elif [[ "$round" -ge 3 ]]; then
             "$S/stuck.sh" "$ISSUE" "$PR" "Review still has findings after $round rounds."
           else
             "$S/board.sh" "$ISSUE" "In Progress"
             gh workflow run agent-dev.yml -f issue="$ISSUE" -f reason=review
+            "$S/status.sh" "$ISSUE" Review done "Changes requested on PR #$PR (round $round); sent back to the dev agent."
           fi
 
       # A newer push cancels an older review, so only a real failure stops the loop.
