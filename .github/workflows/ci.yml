@@ -40,21 +40,44 @@ jobs:
   unit:
     name: unit
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    env:
+      # Runs the database tests (*.db.test.ts) too.
+      SUPABASE_DB_TESTS: 1
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
+      - name: Start a local Supabase
+        # Only the database, API and login services. The CLI's demo keys only work
+        # against this throwaway database, so CI needs no real secrets.
+        run: pnpm db:start -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+      - name: Pass its address and keys to the next steps
+        # `supabase status -o env` prints NAME="value"; GITHUB_ENV wants NAME=value.
+        run: pnpm --silent db:env | sed -E 's/^([A-Z0-9_]+)="(.*)"$/\1=\2/' >> "$GITHUB_ENV"
+      - run: pnpm db:migrate
       - run: pnpm test
+      - name: Stop Supabase
+        if: ${{ always() }}
+        run: pnpm db:stop --no-backup
 
   e2e:
     name: e2e
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
+      - name: Start a local Supabase
+        # Only the database, API and login services. The CLI's demo keys only work
+        # against this throwaway database, so CI needs no real secrets.
+        run: pnpm db:start -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+      - name: Pass its address and keys to the next steps
+        # `supabase status -o env` prints NAME="value"; GITHUB_ENV wants NAME=value.
+        run: pnpm --silent db:env | sed -E 's/^([A-Z0-9_]+)="(.*)"$/\1=\2/' >> "$GITHUB_ENV"
+      - run: pnpm db:migrate
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm build
+      - run: pnpm check:bundle
       - run: pnpm test:e2e
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
@@ -62,12 +85,22 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
+      - name: Stop Supabase
+        if: ${{ always() }}
+        run: pnpm db:stop --no-backup
 
   build:
     name: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      # Dummy values: the build only needs them to be present. check:bundle then
+      # makes sure the service-role value never reaches a browser file.
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-dummy-anon-key-not-a-secret
+      SUPABASE_SERVICE_ROLE_KEY: ci-dummy-service-role-key-not-a-secret
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - run: pnpm build
+      - run: pnpm check:bundle
