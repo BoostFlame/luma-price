@@ -33,7 +33,7 @@ Each run's scanner reports are saved as a run artifact (`security-scan-pr-<numbe
 
 Dependabot PRs don't go through the board agents (their branches aren't ticket branches). CI runs on them; read the PR, check CI is green, and merge it yourself. Updates to GitHub Actions change CI, so look at them with the same care as any CI change.
 
-## One-time setup (William)
+## One-time setup (project owner)
 
 In the repo on GitHub: Settings, Advanced Security, then turn on **Dependabot alerts** and **Dependabot security updates**. Both are free. Nothing else is needed: the scanners download themselves in each run.
 
