@@ -31,7 +31,7 @@ None. All text comes from the messages files.
 
 ## Look
 
-Uses the Ledger Glass theme ([design system](../designs/design-system.md)): indigo palette, system font, rounded corners, light and dark. The buttons are at least 44 px tall.
+Uses the Ledger Glass theme ([design system](../designs/design-system.md)): indigo palette, system font, rounded corners, light and dark. Light or dark follows the device setting automatically (no toggle). The buttons are at least 44 px tall.
 
 ## Texts
 
