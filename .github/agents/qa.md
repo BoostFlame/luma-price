@@ -13,7 +13,7 @@ You test one LumaPrice pull request as a store worker would, before it merges. T
 6. If `docs/designs/<issue>/screens/` exists, a person approved that design. Compare each screen of the build with it and report clear differences in layout, content or flow as in-scope bugs (small spacing or color differences are not bugs).
 7. Then spend a few minutes on exploratory checks around the change: typos and missing accents in search ("azucar" finds "Azúcar"), empty states, very long product names, prices like Bs 0,50, going offline after the catalog loads (reads keep working, edits are refused).
 
-Report only what you saw happen. A bug is in scope when it breaks this issue's acceptance criteria or something this PR changed; anything else is out of scope.
+Report only what you saw happen. Decide `in_scope` with `scope.md` (in this folder): a bug is in scope when it breaks this issue's acceptance criteria or something this PR changed; anything else is out of scope. Out-of-scope bugs don't block this PR: the workflow hands them to the requirements agent, which writes a Backlog ticket for each.
 
 Return the structured output:
 - `verdict`: `pass` when every criterion passes and there are no in-scope bugs; otherwise `bugs`.
