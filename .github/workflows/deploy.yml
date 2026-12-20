@@ -1,0 +1,277 @@
+# Deploy: puts a new version of the app live. Merging to master publishes nothing;
+# the project owner (the GitHub account that owns this repo) starts this workflow by
+# hand on master: Actions > Deploy > Run workflow. Anyone else, an agent or a bot is
+# refused by the `gate` job before anything else runs.
+#
+# Order: gate (who, which branch, newest master, CI passed on this commit, secrets set)
+# -> lint, typecheck, unit, scan (gitleaks + pnpm audit) in parallel, with no secrets
+# -> database (list pending migrations in the summary, then apply them)
+# -> publish (Vercel production deploy of the same commit). Dry run stops after the list.
+#
+# - It looks up CI runs by the workflow file `ci.yml` (name `CI`): don't rename it.
+# - The lint, typecheck and unit jobs copy ci.yml's steps: keep them in step with it.
+# - Jobs that hold secrets (`database`, `publish`) or decide who may deploy (`gate`)
+#   must never use `.github/scripts/` or `.github/actions/`: agents can change those
+#   files, but not this one.
+# How to use it and what a red run means: docs/operations/deploy.md
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run: run the checks and list the database changes; apply and publish nothing"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  NEXT_TELEMETRY_DISABLED: 1
+  # The exact Supabase CLI version in pnpm-lock.yaml (the lint job checks they match).
+  SUPABASE_CLI_VERSION: 3.7.0
+  # Exact version, never latest or a range. Update by hand.
+  VERCEL_CLI_VERSION: 69.6.0
+  GITLEAKS_VERSION: 8.30.1
+  DRY_RUN: ${{ inputs.dry_run }}
+
+jobs:
+  gate:
+    name: Only the project owner, on master
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      # No checkout: this job runs no code from the repo.
+      - name: Only the project owner can deploy
+        env:
+          ACTOR: ${{ github.actor }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          OWNER: ${{ github.repository_owner }}
+          REF: ${{ github.ref }}
+        run: |
+          if [ "$ACTOR" != "$OWNER" ] || [ "$TRIGGERING_ACTOR" != "$OWNER" ]; then
+            echo "::error::Only the repo owner can start a deploy (started by $TRIGGERING_ACTOR)"
+            exit 1
+          fi
+          if [ "$REF" != "refs/heads/master" ]; then
+            echo "::error::Deploy runs only on master"
+            exit 1
+          fi
+
+      - name: Check this is the newest master
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          latest=$(gh api "repos/$REPO/commits/master" --jq .sha)
+          if [ "$latest" != "$HEAD_SHA" ]; then
+            echo "::error::master has moved on since this run started; start a new Deploy run"
+            exit 1
+          fi
+
+      - name: Check CI passed on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          passed=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$HEAD_SHA&event=push&status=success" --jq .total_count)
+          if [ "$passed" = "0" ]; then
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "::warning::CI hasn't passed on this commit yet"
+            else
+              echo "::error::CI hasn't passed on master commit $HEAD_SHA (still running or failed). Wait for it or fix it, then run Deploy again."
+              exit 1
+            fi
+          fi
+
+      - name: Check deploy secrets
+        # Only tests whether each secret is set; never prints a value.
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          missing=""
+          [ -z "$SUPABASE_DB_URL" ] && missing="$missing SUPABASE_DB_URL"
+          if [ "$DRY_RUN" != "true" ]; then
+            [ -z "$VERCEL_TOKEN" ] && missing="$missing VERCEL_TOKEN"
+            [ -z "$VERCEL_ORG_ID" ] && missing="$missing VERCEL_ORG_ID"
+            [ -z "$VERCEL_PROJECT_ID" ] && missing="$missing VERCEL_PROJECT_ID"
+          fi
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repository secrets:$missing. See docs/operations/deploy.md (one-time setup)."
+            exit 1
+          fi
+
+      - name: Summary
+        env:
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then mode="Dry run"; else mode="Deploy"; fi
+          {
+            echo "## $mode of master \`${HEAD_SHA:0:7}\`"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  lint:
+    name: lint
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm lint
+      - name: Pinned Supabase CLI matches the project
+        run: |
+          installed=$(pnpm exec supabase --version)
+          if [ "$installed" != "$SUPABASE_CLI_VERSION" ]; then
+            echo "::error::SUPABASE_CLI_VERSION in deploy.yml is $SUPABASE_CLI_VERSION but the project uses $installed. Update it in deploy.yml."
+            exit 1
+          fi
+
+  typecheck:
+    name: typecheck
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm typecheck
+
+  unit:
+    name: unit
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Runs the database tests (*.db.test.ts) too.
+      SUPABASE_DB_TESTS: 1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Start a local Supabase
+        # Only the database, API and login services. The CLI's demo keys only work
+        # against this throwaway database, so this job needs no real secrets.
+        run: pnpm db:start -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+      - name: Pass its address and keys to the next steps
+        # `supabase status -o env` prints NAME="value"; GITHUB_ENV wants NAME=value.
+        run: pnpm --silent db:env | sed -E 's/^([A-Z0-9_]+)="(.*)"$/\1=\2/' >> "$GITHUB_ENV"
+      - run: pnpm db:migrate
+      - run: pnpm test
+      - name: Stop Supabase
+        if: ${{ always() }}
+        run: pnpm db:stop --no-backup
+
+  scan:
+    name: scan
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Secret scan of the whole repo (gitleaks)
+        run: |
+          cd "$RUNNER_TEMP"
+          base="https://github.com/gitleaks/gitleaks/releases/download/v$GITLEAKS_VERSION"
+          curl -sSfLO "$base/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfLO "$base/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          grep "linux_x64.tar.gz" "gitleaks_${GITLEAKS_VERSION}_checksums.txt" | sha256sum -c -
+          tar -xzf "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" gitleaks
+          cd "$GITHUB_WORKSPACE"
+          # All history; --redact keeps secret values out of the log.
+          "$RUNNER_TEMP/gitleaks" git --redact --no-banner --exit-code 1 .
+      # Installs pnpm itself only, not the project's packages.
+      - uses: pnpm/action-setup@v6
+      - name: Vulnerable packages (pnpm audit)
+        # Reads pnpm-lock.yaml only; fails on any high or critical advisory.
+        run: pnpm audit --audit-level high
+
+  database:
+    name: Database changes
+    needs: [gate, lint, typecheck, unit, scan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      # Only the pinned Supabase CLI: no app packages run in the job that holds the
+      # database password.
+      - uses: supabase/setup-cli@v1
+        with:
+          version: ${{ env.SUPABASE_CLI_VERSION }}
+      - name: List pending database changes
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -o pipefail
+          supabase db push --remote="$SUPABASE_DB_URL" --dry-run 2>&1 | tee "$RUNNER_TEMP/plan.txt"
+          # Only migration file names reach the summary, never raw CLI output.
+          files=$(grep -oE '[0-9]{14}_[A-Za-z0-9_-]+\.sql' "$RUNNER_TEMP/plan.txt" | sort -u || true)
+          {
+            echo "### Pending database changes"
+            if [ -z "$files" ]; then
+              echo "None: the production database is up to date."
+            else
+              echo "$files" | sed 's/^/- /'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Apply database changes to production
+        if: env.DRY_RUN != 'true'
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          supabase db push --remote="$SUPABASE_DB_URL" --yes
+          echo "Applied." >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    name: Publish to Vercel (production)
+    needs: database
+    if: inputs.dry_run == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Deploy this commit to Vercel production
+        # Without --prebuilt, Vercel builds the uploaded code with its own Production
+        # settings, and the CLI fails if that build fails.
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          url=$(npx --yes "vercel@$VERCEL_CLI_VERSION" deploy --prod --yes --token "$VERCEL_TOKEN")
+          echo "Live: $url" >> "$GITHUB_STEP_SUMMARY"
