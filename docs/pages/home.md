@@ -29,6 +29,10 @@ None. All text comes from the messages files.
 
 - Switch language: goes to the same page in the other language (`/` or `/en`).
 
+## Look
+
+Uses the Ledger Glass theme ([design system](../designs/design-system.md)): indigo palette, system font, rounded corners, light and dark. The buttons are at least 44 px tall.
+
 ## Texts
 
 `Home` and `Metadata` (page title and description) in `messages/es.json` and `messages/en.json`.
