@@ -1,0 +1,150 @@
+# Requirements agent, follow-up mode: turns out-of-scope findings from the review,
+# security and QA agents into full Backlog tickets (acceptance criteria, test plan, risk).
+# Started only by those workflows' act jobs (follow-ups.sh). It never adds agent:go:
+# William starts each ticket himself.
+name: Agent · Requirements
+
+on:
+  workflow_dispatch:
+    inputs:
+      from:
+        description: "Which agent found them: review, security or qa"
+        required: true
+      issue:
+        description: The ticket the PR was for
+        required: true
+      pr:
+        description: The PR being checked
+        required: true
+      items:
+        description: 'JSON list of {"title", "detail"}'
+        required: true
+
+# One at a time across the repo, so two runs can't file the same ticket twice.
+concurrency:
+  group: agent-requirements
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  FROM: ${{ inputs.from }}
+  ISSUE: ${{ inputs.issue }}
+  PR: ${{ inputs.pr }}
+
+jobs:
+  # Read-only: the agent reads the code, the source ticket and open issues, and answers.
+  draft:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      result: ${{ steps.claude.outputs.structured_output }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ITEMS: ${{ inputs.items }}
+      S: /tmp/trusted
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          cp -R .github/scripts "$S"
+          cp -R .github/agents "$S/agents"
+
+      - name: Check inputs and save them for the agent
+        run: |
+          [[ "$FROM" =~ ^(review|security|qa)$ && "$ISSUE" =~ ^[0-9]+$ && "$PR" =~ ^[0-9]+$ ]] \
+            || { echo "::error::Bad input"; exit 1; }
+          mkdir -p /tmp/followups
+          jq -e 'type == "array" and length > 0' <<<"$ITEMS" >/dev/null || { echo "::error::No follow-ups"; exit 1; }
+          jq 'to_entries | map({index: .key, title: .value.title, detail: .value.detail})' <<<"$ITEMS" > /tmp/followups/items.json
+          "$S/issue-context.sh" "$ISSUE" /tmp/issue/issue.md
+
+      - name: Requirements agent
+        id: claude
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Read-only token: the agent can't create issues, comment or push.
+          github_token: ${{ github.token }}
+          # Started by the review, security or QA workflow through workflow_dispatch.
+          allowed_bots: github-actions
+          prompt: |
+            Follow /tmp/trusted/agents/requirements.md.
+            Also follow the shell rules in /tmp/trusted/agents/shell-rules.md.
+            Workspace: ${{ github.workspace }}. Commands you can run: `gh issue list`, `gh issue view`, `gh pr view`, `gh pr diff`, `git log`.
+            Follow-ups: /tmp/followups/items.json. Source ticket, with its labels and comments: /tmp/issue/issue.md.
+            Source ticket: #${{ inputs.issue }}. Source PR: #${{ inputs.pr }}. Found by: the ${{ inputs.from }} agent.
+          claude_args: >-
+            --max-turns 60
+            --permission-mode dontAsk
+            --allowedTools "Read,Glob,Grep,Bash(gh issue list:*),Bash(gh issue view:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(git log:*)"
+            --disallowedTools "Edit,Write,Bash(gh issue create:*),Bash(gh api:*),Bash(git push:*),Bash(curl:*),Bash(wget:*)"
+            --json-schema '{"type":"object","required":["tickets","summary"],"properties":{"summary":{"type":"string"},"tickets":{"type":"array","items":{"type":"object","required":["action","source_indexes","reason"],"properties":{"action":{"enum":["create","duplicate","skip"]},"source_indexes":{"type":"array","items":{"type":"integer"}},"reason":{"type":"string"},"duplicate_of":{"type":"integer"},"title":{"type":"string"},"type":{"enum":["bug","enhancement","feature"]},"risk":{"enum":["low","medium","high"]},"risk_reason":{"type":"string"},"spec":{"type":"string"},"design":{"type":"boolean"},"body":{"type":"string"}}}}}}'
+
+      - name: Show blocked tool calls
+        if: always() && steps.claude.outputs.execution_file != ''
+        env:
+          EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
+        run: bash "$S/show-denials.sh" "$EXECUTION_FILE"
+
+  # Runs no agent: files the tickets the agent wrote and reports on the source ticket.
+  file:
+    needs: draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PROJECT_NUMBER: ${{ vars.PROJECT_NUMBER || '1' }}
+      PROJECTS_TOKEN: ${{ secrets.PROJECTS_TOKEN }}
+      OUT: ${{ needs.draft.outputs.result }}
+      S: /tmp/trusted
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+      - run: cp -R .github/scripts "$S"
+
+      - name: Create the tickets and report on the source ticket
+        run: |
+          [[ "$FROM" =~ ^(review|security|qa)$ && "$ISSUE" =~ ^[0-9]+$ && "$PR" =~ ^[0-9]+$ ]] || exit 1
+          [[ -n "$OUT" ]] || { echo "::error::The requirements agent returned no answer"; exit 1; }
+          gh label create follow-up --color C5DEF5 --description "Ticket written by the requirements agent from a review, security or QA finding" --force >/dev/null
+          lines=""
+          while read -r t; do
+            action=$(jq -r .action <<<"$t")
+            reason=$(jq -r .reason <<<"$t")
+            case "$action" in
+              create)
+                title=$(jq -r '.title // ""' <<<"$t" | tr -d '\r\n' | cut -c1-120)
+                type=$(jq -r '.type // "bug"' <<<"$t")
+                risk=$(jq -r '.risk // "high"' <<<"$t")
+                spec=$(jq -r '.spec // ""' <<<"$t")
+                [[ -n "$title" && "$type" =~ ^(bug|enhancement|feature)$ && "$risk" =~ ^(low|medium|high)$ ]] \
+                  || { lines+=$'\n'"- Not filed (the agent's ticket was incomplete): $reason"; continue; }
+                body=$(jq -r '.body // ""' <<<"$t")
+                # shellcheck disable=SC2016 # backticks are Markdown
+                body+=$(printf '\n\n---\nFollow-up found by the %s agent while checking #%s (ticket #%s). Written by the requirements agent; add `agent:go` to start it.' "$FROM" "$PR" "$ISSUE")
+                args=(-f title="$title" -f body="$body" -f "labels[]=$type" -f "labels[]=risk:$risk" -f "labels[]=follow-up")
+                [[ "$spec" =~ ^spec:[0-9]{3}$ ]] && args+=(-f "labels[]=$spec")
+                [[ "$risk" == "high" ]] && args+=(-f "labels[]=needs-human-review")
+                [[ "$(jq -r '.design // false' <<<"$t")" == "true" ]] && args+=(-f "labels[]=design")
+                n=$(gh api -X POST "repos/$GITHUB_REPOSITORY/issues" "${args[@]}" --jq .number)
+                "$S/board.sh" "$n" "Backlog" || echo "::warning::Couldn't put #$n on the board"
+                lines+=$'\n'"- #$n created (risk: $risk): $reason" ;;
+              duplicate)
+                lines+=$'\n'"- Already covered by #$(jq -r '.duplicate_of // "?"' <<<"$t"): $reason" ;;
+              *)
+                lines+=$'\n'"- Not filed: $reason" ;;
+            esac
+          done < <(jq -c '.tickets[]' <<<"$OUT")
+          # shellcheck disable=SC2016 # backticks are Markdown
+          body=$(printf '<!-- agent:follow-ups -->\n**Follow-ups from the %s agent on #%s**\n\nThese were outside this ticket (see `.github/agents/scope.md`), so they did not block the PR. The requirements agent sorted them:\n%s\n\n%s\n\nNew tickets wait in Backlog until you add `agent:go`.' \
+            "$FROM" "$PR" "$lines" "$(jq -r .summary <<<"$OUT")")
+          gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" -f body="$body" >/dev/null

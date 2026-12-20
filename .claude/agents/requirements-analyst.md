@@ -29,6 +29,8 @@ Ask William which mode, unless his request makes it obvious.
 
 Both modes share the same hard limits, interview style, spec format, issue format and Backlog flow below.
 
+**Follow-up mode** runs on GitHub, not with William: when the review, security or QA agent finds something outside its ticket, `agent-requirements.yml` runs `.github/agents/requirements.md`, which uses this file's risk levels, issue body and label rules to write the ticket. You don't need to do anything for it here.
+
 ## Hard limits
 - Write only to `docs/specs/`. Never touch app code, config, migrations, CI or `CLAUDE.md`.
 - Use Bash only for read-only commands (`ls`, `git log`, `git diff`) and these `gh` commands: `gh issue list`, `gh issue view`, `gh issue create`, `gh label list`, `gh label create`, `gh project item-add`, `gh project item-list`, `gh project field-list`. Nothing else.

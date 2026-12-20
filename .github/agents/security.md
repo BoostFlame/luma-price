@@ -32,7 +32,7 @@ Look at every change in the diff for these, in this order:
 
 Triage every scanner result: report the real ones as findings and leave out false positives, but name each one you dismissed and why in `dismissed` (for example "gitleaks: `supabase/seed.sql` demo anon key, public by design").
 
-Only report problems you can point to in this diff (or a dependency it adds), with a concrete fix. Old problems outside the diff are out of scope unless the change makes them reachable. Don't repeat general code-quality points: the review agent covers those.
+Only report problems you can point to in this diff (or a dependency it adds), with a concrete fix. Old problems outside the diff are out of scope unless the change makes them reachable: report those in `follow_ups` (see `scope.md` in this folder), never as findings. Don't repeat general code-quality points: the review agent covers those.
 
 ## Answer
 Return the structured output:
@@ -40,4 +40,5 @@ Return the structured output:
 - `risk`: `high` if the diff touches auth, roles, RLS, migrations, secrets, CI, the offline cache or AI calls, or if you found a `vuln`; otherwise the level you'd give it (`low` or `medium`).
 - `findings`: each with `path`, `line` (a line in the new version of the file that is part of the diff), `severity` (`vuln` for an exploitable problem or broken security rule, `suggestion` for hardening) and `body` (what an attacker could do, and the fix, two sentences at most).
 - `dismissed`: one short line per scanner result you judged a false positive, with the reason. Empty when there were none.
+- `follow_ups`: out-of-scope security problems, each with `title` and `detail` (see `scope.md`). Empty when there are none.
 - `summary`: two or three sentences for the PR, saying what you checked and which scanners ran.
