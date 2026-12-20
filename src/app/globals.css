@@ -1,12 +1,13 @@
 @import "tailwindcss";
 
-@custom-variant dark (&:is(.dark *));
+@custom-variant dark (@media (prefers-color-scheme: dark));
 
 /*
  * Ledger Glass theme (design ticket #13). Source of truth: docs/designs/design-system.md.
  * shadcn/ui token names, Ledger indigo palette, glass layer on top.
  */
 :root {
+  color-scheme: light;
   --radius: 1rem;
   --background: #f5f6fb;
   --foreground: #111827;
@@ -39,34 +40,38 @@
   --blob-3: #bae6fd;
 }
 
-.dark {
-  --background: #0b0f19;
-  --foreground: #f3f4f6;
-  --card: #151b2b;
-  --card-foreground: #f3f4f6;
-  --popover: #151b2b;
-  --popover-foreground: #f3f4f6;
-  --primary: #a5b4fc;
-  --primary-foreground: #0b0f19;
-  --secondary: #1c2338;
-  --secondary-foreground: #f3f4f6;
-  --muted: #1c2338;
-  --muted-foreground: #aab2c5;
-  --accent: #2a3358;
-  --accent-foreground: #e0e7ff;
-  --destructive: #fca5a5;
-  --border: #2b3450;
-  --input: #aab2c5;
-  --ring: #a5b4fc;
-  --glass: rgb(24 30 48 / 0.72);
-  --glass-solid: #151b2b;
-  --glass-border: rgb(255 255 255 / 0.12);
-  --glass-edge: rgb(0 0 0 / 0.4);
-  --glass-shadow: 0 10px 34px rgb(0 0 0 / 0.45), 0 1px 2px rgb(0 0 0 / 0.4);
-  --scrim: rgb(0 0 0 / 0.55);
-  --blob-1: #2e2a8a;
-  --blob-2: #4c1d95;
-  --blob-3: #0c4a6e;
+/* Dark follows the device setting (prefers-color-scheme). No class, no script, no flash. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --background: #0b0f19;
+    --foreground: #f3f4f6;
+    --card: #151b2b;
+    --card-foreground: #f3f4f6;
+    --popover: #151b2b;
+    --popover-foreground: #f3f4f6;
+    --primary: #a5b4fc;
+    --primary-foreground: #0b0f19;
+    --secondary: #1c2338;
+    --secondary-foreground: #f3f4f6;
+    --muted: #1c2338;
+    --muted-foreground: #aab2c5;
+    --accent: #2a3358;
+    --accent-foreground: #e0e7ff;
+    --destructive: #fca5a5;
+    --border: #2b3450;
+    --input: #aab2c5;
+    --ring: #a5b4fc;
+    --glass: rgb(24 30 48 / 0.72);
+    --glass-solid: #151b2b;
+    --glass-border: rgb(255 255 255 / 0.12);
+    --glass-edge: rgb(0 0 0 / 0.4);
+    --glass-shadow: 0 10px 34px rgb(0 0 0 / 0.45), 0 1px 2px rgb(0 0 0 / 0.4);
+    --scrim: rgb(0 0 0 / 0.55);
+    --blob-1: #2e2a8a;
+    --blob-2: #4c1d95;
+    --blob-3: #0c4a6e;
+  }
 }
 
 @theme inline {
