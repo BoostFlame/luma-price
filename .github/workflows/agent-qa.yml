@@ -189,6 +189,10 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       PROJECT_NUMBER: ${{ vars.PROJECT_NUMBER || '1' }}
       PROJECTS_TOKEN: ${{ secrets.PROJECTS_TOKEN }}
+      # Merges with William's fine-grained token so GitHub treats it as his merge: it then
+      # closes the ticket from "Closes #N" and starts workflows on master. A merge with the
+      # default Actions token does neither. Falls back to the default token.
+      MERGE_TOKEN: ${{ secrets.AGENT_PUSH_TOKEN || github.token }}
       OUT: ${{ needs.qa.outputs.result }}
       E2E: ${{ needs.qa.outputs.e2e }}
       ROUNDS: ${{ needs.qa.outputs.rounds }}
@@ -256,7 +260,15 @@ jobs:
                 echo "::error::Only $passed of the 5 required checks passed on $SHA"
                 exit 1
               fi
-              gh api -X PUT "repos/$GITHUB_REPOSITORY/pulls/$PR/merge" -f sha="$SHA" -f merge_method=squash >/dev/null
+              GH_TOKEN="$MERGE_TOKEN" gh api -X PUT "repos/$GITHUB_REPOSITORY/pulls/$PR/merge" \
+                -f sha="$SHA" -f merge_method=squash >/dev/null
+              # Safety net: if GitHub didn't close the ticket from "Closes #N" (missing from
+              # the PR body, or merged with the fallback token), close it here. The board's
+              # "Item closed" workflow then moves the card to Done.
+              sleep 5
+              if [[ "$(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" --jq .state)" == "open" ]]; then
+                gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$ISSUE" -f state=closed -f state_reason=completed >/dev/null
+              fi
               "$S/status.sh" "$ISSUE" QA done "PR #$PR passed QA and was merged."
             fi
           else
