@@ -45,12 +45,12 @@ Agents do the work and return a structured verdict. Plain workflow steps, not th
 - The repo has no branch protection (free private plan), so the QA workflow enforces the gate itself: it merges only the exact commit it tested, only when the security workflow passed that commit, and only when lint, typecheck, unit, e2e and build all passed on it. `needs-human-review` PRs are merged by you.
 
 ## One-time setup (William)
-1. **Board**: project 1 under your account, with Status options `Backlog`, `Design`, `In Progress`, `Code Review`, `QA`, `Needs Human`, `Done`. The workflows use project 1 unless you set a `PROJECT_NUMBER` repository variable.
+1. **Board**: project 1 under your account, with Status options `Backlog`, `Design`, `In Progress`, `Code Review`, `QA`, `Needs Human`, `Done`. The workflows use project 1 unless you set a `PROJECT_NUMBER` repository variable. Turn on the board's built-in **Item closed** workflow so a merged ticket's card moves to Done: open the board, click the **⋯** menu (top right), choose **Workflows**, pick **Item closed**, set the status to **Done**, and switch it on.
 2. **CI**: the review agent starts when the workflow named `CI` passes, and QA uses `.github/actions/setup` (both from the scaffold PR).
 3. **Secret** `CLAUDE_CODE_OAUTH_TOKEN`: run `claude setup-token` locally (uses your Claude subscription). Or use `ANTHROPIC_API_KEY` and change `claude_code_oauth_token` to `anthropic_api_key` in the six `agent-*.yml` workflows.
 4. **Secret** `PROJECTS_TOKEN`: a classic personal access token with the `project` and `repo` scopes. `project` moves cards; `repo` is needed because the cards are issues in a private repo.
 5. **Claude GitHub App** installed on this repo (github.com/apps/claude). Its pushes trigger CI; the default Actions token's don't.
-6. **Secret** `AGENT_PUSH_TOKEN`: the design and dev agents push their branch with it, so CI starts by itself. Without it they push with the default Actions token, and GitHub holds CI at "Action required" until you approve the run, so review never starts. Create it at GitHub, Settings, Developer settings, Personal access tokens, **Fine-grained tokens**:
+6. **Secret** `AGENT_PUSH_TOKEN`: the design and dev agents push their branch with it, so CI starts by itself. QA also merges with it, so GitHub closes the ticket from "Closes #N" (QA closes it itself if GitHub didn't). Without it they push with the default Actions token, and GitHub holds CI at "Action required" until you approve the run, so review never starts. Create it at GitHub, Settings, Developer settings, Personal access tokens, **Fine-grained tokens**:
    - Repository access: **Only select repositories**, `luma-price`.
    - Repository permissions: **Contents: Read and write** and **Pull requests: Read and write**. Leave everything else at No access (Metadata: Read is added automatically).
    - Expiration: 90 days is a good balance; set a reminder to renew it.
