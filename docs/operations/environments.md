@@ -1,0 +1,45 @@
+# Environments and settings
+
+LumaPrice runs in three places. Each needs the same three settings (environment variables), with different values.
+
+| Environment | What it is | Database |
+|---|---|---|
+| Local | A developer's computer, and CI | Local Supabase in Docker (`pnpm db:start`) |
+| Preview | The Vercel link on every PR | Dev Supabase project (hosted) |
+| Production | The app the store uses | Production Supabase project (hosted) |
+
+## The variables
+
+| Name | What it is | Public or secret |
+|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | The address of the Supabase project. | Public: sent to the phone. |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | The anon key. It lets the app talk to Supabase; Row Level Security in the database decides what each person may read or change. | Public: sent to the phone. |
+| `SUPABASE_SERVICE_ROLE_KEY` | The service-role key. It skips Row Level Security, so anyone who has it can read and change everything. | **Secret, server only.** |
+
+`.env.example` lists them with placeholder values, and a unit test fails if the list and the code disagree.
+
+Rules for the secret key:
+- It never gets a name starting with `NEXT_PUBLIC_` (that would send it to every phone). A unit test checks this.
+- Only `src/lib/supabase/admin.ts` uses it, and that file can't be imported by browser code (the build fails).
+- After every build in CI, `pnpm check:bundle` searches the files sent to the browser for its value and fails if it is there.
+- It never goes in a file in the repo. Real values live only in Vercel's settings (and `.env.local` on your own computer, which git ignores).
+
+## Where each value lives
+
+| Environment | Where the values are set |
+|---|---|
+| Local | `.env.local` in the project folder, copied from `pnpm db:env` (see [Getting started](../development/getting-started.md)). Never committed. |
+| CI | Set by the workflow itself: the `unit` and `e2e` jobs read them from the local Supabase they start; the `build` job uses dummy values. CI needs no real secrets. See [CI](ci.md). |
+| Preview | Vercel > Project > Settings > Environment Variables, scope "Preview", with the dev project's values. |
+| Production | Same page, scope "Production", with the production project's values. |
+
+## To do for the project owner
+
+The app works locally without these. Before previews and production can use a database:
+
+1. Create two Supabase projects (free plan) at https://supabase.com: one for dev, one for production. Pick a region close to Bolivia (for example São Paulo).
+2. For each, open Project Settings > API and copy the Project URL, the anon key and the service-role key.
+3. Add them in Vercel as described above: dev values for Preview, production values for Production.
+4. Never paste these keys in an issue, PR, chat or file in the repo. If one leaks, rotate it in Supabase (Project Settings > API) and update Vercel.
+
+Applying migrations to the hosted projects before each deploy, the daily keep-alive and the nightly backup are separate tickets; their docs will go in this folder.

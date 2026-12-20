@@ -5,8 +5,24 @@ How to run and test LumaPrice on your own computer.
 ## Install once
 
 1. Install Node 22 and pnpm (`corepack enable` turns on the pnpm that ships with Node).
-2. In the project folder, run `pnpm install`.
-3. For end-to-end tests, install the browser once: `pnpm exec playwright install chromium`.
+2. Install Docker Desktop (or another Docker engine) and start it. The local database runs inside Docker.
+3. In the project folder, run `pnpm install`. This also installs the Supabase command-line tool (CLI), so you don't install it separately.
+4. For end-to-end tests, install the browser once: `pnpm exec playwright install chromium`.
+
+## Start the local database
+
+The app keeps its data in Supabase (a Postgres database with login built in). On your computer you run a private copy of it; it never touches the store's real data.
+
+1. Make sure Docker is running.
+2. Run `pnpm db:start`. The first time takes a few minutes while it downloads; after that, about 10 seconds.
+3. Run `pnpm db:env`. It prints the local addresses and keys. Three lines have the names the app needs: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY`.
+4. Copy `.env.example` to a new file named `.env.local` and replace the three placeholder values with the ones from step 3 (without the quotes). `.env.local` is ignored by git, so it never gets committed.
+5. Run `pnpm db:migrate` to apply the database changes in `supabase/migrations/`.
+6. Run `pnpm dev`. The app now connects to your local database.
+
+To look at the data, open Supabase Studio at http://127.0.0.1:54323. When you are done for the day, `pnpm db:stop` stops the database (your data is kept for next time).
+
+The local keys are the same public demo keys on every computer; they only work against your own local database. Keys for the real (hosted) Supabase projects never go in a file in the repo: see [Environments](../operations/environments.md).
 
 ## Everyday commands
 
@@ -17,12 +33,59 @@ How to run and test LumaPrice on your own computer.
 | `pnpm typecheck` | Checks data shapes with TypeScript. |
 | `pnpm test` | Runs the unit tests. `pnpm test:watch` reruns them as you save. |
 | `pnpm build` then `pnpm start` | Builds and serves the production version on port 3000. |
+| `pnpm check:bundle` | After `pnpm build`: fails if the secret service-role key ended up in any file sent to the browser. |
 | `pnpm test:e2e` | Runs the browser tests on a phone and a desktop screen. Run `pnpm build` first. |
 
 These are the same checks CI runs on every PR (see [CI](../operations/ci.md)). If they pass on your computer, they should pass on GitHub.
+
+### Database commands
+
+| Command | What it does |
+|---|---|
+| `pnpm db:start` | Starts the local Supabase (needs Docker). |
+| `pnpm db:stop` | Stops it. Your local data is kept. |
+| `pnpm db:status` | Shows whether it is running, with its addresses. |
+| `pnpm db:env` | Prints the values to copy into `.env.local`. |
+| `pnpm db:migrate` | Applies new files in `supabase/migrations/` to the local database. |
+| `pnpm db:types` | Reads the local database and rewrites `src/lib/database.types.ts`, the TypeScript description of every table. Commit the result. |
+
+## Changing the database
+
+Every change to the database (a new table, a new column) is a SQL file in `supabase/migrations/`. Never change the database by hand in Studio: the change would be lost and the real database would never get it.
+
+1. Run `pnpm exec supabase migration new <short_name>`, for example `add_products`. It creates an empty file named with the date and time in `supabase/migrations/`.
+2. Write the SQL in that file.
+3. Run `pnpm db:migrate` to apply it to your local database.
+4. Run `pnpm db:types` so the TypeScript types match the new tables, then `pnpm typecheck`.
+5. Commit the migration and `src/lib/database.types.ts` together.
+
+If a migration went wrong locally, `pnpm exec supabase db reset` rebuilds the local database from all migrations and `supabase/seed.sql`. It deletes your local data, never the real store's.
+
+## Database tests
+
+Tests that need a running database are named `*.db.test.ts`. `pnpm test` skips them unless `SUPABASE_DB_TESTS=1` is set. To run them on your computer, start the database and add the line `SUPABASE_DB_TESTS=1` to `.env.local`. CI always runs them, against a local Supabase it starts itself.
+
+## Which Supabase client to use
+
+Code talks to Supabase through one of three helpers in `src/lib/supabase/`:
+
+| Helper | Use it in | Key |
+|---|---|---|
+| `client.ts` | Browser code (`"use client"` components) | Public anon key. Row Level Security decides what it can do. |
+| `server.ts` | Server components, server actions, route handlers | Public anon key plus the signed-in person's login cookie. |
+| `admin.ts` | Server code that truly needs to skip Row Level Security (such as inviting a user), only after checking the caller is an Admin | Secret service-role key. |
+
+`server.ts` and `admin.ts` start with `import "server-only"`, so the build fails if browser code imports them. A unit test (`src/lib/supabase/boundaries.test.ts`) and `pnpm check:bundle` add two more guards.
 
 ## Making a change
 
 - Every text the user sees goes in both `messages/es.json` and `messages/en.json`. A unit test fails if the two files don't have the same keys.
 - Put tests next to the code they test (`thing.ts` and `thing.test.ts`).
 - One branch and one PR per issue. The full flow is in [the workflow doc](../workflow/sdlc.md).
+
+## Troubleshooting
+
+- **`pnpm db:start` says Docker is not running**: start Docker Desktop and try again.
+- **A port is already in use (54321, 54322 or 54323)**: another Supabase project is running. Stop it with `pnpm exec supabase stop --all`.
+- **The app says "Missing or invalid environment variables"**: `.env.local` is missing or a value is empty. The message names the variable; copy it again from `pnpm db:env`.
+- **`pnpm db:types` fails**: the local database isn't running. Run `pnpm db:start` first.
