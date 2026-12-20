@@ -61,13 +61,14 @@ Add a dependency only when it removes real work; say why in the PR.
 - **Performance budget**: search results under 200 ms on a mid-range phone with 500 products.
 - Lint (ESLint) and format (Prettier) must pass; no `any` without a comment explaining why.
 - **Docs**: when a PR changes CI/CD, project structure, environments or another important convention, update or add the matching doc in `docs/` in the same PR, written so a non-developer can follow it. Start at `docs/README.md`: it lists the folders (`architecture/`, `pages/`, `development/`, `operations/`, `workflow/`, `decisions/`, `specs/`, `designs/`) and where a new doc goes. Read `docs/architecture/overview.md` before structural changes.
+- **People**: in every comment, plan, PR, issue, commit, doc and prompt, refer to people by role, never by personal name: the project owner (approves at the ✅ gates), the developer, an Admin or a Helper (app roles), the store owner. Use they/them for a person.
 - **Page docs**: every page has its own doc in `docs/pages/<page>.md` (what it's for, who can see it, what it shows, data, actions, tests). Read a page's doc before changing that page. Update it in the same PR whenever the page changes; a new page gets a new doc copied from `docs/pages/_template.md`.
 
 ## AI feature rules
 AI suggests, app code calculates, a person confirms before anything is saved. AI never sets or changes prices. AI output is a draft shown for review, never written straight to the database.
 
 ## Workflow (AI-native SDLC)
-William approves at the gates marked ✅. How the board agents (`.github/workflows/`, `.github/agents/`, `.github/scripts/`) connect, and what to check when one fails: `docs/workflow/agent-pipeline.md`.
+The project owner approves at the gates marked ✅. How the board agents (`.github/workflows/`, `.github/agents/`, `.github/scripts/`) connect, and what to check when one fails: `docs/workflow/agent-pipeline.md`.
 
 1. **Spec**: requirements agent writes a spec in `docs/specs/NNN-name.md` (problem, user stories, acceptance criteria, out of scope). ✅
 2. **Tickets**: spec is split into GitHub issues, each small enough for one PR, with acceptance criteria and a test plan.
@@ -75,7 +76,7 @@ William approves at the gates marked ✅. How the board agents (`.github/workflo
 4. **Test**: write tests with the code. Unit tests for logic (money, search, permissions); Playwright for every user-facing flow; a role test for every protected action (helper is denied).
 5. **Review and merge**: `master` has no GitHub branch protection (free private plan); the QA workflow merges only a commit that passed the required checks: lint, typecheck, unit, e2e and build. Every PR gets an agent code review and then an agent security check (`.github/agents/security.md`: gitleaks, `pnpm audit` and Semgrep, then an agent that checks roles, RLS, injection, XSS and secrets); QA merges only a commit the security check passed. Dependabot opens update PRs (`docs/operations/security.md`). Findings outside the ticket (rule: `.github/agents/scope.md`) never block a PR: the requirements agent turns them into Backlog tickets that wait for `agent:go`.
     - **Auto-merge**: the QA workflow merges (squash) only after every required check passes on the exact commit it tested and review and security findings are fixed.
-    - **Human review** ✅: William must approve PRs that touch DB migrations, auth, RLS or other security rules, payments, secrets, or CI and branch-protection config. Label them `needs-human-review`; agents never merge them.
+    - **Human review** ✅: The project owner must approve PRs that touch DB migrations, auth, RLS or other security rules, payments, secrets, or CI and branch-protection config. Label them `needs-human-review`; agents never merge them.
 6. **Deploy**: merge to `master` deploys to production on Vercel; every PR gets a preview URL. Migrations run before the app deploys.
 
 Agents must not: push to `master`, merge before all required checks and the security check pass, auto-merge a `needs-human-review` PR, skip or disable tests or weaken checks to get green, change scope without updating the brief, or touch production data.
