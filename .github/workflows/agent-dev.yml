@@ -151,6 +151,7 @@ jobs:
             The issue, with its labels and comments, is saved at /tmp/issue/issue.md: read it there.
             Issue: #${{ env.ISSUE }}. Risk: ${{ steps.plan.outputs.risk }}. Question rounds answered so far: ${{ steps.plan.outputs.asked }} (ROUND is that plus 1).
           claude_args: >-
+            --model opus
             --max-turns 60
             --permission-mode dontAsk
             --allowedTools "Read,Glob,Grep,Bash(gh issue view:*),Bash(git log:*),Bash(git show:*),Bash(bash /tmp/trusted/progress.sh:*)"
@@ -236,6 +237,7 @@ jobs:
             Issue: #${{ env.ISSUE }}. Reason for this run: ${{ env.REASON }}. Branch: ${{ steps.branch.outputs.name }}.
             When the code and tests are done, commit and push only through the /branch-and-commit skill.
           claude_args: >-
+            --model opus
             --max-turns 150
             --permission-mode dontAsk
             --allowedTools "Read,Edit,Write,Glob,Grep,Skill,Bash(pnpm:*),Bash(bash .claude/skills/branch-and-commit/scripts/branch-name.sh:*),Bash(bash .claude/skills/branch-and-commit/scripts/verify-commits.sh:*),Bash(git add:*),Bash(git restore --staged:*),Bash(git reset --soft:*),Bash(git rm -r public/designs/:*),Bash(git commit:*),Bash(git push:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh issue view:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr create:*),Bash(gh pr comment:*),Bash(gh pr edit:*),Bash(gh pr ready:*),Bash(ls:*),Bash(mkdir:*),Bash(bash /tmp/trusted/progress.sh:*)"
