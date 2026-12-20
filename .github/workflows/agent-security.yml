@@ -198,6 +198,11 @@ jobs:
         run: |
           "$S/issue-context.sh" "$ISSUE" /tmp/issue/issue.md
 
+      - name: Save the PR's review threads for the agent
+        run: |
+          mkdir -p /tmp/pr
+          "$S/review-threads.sh" "$PR" /tmp/pr/threads.json || echo '[]' > /tmp/pr/threads.json
+
       - name: Security agent
         id: claude
         uses: anthropics/claude-code-action@v1
@@ -215,6 +220,7 @@ jobs:
             Workspace: ${{ github.workspace }}. Commands you can run: `git diff`, `git log`, `git show`, `gh issue view`, `gh pr view`.
             The issue, with its labels and comments, is saved at /tmp/issue/issue.md: read it there.
             Issue: #${{ inputs.issue }}. PR: #${{ inputs.pr }}. Risk label: ${{ steps.ticket.outputs.risk }}. Scanner reports: /tmp/scan/.
+            Earlier findings on this PR and the dev agent's replies are saved at /tmp/pr/threads.json.
           claude_args: >-
             --max-turns 60
             --permission-mode dontAsk

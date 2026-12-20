@@ -116,6 +116,14 @@ jobs:
         run: |
           "$S/issue-context.sh" "${{ steps.ticket.outputs.issue }}" /tmp/issue/issue.md
 
+      - name: Save the PR's review threads for the agent
+        if: steps.ticket.outputs.skip == 'false'
+        env:
+          PR: ${{ steps.ticket.outputs.pr }}
+        run: |
+          mkdir -p /tmp/pr
+          "$S/review-threads.sh" "$PR" /tmp/pr/threads.json || echo '[]' > /tmp/pr/threads.json
+
       - name: Review agent
         id: claude
         if: steps.ticket.outputs.skip == 'false'
@@ -135,6 +143,7 @@ jobs:
             Workspace: ${{ github.workspace }}. Commands you can run: `git diff`, `git log`, `git show`, `gh issue view`, `gh pr view`.
             The issue, with its labels and comments, is saved at /tmp/issue/issue.md: read it there.
             Issue: #${{ steps.ticket.outputs.issue }}. PR: #${{ steps.ticket.outputs.pr }}. Risk label: ${{ steps.ticket.outputs.risk }}.
+            Earlier findings on this PR and the dev agent's replies are saved at /tmp/pr/threads.json.
           claude_args: >-
             --max-turns 60
             --permission-mode dontAsk
