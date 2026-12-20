@@ -20,12 +20,6 @@ on:
         required: false
         default: new
 
-# One run per ticket at a time. Different tickets can run side by side, so start
-# tickets one at a time if you want to keep cost and branch conflicts low.
-concurrency:
-  group: agent-dev-${{ inputs.issue || github.event.issue.number }}
-  cancel-in-progress: false
-
 permissions:
   # write: the agent pushes its commits to the ticket's branch.
   contents: write
@@ -42,6 +36,13 @@ jobs:
       (github.event.label.name == 'agent:go' &&
        (!contains(github.event.issue.labels.*.name, 'design') ||
         contains(github.event.issue.labels.*.name, 'design:approved')))
+    # One run per ticket at a time. Different tickets can run side by side, so start
+    # tickets one at a time if you want to keep cost and branch conflicts low.
+    # Set on the job, not the workflow: a run whose `if` is false (any other label on the
+    # ticket) then never joins the queue, so it can't push out a waiting run.
+    concurrency:
+      group: agent-dev-${{ inputs.issue || github.event.issue.number }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
