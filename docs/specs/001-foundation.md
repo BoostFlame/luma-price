@@ -1,6 +1,7 @@
 # 001: Foundation
 
 Status: Approved
+Changed 2026-12-20 (the project owner): production deploys are started by hand, with pre-deploy checks (#15).
 Brief section: Constraints and technical direction (stack); Users and roles; Decisions (Login, Merging PRs)
 Risk: high (adds the database, auth, secrets and new GitHub Actions workflows)
 
@@ -35,9 +36,14 @@ The app today is a scaffold: a home page in Spanish and English, with lint, test
 - **AC-2.5** Given CI, then the 5 required checks still pass, and tests that need a database run against a local Supabase started in CI.
 
 ### US-3 Migrations before deploy
-- **AC-3.1** Given a PR with a new migration is merged to `master`, when the deploy runs, then the migration is applied to the production database before the new app version goes live.
+- **AC-3.1** Given one or more PRs merged to `master` (some with new migrations), when the project owner starts the Deploy workflow on `master`, then the pending migrations are applied to the production database before that `master` version goes live.
 - **AC-3.2** Given the migration fails, then the new app version is not deployed and the run fails visibly in GitHub Actions.
 - **AC-3.3** Given a PR, then its preview deployment never applies migrations to the production database.
+- **AC-3.4** Given a PR is merged to `master`, then nothing is deployed to production and no migration is applied until the project owner starts the Deploy workflow.
+- **AC-3.5** Given the project owner wants to check first, when they start the Deploy workflow with "dry run" ticked, then it lists the migrations it would apply and publishes nothing.
+- **AC-3.6** Given the project owner starts a real deploy, then before touching the database the run checks that exact commit: lint, typecheck, unit tests, `pnpm audit --audit-level high` (fails on any high or critical advisory) and a secret scan (gitleaks) of the repo. Any failure stops the run; nothing is applied or published.
+- **AC-3.7** Given a real deploy passes those checks, then it runs the migration dry run first and lists the pending migrations in the run summary, and only then applies them.
+- **AC-3.8** Given someone other than the project owner starts the Deploy workflow (another account, an agent or a bot), then the run stops before any check, database step or publish.
 
 ### US-4 Roles schema
 - **AC-4.1** Given a new auth user, then a profile row exists with their role (`admin` or `helper`, default `helper`) and an active flag (default active).
@@ -79,8 +85,8 @@ The app today is a scaffold: a home page in Spanish and English, with lint, test
 - Schema: `profiles (id uuid pk → auth.users, email, role enum('admin','helper') default 'helper', active boolean default true, created_at, updated_at)`, created by a trigger on new auth users. SQL helper `is_admin()` (security definer, checks role and active) for later RLS policies. The last-admin guard, invites and role changes belong to epic 002 (Login and roles).
 - First admin: a documented script using the service-role key on the project owner's machine, never in the app.
 - Login: email and password through Supabase Auth (decided 2026-12-19); the account's password is set from the invite link (invites come in epic 002). Session refresh in `src/proxy.ts` next to the locale handling.
-- Deploy order: a `deploy` workflow on push to `master` runs `supabase db push` against production, then triggers the Vercel production deploy (Vercel's own auto-deploy for production turned off). Previews stay on Vercel and use a separate dev Supabase project, or none.
-- Secrets in GitHub and Vercel: Supabase URL, anon key, service-role key (server only), DB connection string (deploy and backup only).
+- Deploy order: a `Deploy` workflow started by hand on `master` (workflow_dispatch, dry run option, only the repo owner) refuses a commit whose CI didn't pass; runs lint, typecheck, unit tests, `pnpm audit --audit-level high` and gitleaks; then runs `supabase db push --dry-run` (listed in the run summary) and `supabase db push` against production; then runs `vercel deploy --prod` for that same commit. Vercel's own deploys of `master` are off in `vercel.json`, the deploy secrets are repository secrets (free plan), and previews use the dev project. See `docs/operations/deploy.md`.
+- Secrets in GitHub (repository secrets) and Vercel: Supabase URL, anon key, service-role key (server only), DB connection string (deploy and backup only).
 - Docs to add or update in the same PRs: `docs/development/getting-started.md`, `docs/operations/deploy.md`, `docs/operations/keep-alive.md`, `docs/operations/backups.md`, `docs/architecture/overview.md`, and page docs for sign in, reset password and the shell.
 
 ## Test plan

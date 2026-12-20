@@ -77,9 +77,9 @@ The project owner approves at the gates marked ✅. How the board agents (`.gith
 5. **Review and merge**: `master` has no GitHub branch protection (free private plan); the QA workflow merges only a commit that passed the required checks: lint, typecheck, unit, e2e and build. Every PR gets an agent code review and then an agent security check (`.github/agents/security.md`: gitleaks, `pnpm audit` and Semgrep, then an agent that checks roles, RLS, injection, XSS and secrets); QA merges only a commit the security check passed. Dependabot opens update PRs (`docs/operations/security.md`). Findings outside the ticket (rule: `.github/agents/scope.md`) never block a PR: the requirements agent turns them into Backlog tickets that wait for `agent:go`.
     - **Auto-merge**: the QA workflow merges (squash) only after every required check passes on the exact commit it tested and review and security findings are fixed.
     - **Human review** ✅: the project owner must approve PRs that touch DB migrations, auth, RLS or other security rules, payments, secrets, or CI and branch-protection config. Label them `needs-human-review`; agents never merge them.
-6. **Deploy**: merge to `master` deploys to production on Vercel; every PR gets a preview URL. Migrations run before the app deploys.
+6. **Deploy** ✅: merging to `master` deploys nothing. The project owner starts the `Deploy` workflow by hand on `master` (`docs/operations/deploy.md`). It runs only for them, refuses a commit whose CI didn't pass, re-runs lint, typecheck, unit, `pnpm audit` and gitleaks, lists and then applies migrations to production, then deploys that same commit on Vercel. Every PR gets a preview URL; previews never touch the production database.
 
-Agents must not: push to `master`, merge before all required checks and the security check pass, auto-merge a `needs-human-review` PR, skip or disable tests or weaken checks to get green, change scope without updating the brief, or touch production data.
+Agents must not: push to `master`, merge before all required checks and the security check pass, auto-merge a `needs-human-review` PR, skip or disable tests or weaken checks to get green, change scope without updating the brief, touch production data, or start the Deploy workflow.
 
 ## Commands
 Package manager: pnpm (Node 22).
