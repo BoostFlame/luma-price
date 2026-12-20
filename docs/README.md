@@ -13,7 +13,7 @@ Start here. Every doc is written so someone who isn't a developer can follow it.
 | `workflow/` | How work moves from idea to production, and what agents and William each do. How the board agents, workflows and scripts connect. | [sdlc.md](workflow/sdlc.md), [agent-pipeline.md](workflow/agent-pipeline.md) |
 | `decisions/` | Short records of important decisions and why they were made. | [001-stack.md](decisions/001-stack.md) |
 | `specs/` | Feature specs (`NNN-name.md`) written by the requirements agent and approved by William. | |
-| `designs/` | Screenshots of approved designs, one folder per issue, saved by the design agent. | |
+| `designs/` | Screenshots of approved designs, one folder per issue, saved by the design agent, and the chosen design system every design follows. | [design-system.md](designs/design-system.md) |
 
 ## Adding or changing a doc
 
