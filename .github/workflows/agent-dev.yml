@@ -215,7 +215,7 @@ jobs:
             + "\n\n### Risks\n" + (.risks | list)
             + "\n\n### Tests\n" + (.tests | list)
             + "\n\n### Assumptions\n" + (.assumptions | list)' <<<"$OUT")
-          # Agents can't push workflow files: flag the ticket so William knows he applies that part.
+          # Agents can't push workflow files: flag the ticket so the project owner knows to apply that part.
           ci=$(jq -r '[.files[].path | select(startswith(".github/workflows/"))] | map("`" + . + "`") | join(", ")' <<<"$OUT")
           if [[ -n "$ci" ]]; then
             body+=$(printf '\n\n> [!WARNING]\n> **CI change:** this plan changes %s. Agents can'"'"'t push workflow files, so the dev agent will post the new version on the PR and you apply it by hand.' "$ci")

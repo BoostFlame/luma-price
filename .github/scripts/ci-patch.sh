@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Posts workflow files the dev agent couldn't push on its PR, for William to apply by hand.
+# Posts workflow files the dev agent couldn't push on its PR, for the project owner to apply by hand.
 # The agent's push token can't change .github/workflows/ (GitHub rejects the whole push),
 # so the agent writes the full new version of each file to <dir>/<file name> instead.
 # Usage: ci-patch.sh <pr> <branch> <dir>

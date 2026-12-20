@@ -1,6 +1,6 @@
 # Design system: Ledger Glass
 
-Chosen on ticket #13. William approved the Ledger palette and asked for an Apple-style frosted glass look (round 2 approved). **Every later `design` ticket follows this file.** Screenshots of the approved design are in `docs/designs/13/screens/r2/` (the `screens/` files outside `r2/` are the round-1 options A, B and C, kept as the record of what was compared).
+Chosen on ticket #13. The project owner approved the Ledger palette and asked for an Apple-style frosted glass look (round 2 approved). **Every later `design` ticket follows this file.** Screenshots of the approved design are in `docs/designs/13/screens/r2/` (the `screens/` files outside `r2/` are the round-1 options A, B and C, kept as the record of what was compared).
 
 The theme lives in code at `src/app/globals.css` (colors, radius, glass) and `src/components/ui/button.tsx` (tap sizes). If this file and the code disagree, fix the one that is wrong in the same PR.
 

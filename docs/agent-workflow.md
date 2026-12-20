@@ -47,7 +47,7 @@ Agents do the work and return a structured verdict. Plain workflow steps, not th
 - QA never touches production data; it runs against a local database in the runner.
 - The repo has no branch protection (free private plan), so the QA workflow enforces the gate itself: it merges only the exact commit it tested, only when the security workflow passed that commit, and only when lint, typecheck, unit, e2e and build all passed on it. `needs-human-review` PRs are merged by you.
 
-## One-time setup (William)
+## One-time setup (project owner)
 1. **Board**: project 1 under your account, with Status options `Backlog`, `Design`, `In Progress`, `Code Review`, `QA`, `Needs Human`, `Done`. The workflows use project 1 unless you set a `PROJECT_NUMBER` repository variable. Turn on the board's built-in **Item closed** workflow so a merged ticket's card moves to Done: open the board, click the **⋯** menu (top right), choose **Workflows**, pick **Item closed**, set the status to **Done**, and switch it on.
 2. **CI**: the review agent starts when the workflow named `CI` passes, and QA uses `.github/actions/setup` (both from the scaffold PR).
 3. **Secret** `CLAUDE_CODE_OAUTH_TOKEN`: run `claude setup-token` locally (uses your Claude subscription). Or use `ANTHROPIC_API_KEY` and change `claude_code_oauth_token` to `anthropic_api_key` in the seven `agent-*.yml` workflows.
