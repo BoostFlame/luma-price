@@ -11,6 +11,23 @@ test("home page is in Spanish by default", async ({ page }) => {
   ).toBeVisible();
 });
 
+// AC-2.1/2.5: CI runs these with Supabase env variables set (local Supabase).
+// The pages must still load cleanly in both languages.
+for (const url of ["/", "/en"]) {
+  test(`${url} loads without errors`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push(message.text());
+    });
+
+    const response = await page.goto(url);
+    expect(response?.ok()).toBe(true);
+    await expect(page.locator("main")).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+}
+
 test("user can switch to English and back", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("link", { name: "English" }).click();

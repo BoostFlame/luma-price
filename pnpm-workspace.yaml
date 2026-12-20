@@ -1,3 +1,7 @@
+# The Supabase CLI downloads its binary in a postinstall script.
+onlyBuiltDependencies:
+  - supabase
+
 ignoredBuiltDependencies:
   - sharp
   - unrs-resolver

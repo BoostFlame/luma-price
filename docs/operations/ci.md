@@ -8,13 +8,19 @@ All five are required. The repo has no GitHub branch protection (free private pl
 |---|---|---|---|
 | `lint` | ESLint reads the code for mistakes and risky patterns; Prettier checks formatting. | Bugs like unused variables, misused React hooks, plain `<a>` links where Next.js `Link` belongs, inconsistent formatting. | `pnpm lint` (fix formatting with `pnpm format`) |
 | `typecheck` | Generates Next.js route types, then runs the TypeScript compiler without building. | Wrong data shapes: passing a number where text is expected, a missing field, a translation key that doesn't exist. | `pnpm typecheck` |
-| `unit` | Runs Vitest unit tests (`*.test.ts(x)` next to the code). | Logic errors in small pieces: price math, search text, permissions, Spanish and English messages out of sync. | `pnpm test` |
-| `e2e` | Builds the app, starts it, and drives a real browser with Playwright on a phone and a desktop screen. | Broken user flows: a page that won't load, a button that does nothing, the wrong language showing. Uploads a report you can download from the run. | `pnpm build && pnpm test:e2e` |
-| `build` | Runs the production build, the same one Vercel deploys. | Code that works in development but fails to compile or prerender for production. | `pnpm build` |
+| `unit` | Starts a local Supabase, applies the migrations, then runs Vitest unit tests (`*.test.ts(x)` next to the code), including the database tests (`*.db.test.ts`). | Logic errors in small pieces: price math, search text, permissions, Spanish and English messages out of sync; app code that can't reach the database. | `pnpm db:start`, then `pnpm test` with `SUPABASE_DB_TESTS=1` in `.env.local` |
+| `e2e` | Starts a local Supabase, builds the app with it configured, checks the build for the secret key, starts the app, and drives a real browser with Playwright on a phone and a desktop screen. | Broken user flows: a page that won't load, a button that does nothing, the wrong language showing. Uploads a report you can download from the run. | `pnpm build && pnpm test:e2e` |
+| `build` | Runs the production build, the same one Vercel deploys, with dummy Supabase values, then `pnpm check:bundle`. | Code that works in development but fails to compile or prerender for production; the secret service-role key in a file sent to the browser. | `pnpm build && pnpm check:bundle` |
+
+### The local Supabase in CI
+
+> **Status:** agents can't change workflow files, so this part of CI comes from the `ci.yml` patch posted on PR #41, which William applies by hand. Until that patch is on `master`, `unit` skips the database tests and `build` and `e2e` don't run `pnpm check:bundle`. Remove this note in the same commit that applies the patch.
+
+The `unit` and `e2e` jobs start their own Supabase in Docker with the CLI from `package.json` (only the database, API and login services, to save time; this adds about a minute). They copy its address and keys into the job with `pnpm db:env`, and stop it at the end. These are the CLI's public demo keys, which only work against that throwaway database: CI uses no real secrets, and none need to be added to GitHub. See [Environments](environments.md).
 
 ## How a run works
 1. Each job checks out the code and runs the shared setup in `.github/actions/setup` (Node 22, pnpm, `pnpm install --frozen-lockfile`, which fails if `pnpm-lock.yaml` is out of date).
-2. The five jobs run in parallel, usually in about 1 to 2 minutes.
+2. The five jobs run in parallel, usually in about 2 to 4 minutes (`unit` and `e2e` take longest because they start a database).
 3. A new push to the same PR cancels the older run.
 4. Results show at the bottom of the PR. Click "Details" on a failed check to see the log.
 
