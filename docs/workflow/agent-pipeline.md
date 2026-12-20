@@ -89,6 +89,7 @@ Workflows find their place on a ticket by hidden HTML comments at the top of bot
 - **Model**: the workflows don't name one, so each run uses Claude Code's default model. To pin one, add `--model <name>` to that step's `claude_args`. The requirements agent sets `model: opus` in its file.
 - **Limits per run**: `--max-turns` and `timeout-minutes` in each workflow, and `--allowedTools` / `--disallowedTools` for what the agent may run.
 - **Board token**: the secret `PROJECTS_TOKEN` is only given to plain steps (`board.sh`), never to an agent step.
+- **Push token**: the secret `AGENT_PUSH_TOKEN` (fine-grained, this repo only, Contents and Pull requests) is set on the checkout in the design and dev workflows, so the agents' `git push` uses it and CI starts without approval. It is never put in an agent's environment, but it sits in the job's git settings, so keep its permissions to those two and give it an expiry.
 
 ## Example: one ticket
 
@@ -117,6 +118,7 @@ With `risk:high` it would stop twice for William: to add `plan:approved` after s
 | Want to know what an agent is doing now | The ⏳ status comment on the ticket | Nothing to fix; it updates as the run goes, and links the run log |
 | `agent-stuck` label | The stuck comment says why and links the run log | Fix the cause, add `agent:go` again (round counts reset) |
 | Added `design:approved`, but the Dev run shows *cancelled* with no jobs | Actions tab: another run for the same ticket was queued right after it | Run **Agent · Dev** by hand (Run workflow) with the issue number and reason `design` |
+| Card in Code Review, CI shows "Action required" | The CI run on the PR: was it started by `github-actions[bot]`? | Click **Approve and run workflows** on that run. For good: add the `AGENT_PUSH_TOKEN` secret ([setup](../agent-workflow.md)) |
 | Card in Needs Human | The newest bot comment on the ticket or PR | Answer the questions, add `plan:approved` / `design:approved`, or merge a high-risk PR |
 | Card didn't move but the run passed | `board.sh` step in the run log | Check `PROJECTS_TOKEN` and that the board has the column names listed in [agent-workflow.md](../agent-workflow.md) |
 | Agent step fails at the start | Run log of the Claude step | `CLAUDE_CODE_OAUTH_TOKEN` expired or missing: run `claude setup-token` again and update the secret |
