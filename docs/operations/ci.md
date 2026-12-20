@@ -24,7 +24,9 @@ The `unit` and `e2e` jobs start their own Supabase in Docker with the CLI from `
 3. A new push to the same PR cancels the older run.
 4. Results show at the bottom of the PR. Click "Details" on a failed check to see the log.
 
+CI passing on `master` publishes nothing: the project owner starts the Deploy workflow by hand (see [Deploys](deploy.md)).
+
 ## Rules
-- Don't rename the workflow or its jobs: the QA workflow and the board agents match them by name.
+- Don't rename the workflow or its jobs: the QA workflow and the board agents match them by name. The [Deploy workflow](deploy.md) also looks up CI runs by the file `ci.yml`, to refuse a `master` commit whose checks didn't pass, and it repeats the `lint`, `typecheck` and `unit` steps: copy any change to those jobs into `deploy.yml`.
 - Never skip, disable or weaken a check to get green. Fix the cause.
 - Changing CI is a `needs-human-review` change: the project owner approves it, and it doesn't auto-merge.

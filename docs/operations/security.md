@@ -24,6 +24,10 @@ The agent can only read: it can't change code, comment or merge. QA merges a PR 
 
 Each run's scanner reports are saved as a run artifact (`security-scan-pr-<number>-...`), linked from the "Security round" comment on the PR.
 
+## Before each deploy
+
+The [Deploy workflow](deploy.md) runs gitleaks over the whole repo history and `pnpm audit --audit-level high` on the exact commit it is about to publish, before it touches the database. Any finding stops the deploy; [Deploys](deploy.md) says what to do.
+
 ## Dependabot (the whole project)
 
 [Dependabot](https://docs.github.com/en/code-security/dependabot) is free on private repos and set up in `.github/dependabot.yml`:
