@@ -248,7 +248,7 @@ jobs:
             When the code and tests are done, commit and push only through the /branch-and-commit skill.
           claude_args: >-
             --model opus
-            --max-turns 150
+            --max-turns 250
             --permission-mode dontAsk
             --allowedTools "Read,Edit,Write,Glob,Grep,Skill,Bash(pnpm:*),Bash(bash .claude/skills/branch-and-commit/scripts/branch-name.sh:*),Bash(bash .claude/skills/branch-and-commit/scripts/verify-commits.sh:*),Bash(git add:*),Bash(git restore --staged:*),Bash(git reset --soft:*),Bash(git rm -r public/designs/:*),Bash(git commit:*),Bash(git push:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh issue view:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr create:*),Bash(gh pr comment:*),Bash(gh pr edit:*),Bash(gh pr ready:*),Bash(ls:*),Bash(mkdir:*),Bash(bash /tmp/trusted/progress.sh:*)"
             --disallowedTools "Edit(.github/workflows/**),Write(.github/workflows/**),Bash(gh pr merge:*),Bash(gh api:*),Bash(curl:*),Bash(wget:*)"
@@ -259,6 +259,22 @@ jobs:
         env:
           EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
         run: bash "$S/show-denials.sh" "$EXECUTION_FILE"
+
+      # Runs even when the agent failed (out of turns, timed out): a PR it already opened
+      # still gets the CI change, which only exists on this runner.
+      - name: Post the CI change on the PR
+        id: ci_patch
+        if: always() && steps.claude.outcome != 'skipped' && steps.claude.outcome != ''
+        env:
+          BRANCH: ${{ steps.branch.outputs.name }}
+        run: |
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=$GITHUB_REPOSITORY_OWNER:$BRANCH" --jq '.[0].number // empty')
+          [[ -n "$pr" ]] || exit 0
+          echo "pr=$pr" >> "$GITHUB_OUTPUT"
+          if bash "$S/ci-patch.sh" "$pr" "$BRANCH" .ci-patch; then
+            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$pr/labels" -f "labels[]=needs-human-review" >/dev/null
+            "$S/status.sh" "$ISSUE" Dev working "The PR needs a CI file change the agent can't push: it is posted on PR #$pr for you to apply."
+          fi
 
       - name: Check the result and move to Code Review
         id: result
@@ -281,10 +297,6 @@ jobs:
             echo "The PR is still a draft, so review won't start. Mark it ready to continue." > "$RUNNER_TEMP/summary.txt"
             exit 1
           fi
-          if bash "$S/ci-patch.sh" "$pr" "$BRANCH" .ci-patch; then
-            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$pr/labels" -f "labels[]=needs-human-review" >/dev/null
-            "$S/status.sh" "$ISSUE" Dev working "The PR needs a CI file change the agent can't push: it is posted on PR #$pr for you to apply."
-          fi
           for l in $(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" \
               --jq '.labels[].name | select(startswith("risk:") or . == "needs-human-review")'); do
             gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$pr/labels" -f "labels[]=$l" >/dev/null
@@ -296,7 +308,9 @@ jobs:
         if: failure() || cancelled()
         env:
           PROJECTS_TOKEN: ${{ secrets.PROJECTS_TOKEN }}
-          PR: ${{ steps.result.outputs.pr }}
+          PR: ${{ steps.result.outputs.pr || steps.ci_patch.outputs.pr }}
         run: |
-          summary=$(cat "$RUNNER_TEMP/summary.txt" 2>/dev/null || echo "The dev run failed before finishing.")
+          summary=$(cat "$RUNNER_TEMP/summary.txt" 2>/dev/null \
+            || echo "The dev run failed before finishing (out of turns or time, or an error: see the run log).")
+          [[ -n "$PR" && ! -f "$RUNNER_TEMP/summary.txt" ]] && summary+=" What it pushed is on PR #$PR."
           "$S/stuck.sh" "$ISSUE" "$PR" "Dev agent: $summary"
