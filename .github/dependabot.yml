@@ -2,7 +2,7 @@
 # Security fixes for known vulnerabilities also need "Dependabot alerts" and
 # "Dependabot security updates" turned on under Settings, Advanced Security.
 # Dependabot PRs aren't agent branches, so the board agents skip them: CI runs, and
-# William reviews and merges them. See docs/operations/security.md.
+# The project owner reviews and merges them. See docs/operations/security.md.
 version: 2
 updates:
   - package-ecosystem: npm # also reads pnpm-lock.yaml

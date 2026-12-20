@@ -1,6 +1,6 @@
 # What "out of scope" means
 
-Review, security and QA agents use this rule to sort what they find. William approved it on 2026-12-20.
+Review, security and QA agents use this rule to sort what they find. The project owner approved it on 2026-12-20.
 
 **In scope** (a normal finding or bug; it goes back to the dev agent and can block the PR):
 - It breaks one of this ticket's acceptance criteria, or
@@ -13,7 +13,7 @@ Review, security and QA agents use this rule to sort what they find. William app
 When you can't tell, ask: does it touch this ticket's acceptance criteria or the lines this PR changed? If yes, it's in scope.
 
 ## What happens to a follow-up
-Return each follow-up in your structured answer (`follow_ups`, or a bug with `in_scope: false` for QA). Don't post it, don't file an issue and don't send it to the dev agent. The workflow hands every follow-up to the requirements agent (`requirements.md`), which checks for duplicates and writes a full Backlog ticket with acceptance criteria, a test plan and a risk level. The ticket waits in Backlog until William adds `agent:go`.
+Return each follow-up in your structured answer (`follow_ups`, or a bug with `in_scope: false` for QA). Don't post it, don't file an issue and don't send it to the dev agent. The workflow hands every follow-up to the requirements agent (`requirements.md`), which checks for duplicates and writes a full Backlog ticket with acceptance criteria, a test plan and a risk level. The ticket waits in Backlog until the project owner adds `agent:go`.
 
 Write each follow-up so someone who never saw this PR can act on it:
 - `title`: a short ticket title, such as "Dark theme doesn't follow the phone's setting".
