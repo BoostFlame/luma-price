@@ -222,14 +222,12 @@ jobs:
             "$round" "$verdict" "$E2E" "$(jq -r .summary <<<"$OUT")" "$table" "$bugs" "${SHOTS:-none}")
           gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$body" >/dev/null
 
-          # Bugs outside this ticket become Backlog issues once; they don't block this PR.
-          open_bugs=$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&labels=bug&per_page=100" --jq '.[].title')
-          jq -c '.bugs[] | select(.in_scope | not)' <<<"$OUT" | while read -r b; do
-            title=$(jq -r .title <<<"$b")
-            grep -qxF -- "$title" <<<"$open_bugs" && continue
-            gh api -X POST "repos/$GITHUB_REPOSITORY/issues" -f title="$title" -f "labels[]=bug" \
-              -f body="$(jq -r --arg pr "$PR" '"Found by the QA agent while testing #\($pr).\n\n**Steps:** \(.steps)\n**Expected:** \(.expected)\n**Actual:** \(.actual)"' <<<"$b")" >/dev/null
-          done
+          # Bugs outside this ticket (.github/agents/scope.md) don't block this PR: the
+          # requirements agent checks for duplicates and writes a Backlog ticket for each.
+          jq '[.bugs[] | select(.in_scope | not)
+            | {title, detail: "Steps: \(.steps)\nExpected: \(.expected)\nActual: \(.actual)"}]' \
+            <<<"$OUT" > "$RUNNER_TEMP/follow-ups.json"
+          "$S/follow-ups.sh" qa "$ISSUE" "$PR" "$RUNNER_TEMP/follow-ups.json"
 
           if [[ "$verdict" == "pass" ]]; then
             gh label create qa-passed --color 0E8A16 --description "QA agent passed this PR" --force >/dev/null

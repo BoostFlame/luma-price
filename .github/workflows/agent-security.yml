@@ -220,7 +220,7 @@ jobs:
             --permission-mode dontAsk
             --allowedTools "Read,Glob,Grep,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh issue view:*),Bash(gh pr view:*)"
             --disallowedTools "Edit,Write,Bash(git push:*)"
-            --json-schema '{"type":"object","required":["verdict","risk","findings","dismissed","summary"],"properties":{"verdict":{"enum":["approve","changes"]},"risk":{"enum":["low","medium","high"]},"summary":{"type":"string"},"dismissed":{"type":"array","items":{"type":"string"}},"findings":{"type":"array","items":{"type":"object","required":["path","line","severity","body"],"properties":{"path":{"type":"string"},"line":{"type":"integer"},"severity":{"enum":["vuln","suggestion"]},"body":{"type":"string"}}}}}}'
+            --json-schema '{"type":"object","required":["verdict","risk","findings","dismissed","follow_ups","summary"],"properties":{"verdict":{"enum":["approve","changes"]},"risk":{"enum":["low","medium","high"]},"summary":{"type":"string"},"dismissed":{"type":"array","items":{"type":"string"}},"findings":{"type":"array","items":{"type":"object","required":["path","line","severity","body"],"properties":{"path":{"type":"string"},"line":{"type":"integer"},"severity":{"enum":["vuln","suggestion"]},"body":{"type":"string"}}}},"follow_ups":{"type":"array","items":{"type":"object","required":["title","detail"],"properties":{"title":{"type":"string"},"detail":{"type":"string"}}}}}}'
 
       - name: Show blocked tool calls
         if: always() && steps.claude.outputs.execution_file != ''
@@ -275,6 +275,11 @@ jobs:
                 -f "labels[]=needs-human-review" -f "labels[]=risk:high" >/dev/null
             done
           fi
+
+          # Out-of-scope problems (.github/agents/scope.md) never block this PR: the
+          # requirements agent turns them into Backlog tickets.
+          jq '.follow_ups // []' <<<"$OUT" > "$RUNNER_TEMP/follow-ups.json"
+          "$S/follow-ups.sh" security "$ISSUE" "$PR" "$RUNNER_TEMP/follow-ups.json"
 
           # The pass marker names the exact commit; QA merges only a commit that carries it.
           pass=""
