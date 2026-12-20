@@ -189,7 +189,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       PROJECT_NUMBER: ${{ vars.PROJECT_NUMBER || '1' }}
       PROJECTS_TOKEN: ${{ secrets.PROJECTS_TOKEN }}
-      # Merges with William's fine-grained token so GitHub treats it as his merge: it then
+      # Merges with the project owner's fine-grained token so GitHub treats it as their merge: it then
       # closes the ticket from "Closes #N" and starts workflows on master. A merge with the
       # default Actions token does neither. Falls back to the default token.
       MERGE_TOKEN: ${{ secrets.AGENT_PUSH_TOKEN || github.token }}

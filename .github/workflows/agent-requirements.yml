@@ -1,7 +1,7 @@
 # Requirements agent, follow-up mode: turns out-of-scope findings from the review,
 # security and QA agents into full Backlog tickets (acceptance criteria, test plan, risk).
 # Started only by those workflows' act jobs (follow-ups.sh). It never adds agent:go:
-# William starts each ticket himself.
+# The project owner starts each ticket.
 name: Agent · Requirements
 
 on:
