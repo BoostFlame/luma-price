@@ -140,13 +140,13 @@ Workflows find their place on a ticket by hidden HTML comments at the top of bot
 
   | Agent | Model | Why |
   |---|---|---|
-  | Architect | `opus`, `--effort high` | A plan is one short run that steers all the work after it |
+  | Architect | `opus` | The plan steers all the work after it |
   | Design | `opus` | Stronger at layout and visual work |
   | Dev | `sonnet` | Runs are the longest, and it builds from an approved plan. Costs half as much per token as Opus |
   | Review, Security, QA | `opus` | The last checks before a merge, so a missed bug costs the most here |
   | Requirements (follow-up tickets), Answers | `sonnet` | Short writing jobs |
 
-  Agents without `--effort` use the model's default (`medium`). Levels are `low`, `medium`, `high`, `xhigh` and `max`. If dev work keeps coming back from review, try `--effort high` on the dev step first, then `--model opus`. The local requirements analyst (`.claude/agents/requirements-analyst.md`) sets `model: opus` in its file.
+  No agent sets `--effort`, so all run at the models' default, `medium`. Levels are `low`, `medium`, `high`, `xhigh` and `max`. Raise one only when its results show a need: if plans miss things, try `--effort high` on the architect. If dev work keeps coming back from review, try `--effort high` on the dev step first, then `--model opus`. The local requirements analyst (`.claude/agents/requirements-analyst.md`) sets `model: opus` in its file.
 
   `opus` and `sonnet` mean the newest version that the installed Claude Code knows. Each run's log shows the exact model.
 - **Claude Code version**: an "Install Claude Code" step before each agent installs version 2.1.354, and `path_to_claude_code_executable` tells `anthropics/claude-code-action@v1` to use it. The action's own version was older and didn't know Opus 5.6 and Sonnet 5.6. To move to a newer version, change the number in all seven `agent-*.yml` files. Once the action installs 2.1.354 or later itself, both can be removed, and new models then arrive with the action's updates.
