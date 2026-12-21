@@ -57,6 +57,21 @@ work claude feature/7-existing; commit claude .claude/settings.json; bundle clau
 check 1 ".claude/ change refused" "$tmp/claude.bundle" feature/7-existing 7 false
 # ...and allowed with allow:pipeline.
 check 0 ".github/ change allowed with allow:pipeline" "$tmp/pipe.bundle" feature/7-existing 7 true
+# git quotes unusual file names in its output ("\303\251.yml"), which must not hide them.
+work uni feature/7-existing; commit uni ".github/workflows/é.yml"; bundle uni origin/feature/7-existing
+check 1 "non-ASCII .github/ file refused" "$tmp/uni.bundle" feature/7-existing 7 false
+grep -q 'workflows/' "$tmp/err" || { echo "FAIL: refusal doesn't list the non-ASCII file"; fail=1; }
+work quote feature/7-existing; commit quote '.claude/a"b.json'; bundle quote origin/feature/7-existing
+check 1 ".claude/ file with a double quote refused" "$tmp/quote.bundle" feature/7-existing 7 false
+grep -q 'a.*b.json' "$tmp/err" || { echo "FAIL: refusal doesn't list the quoted file"; fail=1; }
+if work tab feature/7-existing && commit tab $'.claude/a\tb.json' 2>/dev/null; then
+  bundle tab origin/feature/7-existing
+  check 1 ".claude/ file with a tab refused" "$tmp/tab.bundle" feature/7-existing 7 false
+else
+  echo "skip: this filesystem refuses a tab in a file name"
+fi
+work uniapp feature/7-existing; commit uniapp "src/canción.ts"; bundle uniapp origin/feature/7-existing
+check 0 "non-ASCII file outside .github/ allowed" "$tmp/uniapp.bundle" feature/7-existing 7 false
 
 # Wrong branch names: master, another ticket's branch, a made-up type.
 work wrong feature/7-existing; commit wrong src/c.ts; bundle wrong origin/feature/7-existing

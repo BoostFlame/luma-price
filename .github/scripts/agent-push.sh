@@ -40,7 +40,7 @@ git init -q "$work" || refuse "couldn't create a work repository"
 # on every object received.
 g() {
   git -C "$work" -c core.hooksPath=/dev/null -c credential.helper= \
-    -c fetch.fsckObjects=true -c transfer.fsckObjects=true "$@"
+    -c fetch.fsckObjects=true -c transfer.fsckObjects=true -c core.quotePath=false "$@"
 }
 # Calls that talk to origin also send the token, through the environment (not the command
 # line, where other processes could read it). A local path in tests needs no token.
@@ -84,7 +84,13 @@ if [[ "$head" == "$base" ]]; then
 fi
 
 # --no-renames lists both sides of a move, so a file moved out of .github/ counts too.
-pipeline=$(g diff --no-renames --name-only "$base" "$head" -- | grep -E '^\.(github|claude)/' || true)
+# git matches the folders itself (a pathspec), so how it would quote an unusual file name
+# (non-ASCII, a tab, a quote) can't hide one. Names are NUL-separated, and shown escaped
+# (%q) so a name can't break the log line.
+# A diff that fails refuses the push rather than finding nothing.
+g diff --no-renames --name-only -z "$base" "$head" -- .github .claude > "$work/pipeline.lst" \
+  || refuse "couldn't list the changed files"
+pipeline=$(while IFS= read -r -d '' f; do printf '%q\n' "$f"; done < "$work/pipeline.lst")
 if [[ -n "$pipeline" && "$allow" != "true" ]]; then
   echo "::error::agent-push: the agent's commits change files under .github/ or .claude/, which needs the ticket's allow:pipeline label:" >&2
   sed 's/^/  - /' <<<"$pipeline" >&2
