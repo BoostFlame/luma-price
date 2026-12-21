@@ -1,6 +1,9 @@
 # Design agent: for tickets labelled `design`. Makes a clickable phone-size prototype,
 # posts screenshots on the ticket and parks it in Needs Human. A comment on the ticket
 # asks for another round (max 3); the `design:approved` label hands it to the dev agent.
+# Trust: like agent-dev.yml, the agent only commits. Its job holds no push token and uses
+# no secret after the agent; a separate `publish` job on a fresh runner checks the git
+# bundle it left (agent-push.sh), pushes it, opens the draft PR and posts the design.
 # Every job checks the AGENTS_PAUSED repository variable: set it to true to pause all agents
 # (docs/workflow/agent-pipeline.md#pause-all-agents).
 name: Agent · Design
@@ -12,11 +15,7 @@ on:
     types: [created]
 
 permissions:
-  # write: the agent pushes its prototype to the ticket's branch.
-  contents: write
-  issues: write
-  pull-requests: write
-  id-token: write
+  contents: read
 
 jobs:
   design:
@@ -41,6 +40,16 @@ jobs:
       cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Read-only code access: nothing in this job can push. issues write is for the status
+    # comment and labels before the agent runs.
+    permissions:
+      contents: read
+      issues: write
+    outputs:
+      skip: ${{ steps.round.outputs.skip }}
+      round: ${{ steps.round.outputs.number }}
+      branch: ${{ steps.branch.outputs.name }}
+      agent: ${{ steps.claude.outcome }}
     env:
       ISSUE: ${{ github.event.issue.number }}
       GH_TOKEN: ${{ github.token }}
@@ -48,14 +57,12 @@ jobs:
       MCP_VERSION: 0.0.88
       S: /tmp/trusted
     steps:
+      # All branches are fetched here (fetch-depth 0); no token is left in .git/config, so
+      # nothing in this job talks to the remote with git after this step.
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-          # The agent's `git push` uses this token. GitHub holds CI on pushes made with
-          # the default Actions token until a person approves the run, so review never
-          # starts. AGENT_PUSH_TOKEN (fine-grained: this repo only, Contents and Pull
-          # requests read/write) makes CI start on its own. Falls back to the default.
-          token: ${{ secrets.AGENT_PUSH_TOKEN || github.token }}
+          persist-credentials: false
       # Keep master's scripts and prompts: the branch can't change what runs with secrets.
       - run: |
           cp -R .github/scripts "$S"
@@ -96,7 +103,7 @@ jobs:
         id: branch
         if: steps.round.outputs.skip == 'false'
         run: |
-          existing=$(git ls-remote --heads origin | sed 's|.*refs/heads/||' \
+          existing=$(git branch -r --format='%(refname:lstrip=3)' \
             | grep -E "^(feature|enhancement|bug|hotfix|feat|fix)/${ISSUE}-" | head -1 || true)
           if [[ -n "$existing" ]]; then
             branch="$existing"; git checkout "$branch"
@@ -124,24 +131,26 @@ jobs:
         uses: anthropics/claude-code-action@v1
         env:
           BRANCH: ${{ steps.branch.outputs.name }}
-          CLAUDE_PUSH_BRANCH: ${{ steps.branch.outputs.name }}
           ROUND: ${{ steps.round.outputs.number }}
           AGENT_NAME: Design
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # This job's token: it can't push code. No Claude app token, no id-token.
+          github_token: ${{ github.token }}
           prompt: |
             Follow /tmp/trusted/agents/design.md.
             Also follow the shell rules in /tmp/trusted/agents/shell-rules.md.
-            Workspace: ${{ github.workspace }}. Commands you can run: `git add`, `git commit`, `git push`, `git status`, `gh issue view`, `gh pr view`, `gh pr create`, `ls`, `mkdir`, `bash /tmp/trusted/progress.sh`.
+            Workspace: ${{ github.workspace }}. Commands you can run: `git add`, `git commit`, `git status`, `gh issue view`, `gh pr view`, `ls`, `mkdir`, `bash /tmp/trusted/progress.sh`.
+            Commit only. Don't push or open the PR: the workflow pushes your commit and opens the draft PR from your structured output.
             The issue, with its labels and comments, is saved at /tmp/issue/issue.md: read it there.
             Issue: #${{ github.event.issue.number }}. Round: ${{ steps.round.outputs.number }}. Branch: ${{ steps.branch.outputs.name }}.
           claude_args: >-
             --max-turns 200
             --permission-mode dontAsk
             --mcp-config '{"mcpServers":{"playwright":{"command":"npx","args":["--yes","@playwright/mcp@${{ env.MCP_VERSION }}","--headless","--isolated","--device","Pixel 7","--allow-unrestricted-file-access","--output-dir","docs/designs/${{ github.event.issue.number }}/screens"]}}}'
-            --allowedTools "Read,Edit,Write,Glob,Grep,mcp__playwright,Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(git status:*),Bash(gh issue view:*),Bash(gh pr view:*),Bash(gh pr create:*),Bash(ls:*),Bash(mkdir:*),Bash(bash /tmp/trusted/progress.sh:*)"
-            --disallowedTools "Bash(gh pr merge:*),Bash(gh api:*),Bash(curl:*),Bash(wget:*)"
-            --json-schema '{"type":"object","required":["status","summary","screens"],"properties":{"status":{"enum":["done","blocked"]},"summary":{"type":"string"},"screens":{"type":"array","items":{"type":"object","required":["name","file"],"properties":{"name":{"type":"string"},"file":{"type":"string"}}}}}}'
+            --allowedTools "Read,Edit,Write,Glob,Grep,mcp__playwright,Bash(git add:*),Bash(git commit:*),Bash(git status:*),Bash(gh issue view:*),Bash(gh pr view:*),Bash(ls:*),Bash(mkdir:*),Bash(bash /tmp/trusted/progress.sh:*)"
+            --disallowedTools "Bash(git push:*),Bash(sudo:*),Bash(npx:*),Bash(gh pr create:*),Bash(gh pr merge:*),Bash(gh api:*),Bash(curl:*),Bash(wget:*)"
+            --json-schema '{"type":"object","required":["status","summary","screens"],"properties":{"status":{"enum":["done","blocked"]},"summary":{"type":"string"},"screens":{"type":"array","items":{"type":"object","required":["name","file"],"properties":{"name":{"type":"string"},"file":{"type":"string"}}}},"pr_title":{"type":"string"},"pr_body":{"type":"string"}}}'
 
       - name: Show blocked tool calls
         if: always() && steps.claude.outputs.execution_file != ''
@@ -149,37 +158,194 @@ jobs:
           EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
         run: bash "$S/show-denials.sh" "$EXECUTION_FILE"
 
-      - name: Post the design and park it for review
-        id: post
-        if: steps.round.outputs.skip == 'false'
+      # From here on nothing on this runner can be trusted, so these steps use no secret.
+      # They only package what the agent left for the publish job, which checks it.
+      - name: Bundle the agent's commits
+        if: always() && steps.claude.outcome != 'skipped' && steps.claude.outcome != ''
         env:
           OUT: ${{ steps.claude.outputs.structured_output }}
           BRANCH: ${{ steps.branch.outputs.name }}
-          ROUND: ${{ steps.round.outputs.number }}
+        run: |
+          out="$RUNNER_TEMP/out"
+          mkdir -p "$out"
+          printf '%s' "${OUT:-}" > "$out/result.json"
+          if git rev-parse -q --verify "refs/remotes/origin/$BRANCH" >/dev/null; then
+            base=$(git rev-parse "refs/remotes/origin/$BRANCH")
+          else
+            base=$(git merge-base HEAD refs/remotes/origin/master)
+          fi
+          count=$(git rev-list --count "$base..HEAD")
+          if [[ "$count" -gt 0 ]]; then
+            git bundle create "$out/agent.bundle" "$base..HEAD"
+            echo "Bundled $count commit(s) on top of ${base:0:7}."
+          else
+            echo "The agent made no new commits."
+          fi
+
+      - uses: actions/upload-artifact@v7
+        if: always() && steps.claude.outcome != 'skipped' && steps.claude.outcome != ''
+        with:
+          name: agent-out-${{ github.run_id }}
+          path: ${{ runner.temp }}/out/
+          retention-days: 7
+          if-no-files-found: warn
+          overwrite: true
+
+      # A failure before the agent ran is reported here; after it, the publish job reports.
+      - name: Stop the loop if the run failed before the agent
+        if: (failure() || cancelled()) && (steps.claude.outcome == '' || steps.claude.outcome == 'skipped')
+        env:
+          PROJECTS_TOKEN: ${{ secrets.PROJECTS_TOKEN }}
+        run: '"$S/stuck.sh" "$ISSUE" "" "Design agent: the run failed before the agent started (see the run log)."'
+
+  # Pushes the design and posts it, on a fresh runner with master's scripts only. See the
+  # publish job in agent-dev.yml; agent-push.sh checks the bundle the same way.
+  publish:
+    needs: design
+    if: >-
+      always() && vars.AGENTS_PAUSED != 'true' &&
+      needs.design.outputs.skip == 'false' &&
+      needs.design.outputs.agent != '' && needs.design.outputs.agent != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    env:
+      ISSUE: ${{ github.event.issue.number }}
+      BRANCH: ${{ needs.design.outputs.branch }}
+      ROUND: ${{ needs.design.outputs.round }}
+      AGENT: ${{ needs.design.outputs.agent }}
+      GH_TOKEN: ${{ github.token }}
+      PROJECT_NUMBER: ${{ vars.PROJECT_NUMBER || '1' }}
+      S: /tmp/trusted
+    steps:
+      # Master's scripts (issue events run on master). No token is left in .git/config.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: .github
+          persist-credentials: false
+      - run: cp -R .github/scripts "$S"
+
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          name: agent-out-${{ github.run_id }}
+          path: ${{ runner.temp }}/out
+
+      - name: Push the design and open the draft PR
+        id: push
+        env:
+          # The only step that holds the push token (see agent-dev.yml's publish job).
+          PUSH_TOKEN: ${{ secrets.AGENT_PUSH_TOKEN || github.token }}
+        run: |
+          out="$RUNNER_TEMP/out"
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          [[ "$ISSUE" =~ ^[0-9]+$ && "$ROUND" =~ ^[0-9]+$ ]] || { echo "::error::Bad issue or round"; exit 1; }
+          [[ "$BRANCH" =~ ^(feature|enhancement|bug|hotfix|feat|fix)/${ISSUE}-[a-z0-9-]+$ ]] \
+            || { echo "::error::Bad branch '$BRANCH'"; exit 1; }
+
+          # The agent's answer, with comment markers stripped: parts of it are posted below.
+          result='{}'
+          if jq -e 'type == "object"' "$out/result.json" >/dev/null 2>&1; then
+            result=$(jq -c . "$out/result.json" | "$S/clean-text.sh")
+          fi
+          printf '%s' "$result" > "$RUNNER_TEMP/result.json"
+          jq -r '.summary // "The design agent returned no result."' <<<"$result" \
+            | tr '\r\n' '  ' | sed 's/[[:space:]]*$//' | cut -c1-1500 > "$RUNNER_TEMP/summary.txt"
+          finished=false
+          [[ "$AGENT" == "success" && "$(jq -r '.status // ""' <<<"$result")" == "done" ]] && finished=true
+
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=$GITHUB_REPOSITORY_OWNER:$BRANCH" --jq '.[0].number // empty')
+          labels=$(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" --jq '.labels[].name')
+          allow=false
+          grep -qx 'allow:pipeline' <<<"$labels" && allow=true
+
+          push=false note=""
+          if [[ -s "$out/agent.bundle" ]]; then
+            if [[ "$finished" == true || -z "$pr" ]]; then
+              push=true
+            else
+              note="Its unfinished commits weren't pushed. They are kept for 7 days in this run's artifact: $run_url"
+            fi
+          fi
+
+          pushed=""
+          if [[ "$push" == true ]]; then
+            set +e
+            pushed=$("$S/agent-push.sh" "$out/agent.bundle" "$BRANCH" "$ISSUE" "$allow")
+            code=$?
+            set -e
+            case "$code" in
+              0) echo "Pushed $pushed to $BRANCH." ;;
+              3) pushed="" ;;
+              *)
+                pushed="" finished=false
+                echo "The workflow refused or couldn't push the design, so nothing was pushed (the push step's log says why)." > "$RUNNER_TEMP/summary.txt"
+                note="The commits are kept for 7 days in this run's artifact: $run_url"
+                ;;
+            esac
+          fi
+
+          # The commit the screenshots link to: this round's push, or the branch as it is.
+          sha="$pushed"
+          if [[ "$finished" == true && -z "$sha" ]]; then
+            sha=$(gh api "repos/$GITHUB_REPOSITORY/branches/$BRANCH" --jq .commit.sha 2>/dev/null || true)
+            if [[ -z "$sha" ]]; then
+              finished=false
+              echo "No design was pushed." > "$RUNNER_TEMP/summary.txt"
+            fi
+          fi
+
+          # Round 1: a draft PR holds the design for review, with a preview link.
+          if [[ "$finished" == true && -z "$pr" ]]; then
+            title=$(jq -r '.pr_title // ""' <<<"$result" | tr '\r\n' '  ' | sed 's/[[:space:]]*$//' | cut -c1-120)
+            [[ -n "$title" ]] || title="feat(#$ISSUE): $(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" --jq .title | cut -c1-100)"
+            body=$(jq -r '.pr_body // ""' <<<"$result")
+            grep -qiE "#$ISSUE\b" <<<"$body" || body+=$'\n\n'"Part of #$ISSUE. This draft holds the design for review."
+            if pr=$(GH_TOKEN="$PUSH_TOKEN" gh api -X POST "repos/$GITHUB_REPOSITORY/pulls" \
+                -f title="$title" -f body="$body" -f head="$BRANCH" -f base=master -F draft=true --jq .number); then
+              echo "Opened draft PR #$pr."
+            else
+              pr=""
+              echo "::warning::Couldn't open a draft PR for $BRANCH."
+            fi
+          fi
+
+          printf '%s' "$note" > "$RUNNER_TEMP/note.txt"
+          { echo "pr=$pr"; echo "pushed=$pushed"; echo "sha=$sha"; echo "finished=$finished"; } >> "$GITHUB_OUTPUT"
+
+      - name: Post the design and park it for review
+        if: steps.push.outputs.finished == 'true'
+        env:
+          PR: ${{ steps.push.outputs.pr }}
+          SHA: ${{ steps.push.outputs.sha }}
           PROJECTS_TOKEN: ${{ secrets.PROJECTS_TOKEN }}
         run: |
-          [[ -n "$OUT" ]] || OUT='{}'
-          # The agent's text is posted below: strip comment markers so it can't fake ours.
-          OUT=$(jq -c . <<<"$OUT" | "$S/clean-text.sh")
-          jq -r '.summary // "The design agent returned no result."' <<<"$OUT" > "$RUNNER_TEMP/summary.txt"
-          [[ "$(jq -r '.status // ""' <<<"$OUT")" == "done" ]] || exit 1
-          sha=$(git ls-remote origin "refs/heads/$BRANCH" | cut -f1)
-          [[ -n "$sha" ]] || { echo "No design was pushed." > "$RUNNER_TEMP/summary.txt"; exit 1; }
-          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=$GITHUB_REPOSITORY_OWNER:$BRANCH" --jq '.[0].number // empty')
-          images=$(jq -r --arg base "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$sha" \
-            '.screens | map("**\(.name)**\n\n![\(.name)](\($base)/\(.file | ltrimstr("./"))?raw=true)") | join("\n\n")' <<<"$OUT")
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ && ( -z "$PR" || "$PR" =~ ^[0-9]+$ ) ]] || { echo "::error::Bad commit or PR"; exit 1; }
+          result=$(cat "$RUNNER_TEMP/result.json")
+          images=$(jq -r --arg base "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$SHA" \
+            '.screens | map("**\(.name)**\n\n![\(.name)](\($base)/\(.file | ltrimstr("./"))?raw=true)") | join("\n\n")' <<<"$result")
           gh label create design:approved --color 0E8A16 --description "Design approved; dev agent builds it" --force >/dev/null
           # shellcheck disable=SC2016 # backticks are Markdown
           body=$(printf '<!-- agent:design-round -->\n**Design round %s**\n\n%s\n\n%s\n\nClickable prototype: `public/designs/%s/index.html` on `%s`%s. Open it from the PR preview at `/designs/%s/index.html`.\n\nReply here with changes for another round, or add the `design:approved` label to start the build.' \
-            "$ROUND" "$(cat "$RUNNER_TEMP/summary.txt")" "$images" "$ISSUE" "$BRANCH" "${pr:+ (draft PR #$pr)}" "$ISSUE")
+            "$ROUND" "$(cat "$RUNNER_TEMP/summary.txt")" "$images" "$ISSUE" "$BRANCH" "${PR:+ (draft PR #$PR)}" "$ISSUE")
           gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" -f body="$body" >/dev/null
           "$S/board.sh" "$ISSUE" "Needs Human"
-          "$S/status.sh" "$ISSUE" Design waiting "Design round $ROUND is posted below${pr:+ (draft PR #$pr)}. Reply with changes, or add design:approved to start the build."
+          "$S/status.sh" "$ISSUE" Design waiting "Design round $ROUND is posted below${PR:+ (draft PR #$PR)}. Reply with changes, or add design:approved to start the build."
 
       - name: Stop the loop if the design run failed
-        if: failure() || cancelled()
+        if: failure() || cancelled() || steps.push.outputs.finished != 'true'
         env:
           PROJECTS_TOKEN: ${{ secrets.PROJECTS_TOKEN }}
+          PUSHED: ${{ steps.push.outputs.pushed }}
         run: |
+          [[ "$ISSUE" =~ ^[0-9]+$ ]] || exit 1
           summary=$(cat "$RUNNER_TEMP/summary.txt" 2>/dev/null || echo "The design run failed before finishing.")
-          "$S/stuck.sh" "$ISSUE" "" "Design agent: $summary"
+          [[ "$AGENT" == "success" ]] \
+            || summary="The agent didn't finish ($AGENT: out of turns or time, or an error). $summary"
+          note=$(cat "$RUNNER_TEMP/note.txt" 2>/dev/null || true)
+          [[ -n "$PUSHED" ]] && note="What it committed was pushed to $BRANCH. $note"
+          "$S/stuck.sh" "$ISSUE" "" "Design agent: $summary${note:+ $note}"
