@@ -39,6 +39,8 @@ jobs:
     permissions:
       contents: read
       issues: write
+      # write: marks agent/security as pending on the commit under check.
+      statuses: write
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -47,6 +49,7 @@ jobs:
           sparse-checkout: .github/scripts
       - name: Post the status comment
         run: |
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] && bash .github/scripts/set-status.sh "$SHA" agent/security pending "Checking PR #$PR."
           bash .github/scripts/status.sh "$ISSUE" Security working "Checking PR #$PR: scanners first, then the security agent."
 
   # Runs the scanners on the PR's code. No secrets and a read-only token.
@@ -250,6 +253,8 @@ jobs:
       issues: write
       pull-requests: write
       actions: write
+      # write: records the result on the commit as agent/security, which QA's merge gate reads.
+      statuses: write
     env:
       GH_TOKEN: ${{ github.token }}
       PROJECT_NUMBER: ${{ vars.PROJECT_NUMBER || '1' }}
@@ -273,10 +278,13 @@ jobs:
           fi
 
       - name: Act on the verdict
+        id: act
         if: needs.security.result == 'success' && steps.open.outputs.closed != 'true'
         run: |
           [[ "$PR" =~ ^[0-9]+$ && "$ISSUE" =~ ^[0-9]+$ && "$SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
           [[ -n "$OUT" ]] || { echo "::error::Security agent returned no verdict"; exit 1; }
+          # The agent's text is posted below: strip comment markers so it can't fake ours.
+          OUT=$(jq -c . <<<"$OUT" | "$S/clean-text.sh")
           round=$((ROUNDS + 1))
           verdict=$(jq -r .verdict <<<"$OUT")
           new_risk=$(jq -r .risk <<<"$OUT")
@@ -300,12 +308,17 @@ jobs:
           jq '.follow_ups // []' <<<"$OUT" > "$RUNNER_TEMP/follow-ups.json"
           "$S/follow-ups.sh" security "$ISSUE" "$PR" "$RUNNER_TEMP/follow-ups.json"
 
-          # The pass marker names the exact commit; QA merges only a commit that carries it.
-          pass=""
-          [[ "$verdict" == "approve" ]] && pass="<!-- agent:security-pass:$SHA -->"
+          # The result goes on the exact commit as a status; QA merges only a commit whose
+          # newest agent/security status is a success set by this workflow.
+          if [[ "$verdict" == "approve" ]]; then
+            "$S/set-status.sh" "$SHA" agent/security success "No security problems (round $round, risk: $new_risk)."
+          else
+            "$S/set-status.sh" "$SHA" agent/security failure "Security findings to fix (round $round)."
+          fi
+          echo "status=set" >> "$GITHUB_OUTPUT"
           dismissed=$(jq -r 'if (.dismissed | length) > 0 then "Scanner results judged false positives:\n" + (.dismissed | map("- " + .) | join("\n")) else "" end' <<<"$OUT")
-          body=$(printf '<!-- agent:security-round -->%s\n**Security round %s (risk: %s): %s**\n\n%s\n\n%s\n\nScanner reports: %s/%s/actions/runs/%s' \
-            "$pass" "$round" "$new_risk" "$verdict" "$(jq -r .summary <<<"$OUT")" "$dismissed" \
+          body=$(printf '<!-- agent:security-round -->\n**Security round %s (risk: %s): %s**\n\n%s\n\n%s\n\nScanner reports: %s/%s/actions/runs/%s' \
+            "$round" "$new_risk" "$verdict" "$(jq -r .summary <<<"$OUT")" "$dismissed" \
             "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID")
           gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$body" >/dev/null
 
@@ -323,6 +336,10 @@ jobs:
 
       - name: Stop the loop if the security check failed
         if: (failure() || needs.scan.result == 'failure' || needs.security.result == 'failure') && steps.open.outputs.closed != 'true'
+        env:
+          STATUS_SET: ${{ steps.act.outputs.status }}
         run: |
           [[ "$PR" =~ ^[0-9]+$ && "$ISSUE" =~ ^[0-9]+$ ]] || exit 1
+          [[ "$STATUS_SET" == "set" ]] \
+            || "$S/set-status.sh" "$SHA" agent/security failure "The security run failed before finishing."
           "$S/stuck.sh" "$ISSUE" "$PR" "The security run failed before finishing."

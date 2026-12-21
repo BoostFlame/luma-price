@@ -41,6 +41,10 @@ jobs:
     permissions:
       contents: read
       issues: write
+      # read: finds the PR's head commit when no commit was given.
+      pull-requests: read
+      # write: marks agent/qa as pending on the commit under test.
+      statuses: write
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -49,6 +53,10 @@ jobs:
           sparse-checkout: .github/scripts
       - name: Post the status comment
         run: |
+          if [[ "$PR" =~ ^[0-9]+$ ]]; then
+            sha="${INPUT_SHA:-$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha || true)}"
+            [[ "$sha" =~ ^[0-9a-f]{40}$ ]] && bash .github/scripts/set-status.sh "$sha" agent/qa pending "Testing PR #$PR."
+          fi
           bash .github/scripts/status.sh "$ISSUE" QA working "Building PR #$PR and testing it like a store worker would."
 
   qa:
@@ -188,6 +196,8 @@ jobs:
       actions: write
       # read: before merging, check that lint, typecheck, unit, e2e and build passed.
       checks: read
+      # write: records QA's result as agent/qa; also lets the gate read agent/security.
+      statuses: write
     env:
       GH_TOKEN: ${{ github.token }}
       PROJECT_NUMBER: ${{ vars.PROJECT_NUMBER || '1' }}
@@ -203,10 +213,13 @@ jobs:
       SHA: ${{ needs.qa.outputs.sha }}
       S: /tmp/trusted
     steps:
+      # Scripts and the human-review path list come from master, never from the PR branch.
       - uses: actions/checkout@v7
         with:
-          sparse-checkout: .github/scripts
-      - run: cp -R .github/scripts "$S"
+          sparse-checkout: .github
+      - run: |
+          cp -R .github/scripts "$S"
+          cp .github/human-review-paths.txt "$S/"
 
       - name: Stop quietly if the PR was merged or closed
         id: open
@@ -217,10 +230,13 @@ jobs:
           fi
 
       - name: Act on the verdict
+        id: act
         if: needs.qa.result == 'success' && steps.open.outputs.closed != 'true'
         run: |
-          [[ "$PR" =~ ^[0-9]+$ && "$ISSUE" =~ ^[0-9]+$ ]] || exit 1
+          [[ "$PR" =~ ^[0-9]+$ && "$ISSUE" =~ ^[0-9]+$ && "$SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
           [[ -n "$OUT" ]] || { echo "::error::QA agent returned no verdict"; exit 1; }
+          # The agent's text is posted below: strip comment markers so it can't fake ours.
+          OUT=$(jq -c . <<<"$OUT" | "$S/clean-text.sh")
           round=$((ROUNDS + 1))
           verdict=$(jq -r .verdict <<<"$OUT")
           # A red scripted suite or any in-scope bug is a failure whatever the agent says.
@@ -233,6 +249,13 @@ jobs:
             "$round" "$verdict" "$E2E" "$(jq -r .summary <<<"$OUT")" "$table" "$bugs" "${SHOTS:-none}")
           gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$body" >/dev/null
 
+          if [[ "$verdict" == "pass" ]]; then
+            "$S/set-status.sh" "$SHA" agent/qa success "QA passed (round $round)."
+          else
+            "$S/set-status.sh" "$SHA" agent/qa failure "QA found bugs (round $round)."
+          fi
+          echo "status=set" >> "$GITHUB_OUTPUT"
+
           # Bugs outside this ticket (.github/agents/scope.md) don't block this PR: the
           # requirements agent checks for duplicates and writes a Backlog ticket for each.
           jq '[.bugs[] | select(.in_scope | not)
@@ -244,27 +267,42 @@ jobs:
             gh label create qa-passed --color 0E8A16 --description "QA agent passed this PR" --force >/dev/null
             gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/labels" -f "labels[]=qa-passed" >/dev/null
             labels=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR" --jq '.labels[].name')
-            if grep -qxE 'needs-human-review|risk:high' <<<"$labels"; then
+            # Re-check the changed files on the exact commit, whatever the labels say (an
+            # agent can remove a label). Too many files to list counts as a match.
+            if human=$("$S/changed-files.sh" "$SHA" | "$S/human-paths.sh" "$S/human-review-paths.txt"); then
+              for n in "$ISSUE" "$PR"; do
+                gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$n/labels" \
+                  -f "labels[]=needs-human-review" -f "labels[]=risk:high" >/dev/null
+              done
+            else
+              [[ $? -eq 1 ]] || { echo "::error::Couldn't check the changed files against the human-review list"; exit 1; }
+              human=""
+            fi
+            if [[ -n "$human" ]] || grep -qxE 'needs-human-review|risk:high' <<<"$labels"; then
               "$S/board.sh" "$ISSUE" "Needs Human"
+              files=""
+              [[ -z "$human" ]] || files=$(printf '\n\nIt changes files on the human-review list (`.github/human-review-paths.txt`):\n%s' \
+                "$(sed 's/.*/- `&`/' <<<"$human")")
               gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" \
-                -f body="@$GITHUB_REPOSITORY_OWNER this high-risk PR passed review, security and QA. It needs your approval to merge." >/dev/null
+                -f body="$(printf '@%s this high-risk PR passed review, security and QA. It needs your approval to merge.%s' "$GITHUB_REPOSITORY_OWNER" "$files")" >/dev/null
               "$S/status.sh" "$ISSUE" QA waiting "PR #$PR passed QA. It's high risk, so it needs your approval to merge."
             else
               # No branch protection on this plan, so check the gate here: merge only the
               # exact commit QA tested, only if the security workflow passed that commit
-              # (its marker, posted only by the Actions bot, not by an agent), and only if
-              # all five required checks passed on it.
+              # (the newest agent/security status on it is a success set by the Actions bot,
+              # not by an agent or a person), and only if all five required checks passed on
+              # it in GitHub Actions.
               head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha)
               [[ "$head" == "$SHA" ]] || { echo "::error::PR changed after QA ($SHA -> $head)"; exit 1; }
-              secured=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments?per_page=100" --paginate --jq \
-                "[.[] | select(.user.login == \"github-actions[bot]\") | select(.body | contains(\"<!-- agent:security-pass:$SHA -->\"))] | length" \
-                | awk '{s+=$1} END {print s+0}')
-              if [[ "$secured" -eq 0 ]]; then
-                echo "::error::The security agent hasn't passed $SHA"
+              # The list is newest first.
+              security=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/statuses?per_page=100" --jq \
+                '[.[] | select(.context == "agent/security")][0] // {} | "\(.state // "none") \(.creator.login // "nobody")"')
+              if [[ "$security" != "success github-actions[bot]" ]]; then
+                echo "::error::The security workflow hasn't passed $SHA (newest agent/security status: $security)"
                 exit 1
               fi
               passed=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs?per_page=100" --jq \
-                '[.check_runs[] | select(.name | IN("lint","typecheck","unit","e2e","build")) | select(.conclusion == "success") | .name] | unique | length')
+                '[.check_runs[] | select(.app.slug == "github-actions") | select(.name | IN("lint","typecheck","unit","e2e","build")) | select(.conclusion == "success") | .name] | unique | length')
               if [[ "$passed" -ne 5 ]]; then
                 echo "::error::Only $passed of the 5 required checks passed on $SHA"
                 exit 1
@@ -295,6 +333,11 @@ jobs:
 
       - name: Stop the loop if QA failed
         if: (failure() || needs.qa.result == 'failure') && steps.open.outputs.closed != 'true'
+        env:
+          STATUS_SET: ${{ steps.act.outputs.status }}
         run: |
           [[ "$PR" =~ ^[0-9]+$ && "$ISSUE" =~ ^[0-9]+$ ]] || exit 1
+          # A failed merge gate after a QA pass keeps agent/qa at success; the stop comment says why.
+          [[ "$STATUS_SET" == "set" || ! "$SHA" =~ ^[0-9a-f]{40}$ ]] \
+            || "$S/set-status.sh" "$SHA" agent/qa failure "The QA run failed before finishing."
           "$S/stuck.sh" "$ISSUE" "$PR" "The QA run failed before finishing (build, app start or agent)."
