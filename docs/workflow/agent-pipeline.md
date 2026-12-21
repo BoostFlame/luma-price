@@ -134,7 +134,19 @@ Workflows find their place on a ticket by hidden HTML comments at the top of bot
 ## Where Claude is plugged in
 
 - **Key**: every agent step passes the repository secret `CLAUDE_CODE_OAUTH_TOKEN` to `anthropics/claude-code-action@v1` (the `claude_code_oauth_token:` lines in the seven `agent-*.yml` files). It comes from `claude setup-token` and uses the project owner's Claude subscription. Set it in the repo under Settings, Secrets and variables, Actions.
-- **Model**: the architect and dev agents (both in `agent-dev.yml`) run on Opus, set with `--model opus` in their `claude_args`, because planning and writing code gain the most from the stronger model. `opus` always means the newest Opus. The architect also runs with `--effort high`, since a plan is one short run where more reasoning costs little; the dev agent stays on Opus's default effort (`medium`) because its runs are long. Effort levels are `low`, `medium`, `high`, `xhigh` and `max`; set one with `--effort <level>` in a step's `claude_args`. The other agents (requirements, design, review, security, QA, answers) don't name a model, so they use Claude Code's default model for the subscription; each run's log shows which one. To pin a model for another agent, add `--model <name>` to that step's `claude_args`. The local requirements analyst (`.claude/agents/requirements-analyst.md`) sets `model: opus` in its file.
+- **Model**: every agent names its model with `--model` in its step's `claude_args`:
+
+  | Agent | Model | Why |
+  |---|---|---|
+  | Architect | `opus`, `--effort high` | A plan is one short run that steers all the work after it |
+  | Design | `opus` | Stronger at layout and visual work |
+  | Dev | `sonnet` | Runs are the longest, and it builds from an approved plan. Costs half as much per token as Opus |
+  | Review, Security, QA | `opus` | The last checks before a merge, so a missed bug costs the most here |
+  | Requirements (follow-up tickets), Answers | `sonnet` | Short writing jobs |
+
+  Agents without `--effort` use the model's default (`medium`). Levels are `low`, `medium`, `high`, `xhigh` and `max`. If dev work keeps coming back from review, try `--effort high` on the dev step first, then `--model opus`. The local requirements analyst (`.claude/agents/requirements-analyst.md`) sets `model: opus` in its file.
+
+  `opus` and `sonnet` mean the newest version known to the Claude Code release that `anthropics/claude-code-action@v1` installs, so a new model arrives when Anthropic updates that action, with no change here. Opus 5.6 and Sonnet 5.6 need Claude Code 2.1.354 or later. Each run's log shows the exact model.
 - **Limits per run**: `--max-turns` and `timeout-minutes` in each workflow, and `--allowedTools` / `--disallowedTools` for what the agent may run.
 - **Board token**: the secret `PROJECTS_TOKEN` is only given to plain steps (`board.sh`), never to an agent step.
 - **Push token**: the secret `AGENT_PUSH_TOKEN` (fine-grained, this repo only, Contents and Pull requests) is set on the checkout in the design and dev workflows, so the agents' `git push` uses it and CI starts without approval. QA's merge step (no agent, no PR code) also merges with it, because a merge with the default token doesn't close the ticket or start workflows on `master`. It is never put in an agent's environment, but it sits in the job's git settings, so keep its permissions to those two and give it an expiry. It has no **Workflows** permission on purpose: an agent can't push a change to `.github/workflows/`, so it can't change what runs with secrets. The dev agent's file tools are also blocked from that folder; it writes CI changes to `.ci-patch/` and the project owner applies them.
