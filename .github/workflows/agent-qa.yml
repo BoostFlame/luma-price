@@ -95,16 +95,15 @@ jobs:
 
       - uses: ./.github/actions/setup
 
-      - uses: supabase/setup-cli@v3
-        if: hashFiles('supabase/config.toml') != ''
-      - name: Start local Supabase (applies this PR's migrations and seed data)
-        if: hashFiles('supabase/config.toml') != ''
-        run: |
-          supabase start
-          supabase status -o env \
-            | sed -E 's/^([A-Z_]+)="(.*)"$/\1=\2/' \
-            | sed -E 's/^API_URL=/NEXT_PUBLIC_SUPABASE_URL=/; s/^ANON_KEY=/NEXT_PUBLIC_SUPABASE_ANON_KEY=/; s/^SERVICE_ROLE_KEY=/SUPABASE_SERVICE_ROLE_KEY=/' \
-            >> "$GITHUB_ENV"
+      # Same steps as the e2e job in ci.yml: the Supabase CLI from package.json, only the
+      # database, API and login services, this PR's migrations and seed data. No `if:`, so
+      # QA fails if the database doesn't start.
+      - name: Start a local Supabase
+        run: pnpm db:start -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+      - name: Pass its address and keys to the next steps
+        # `supabase status -o env` prints NAME="value"; GITHUB_ENV wants NAME=value.
+        run: pnpm --silent db:env | sed -E 's/^([A-Z0-9_]+)="(.*)"$/\1=\2/' >> "$GITHUB_ENV"
+      - run: pnpm db:migrate
 
       - name: Build and start the app
         run: |
@@ -172,6 +171,10 @@ jobs:
             qa-artifacts/
             ${{ runner.temp }}/app.log
           if-no-files-found: ignore
+
+      - name: Stop Supabase
+        if: always()
+        run: pnpm db:stop --no-backup
 
   act:
     needs: qa
