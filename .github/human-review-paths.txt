@@ -1,0 +1,37 @@
+# Files and folders a PR may change only with the project owner's approval.
+# .github/scripts/human-paths.sh checks every PR's changed files against this list:
+# the review workflow labels a match `needs-human-review`, and QA won't merge it.
+# One pattern per line. A line ending in "/" means the whole folder; any other line is
+# one exact file. "#" starts a comment. Changing this file needs approval too (.github/).
+
+# Database: schema, row-level security and seed data
+supabase/migrations/
+supabase/config.jsonc
+supabase/seed.sql
+
+# Workflows, agent prompts and agent rules
+.github/
+.claude/
+CLAUDE.md
+AGENTS.md
+
+# Dependencies
+package.json
+pnpm-lock.yaml
+pnpm-workspace.yaml
+
+# App and hosting config, login and secrets handling
+next.config.ts
+vercel.json
+.env.example
+src/proxy.ts
+src/lib/supabase/
+src/lib/env.ts
+
+# Checks: the client-bundle secret check, lint, tests and TypeScript settings
+scripts/check-client-bundle.mjs
+eslint.config.mjs
+playwright.config.ts
+vitest.config.mts
+vitest.setup.ts
+tsconfig.json
