@@ -14,7 +14,7 @@ Agents write about people by role, never by name: the **project owner** approves
    - Most PRs merge automatically once checks pass and review and security findings are fixed.
    - Problems the review, security or QA agents find outside the ticket don't block the PR. The requirements agent turns each into a new ticket in Backlog, and the project owner picks which ones to start. See [Out of scope: the rule](agent-pipeline.md#out-of-scope-the-rule).
    - ✅ PRs that touch database migrations, login, access rules, secrets, payments or CI are labeled `needs-human-review` and wait for the project owner.
-6. **Deploy**. Merging to `master` deploys to production. Every PR gets a preview link to try it first.
+6. **Deploy** ✅. Merging to `master` publishes nothing. When a few good changes have piled up, the project owner presses Deploy (GitHub > Actions > Deploy). It checks the code again, lists the database changes, applies them, then publishes that same version. See [Deploys](../operations/deploy.md). Every PR gets a preview link to try it first; previews never touch the production database.
 
 ## Branches and commits
 
@@ -32,4 +32,4 @@ Branches started before these rules (`feat/…`, `fix/…`) keep their names unt
 
 ## What agents never do
 
-Push straight to `master`, merge before every check passes, auto-merge a `needs-human-review` PR, skip or weaken tests to get green, change scope without updating the brief, or touch production data.
+Push straight to `master`, merge before every check passes, auto-merge a `needs-human-review` PR, skip or weaken tests to get green, change scope without updating the brief, touch production data, or start a deploy.

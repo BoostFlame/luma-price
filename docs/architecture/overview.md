@@ -13,7 +13,7 @@ The app shows a home page in Spanish (at `/`) or English (at `/en`), with a lang
 | Tailwind CSS + shadcn/ui | Styling and ready-made components (buttons, etc.), mobile-first. | `src/app/globals.css`, `src/components/ui/`, `components.json` |
 | Vitest | Unit tests that sit next to the code (`*.test.ts(x)`). | `vitest.config.mts` |
 | Playwright | End-to-end tests in a real browser, on a phone and a desktop screen. | `e2e/`, `playwright.config.ts` |
-| GitHub Actions | Runs the required checks and the board agents (review, security, QA) on every PR. See [CI](../operations/ci.md) and [Security checks](../operations/security.md). | `.github/` |
+| GitHub Actions | Runs the required checks and the board agents (review, security, QA) on every PR. The Deploy workflow, started by hand on `master` by the project owner, re-checks the code, applies database changes to production, then publishes on Vercel. See [CI](../operations/ci.md), [Security checks](../operations/security.md) and [Deploys](../operations/deploy.md). | `.github/` |
 | Supabase (connected, no tables yet) | The database and login service. Runs locally in Docker with the Supabase CLI; hosted projects come later. Schema changes only through SQL files in `supabase/migrations/`; `pnpm db:types` turns the schema into TypeScript types. See [Getting started](../development/getting-started.md) and [Environments](../operations/environments.md). | `supabase/`, `src/lib/supabase/`, `src/lib/database.types.ts` |
 | Zod | Checks data at the edges. Today it checks the environment variables at startup (`src/lib/env.ts`). | `src/lib/env.ts` |
 
@@ -65,7 +65,7 @@ These are decided (see [001-stack](../decisions/001-stack.md)) but not built yet
 | Server actions + Zod schemas | Price edits go through server code that checks every input before saving. |
 | Serwist + IndexedDB | Makes the app installable and keeps the whole catalog on the phone, so lookups work on a slow or missing connection. Offline is read-only. |
 | MiniSearch | Search runs on the phone over the cached catalog: instant, typo-tolerant and accent-insensitive ("azucar" finds "azúcar"). |
-| Hosting | Vercel while building; Cloudflare Workers before the store relies on it daily. |
+| Hosting | Vercel while building; Cloudflare Workers before the store relies on it daily. Vercel no longer publishes `master` by itself (`vercel.json`); the Deploy workflow does. |
 
 ```
 Phone (PWA)                         Server (Next.js)            Supabase
