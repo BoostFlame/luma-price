@@ -77,16 +77,44 @@ When it's unclear, anything touching the ticket's acceptance criteria or the PR'
 | `.github/scripts/follow-ups.sh` | Sends out-of-scope follow-ups (at most 10 per run) to `agent-requirements.yml`. Does nothing when there are none, and never fails the job. | Review, Security, QA |
 | `.github/scripts/pr-closed.sh` | Tells whether a PR was already merged or closed. Review, Security and QA check it before acting on their verdict, so a run that finishes after the PR was merged stops quietly instead of commenting, moving the card or marking the ticket stuck. Security also checks it before scanning. | Review, Security, QA |
 | `.github/scripts/ci-patch.sh` | Posts the workflow files the dev agent wrote to `.ci-patch/` on its PR: what changes, the full new file, and an **Edit on this branch** link, so the project owner applies it by hand. Agents can't push `.github/workflows/`. | Dev |
+| `.github/scripts/clean-text.sh` | Removes every `<!--` and `-->` from agent-written text before a workflow posts it, so an agent can't plant one of the markers below. Checked by `clean-text.test.sh`. | Review, Security, QA, Dev, Design, Requirements, and the scripts that post agent text |
+| `.github/scripts/set-status.sh` | Records an agent's result on the exact commit as a commit status (see [Commit statuses](#commit-statuses)). | Review, Security, QA |
+| `.github/scripts/changed-files.sh` | Lists the files a commit changes compared with `master`. If GitHub can't list them all (an error, or 300 files or more), it prints `.github/TOO-MANY-FILES`, which counts as needing a person. | Review, QA |
+| `.github/scripts/human-paths.sh` | Prints the changed files that are on the human-review list (see [Which PRs need a person](#which-prs-need-a-person)). Checked by `human-paths.test.sh`. | Review, QA |
 | `.github/scripts/show-denials.sh` | After each agent run, lists any command the agent's allowlist blocked, as a warning on the run and in its summary. | Every agent workflow |
 | `.github/actions/setup/action.yml` | Installs Node 22, pnpm and the project's packages. | CI, Dev, QA |
 
 Design and Dev share one queue per ticket (`agent-dev-<number>`), so a ticket never has two agents on it at once. The queue is set on the job, not the whole workflow: a run that has nothing to do (an unrelated label or comment) is skipped without joining the queue. GitHub keeps only one waiting run per queue, so a skipped run that joined it would push out a real one waiting behind it.
 
-The agent workflows copy `.github/scripts` and `.github/agents` from `master` to `/tmp/trusted` before anything else, so a PR branch can't change the instructions or scripts that run with secrets.
+The agent workflows copy `.github/scripts` and `.github/agents` from `master` to `/tmp/trusted` before anything else, so a PR branch can't change the instructions or scripts that run with secrets. The Review and QA act jobs also copy `.github/human-review-paths.txt` from `master`, so a PR can't take itself off the list.
+
+## Commit statuses
+
+Review, Security and QA each record their result on the exact commit they checked, as a commit status. You see them on the PR next to the CI checks, each linked to its run.
+
+| Status | Set by | Pending while | Success | Failure |
+|---|---|---|---|---|
+| `agent/review` | `agent-review.yml` | the review agent works | it approved | it asked for changes, or the run failed |
+| `agent/security` | `agent-security.yml` | the scanners and the security agent work | no vulnerabilities (a `vuln` finding always means failure, whatever the agent's verdict) | findings to fix, or the scan or agent run failed |
+| `agent/qa` | `agent-qa.yml` | QA builds and tests | QA passed | QA found bugs, or the run failed |
+
+Before QA merges, it reads the commit's statuses (newest first) and merges only if the newest `agent/security` status is `success` and was set by `github-actions[bot]`, the account the workflows use. A status set by anyone else, such as the dev agent's account, doesn't count. QA also checks that the five CI checks passed on that commit in GitHub Actions. Statuses replace the old `agent:security-pass` comment marker: comment text can be written by an agent, a status from the Actions bot can't.
+
+## Which PRs need a person
+
+[`.github/human-review-paths.txt`](../../.github/human-review-paths.txt) lists the files and folders a PR may change only with the project owner's approval: database migrations and seed data, `.github/`, `.claude/`, `CLAUDE.md`, `AGENTS.md`, package and lock files, app and hosting config, login code (`src/proxy.ts`, `src/lib/supabase/`, `src/lib/env.ts`), and the test, lint and client-bundle check config. One pattern per line; a line ending in `/` means the whole folder.
+
+A script decides, not an agent and not a label:
+
+- **Review**: before acting on its verdict, the act job lists the PR's changed files (`changed-files.sh`) and checks them against the list (`human-paths.sh`). On a match it labels the ticket and PR `needs-human-review` and `risk:high`, whatever the agent said, and the review-round comment lists the matching files.
+- **QA**: right before merging, it checks the files again on the exact commit it tested. On a match it doesn't merge, whatever the labels say (an agent can remove a label): it adds the labels back, moves the card to Needs Human and asks the project owner to approve, listing the files.
+- Too many changed files to list counts as a match.
+
+To change the list, edit the file in a PR. That PR touches `.github/`, so it needs the project owner's approval too. A high-risk verdict from the review or security agent still adds `needs-human-review` as before; the list only adds PRs, it never takes one off.
 
 ## Markers the workflows read
 
-Workflows find their place on a ticket by hidden HTML comments at the top of bot comments. Don't edit or delete these comments.
+Workflows find their place on a ticket by hidden HTML comments at the top of bot comments. Don't edit or delete these comments. Every `<!--` and `-->` is stripped from agent-written text before it's posted (`clean-text.sh`), so only a workflow can post a marker.
 
 | Marker | Posted by | Means |
 |---|---|---|
@@ -96,7 +124,6 @@ Workflows find their place on a ticket by hidden HTML comments at the top of bot
 | `<!-- agent:design-round -->` | Design | One design round (counted, max 3) |
 | `<!-- agent:review-round -->` | Review | One review round (counted, max 3) |
 | `<!-- agent:security-round -->` | Security | One security round (counted, max 2) |
-| `<!-- agent:security-pass:<commit> -->` | Security (Actions bot only) | Security passed that exact commit. QA merges only a commit with this marker; one posted by any other account doesn't count |
 | `<!-- agent:qa-round -->` | QA | One QA round (counted, max 2) |
 | `<!-- agent:follow-ups -->` | Requirements | On the source ticket: which follow-ups became tickets, which were duplicates and which weren't filed, and why |
 | `<!-- agent:dev-reply -->` | Dev (`reply-threads.sh`) | In a review thread: the dev agent's answer to that finding. Review and Security check each claimed fix on their next round |

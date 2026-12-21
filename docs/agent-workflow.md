@@ -43,9 +43,9 @@ Agents do the work and return a structured verdict. Plain workflow steps, not th
 - Scripts, agent prompts, `CLAUDE.md` and `.claude/` settings for review, security and QA come from `master`, never from the PR branch.
 - The security scanners run in their own job with no secrets and install none of the project's packages, so a bad package in a PR can't reach a key.
 - Jobs that build or run PR code never see the board token or a write token; a separate job acts on the verdict.
-- Any high-risk verdict (or a `risk:high` label) adds `needs-human-review`, and QA never merges those.
+- Any high-risk verdict (or a `risk:high` label) adds `needs-human-review`, and QA never merges those. So does any change to a file on the human-review list (`.github/human-review-paths.txt`), checked by script on the exact commit, whatever the labels say.
 - QA never touches production data; it runs against a local database in the runner.
-- The repo has no branch protection (free private plan), so the QA workflow enforces the gate itself: it merges only the exact commit it tested, only when the security workflow passed that commit, and only when lint, typecheck, unit, e2e and build all passed on it. `needs-human-review` PRs are merged by you.
+- The repo has no branch protection (free private plan), so the QA workflow enforces the gate itself: it merges only the exact commit it tested, only when the security workflow passed that commit (its `agent/security` commit status), and only when lint, typecheck, unit, e2e and build all passed on it. `needs-human-review` PRs are merged by you.
 
 ## One-time setup (project owner)
 1. **Board**: project 1 under your account, with Status options `Backlog`, `Design`, `In Progress`, `Code Review`, `QA`, `Needs Human`, `Done`. The workflows use project 1 unless you set a `PROJECT_NUMBER` repository variable. Turn on the board's built-in **Item closed** workflow so a merged ticket's card moves to Done: open the board, click the **⋯** menu (top right), choose **Workflows**, pick **Item closed**, set the status to **Done**, and switch it on.

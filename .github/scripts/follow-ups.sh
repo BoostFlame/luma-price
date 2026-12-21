@@ -9,9 +9,10 @@ set -uo pipefail
 from="$1" issue="$2" pr="$3" file="$4"
 [[ "$from" =~ ^(review|security|qa)$ && "$issue" =~ ^[0-9]+$ && "$pr" =~ ^[0-9]+$ ]] \
   || { echo "follow-ups.sh: bad arguments"; exit 0; }
-# Keep the dispatch small: at most 10 items, short titles and details.
-items=$(jq -c '[(. // [])[] | select((.title // "") != "")
-  | {title: (.title | .[0:120]), detail: ((.detail // "") | .[0:2000])}] | .[0:10]' "$file" 2>/dev/null) \
+# Keep the dispatch small: at most 10 items, short titles and details, no comment markers.
+items=$(set -o pipefail; jq -c '[(. // [])[] | select((.title // "") != "")
+  | {title: (.title | .[0:120]), detail: ((.detail // "") | .[0:2000])}] | .[0:10]' "$file" 2>/dev/null \
+  | "$(dirname "$0")/clean-text.sh") \
   || { echo "follow-ups.sh: unreadable follow-ups"; exit 0; }
 count=$(jq length <<<"$items")
 [[ "$count" -gt 0 ]] || { echo "No follow-ups."; exit 0; }

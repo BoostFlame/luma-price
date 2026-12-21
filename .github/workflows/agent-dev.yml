@@ -186,6 +186,8 @@ jobs:
           PROJECTS_TOKEN: ${{ secrets.PROJECTS_TOKEN }}
         run: |
           [[ -n "$OUT" ]] || { echo "The architect returned no plan." > "$RUNNER_TEMP/summary.txt"; exit 1; }
+          # The agent's text is posted below: strip comment markers so it can't fake ours.
+          OUT=$(jq -c . <<<"$OUT" | "$S/clean-text.sh")
 
           # Blocking questions: post them, wait for answers in Needs Human (max 2 rounds).
           if [[ "$(jq -r .status <<<"$OUT")" != "ready" ]]; then

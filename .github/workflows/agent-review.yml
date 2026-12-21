@@ -30,9 +30,12 @@ jobs:
       contents: read
       issues: write
       pull-requests: read
+      # write: marks agent/review as pending on the commit under review.
+      statuses: write
     env:
       GH_TOKEN: ${{ github.token }}
       HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -44,6 +47,7 @@ jobs:
           pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=$GITHUB_REPOSITORY_OWNER:$HEAD_BRANCH" \
             --jq '[.[] | select(.draft | not)][0].number // empty')
           [[ -n "$pr" ]] || exit 0
+          bash .github/scripts/set-status.sh "$HEAD_SHA" agent/review pending "Reviewing PR #$pr."
           bash .github/scripts/status.sh "$issue" Review working "CI passed; reviewing PR #$pr."
 
   review:
@@ -167,6 +171,8 @@ jobs:
       issues: write
       pull-requests: write
       actions: write
+      # write: records the review's result on the commit as agent/review.
+      statuses: write
     env:
       GH_TOKEN: ${{ github.token }}
       PROJECT_NUMBER: ${{ vars.PROJECT_NUMBER || '1' }}
@@ -179,10 +185,13 @@ jobs:
       ROUNDS: ${{ needs.review.outputs.rounds }}
       S: /tmp/trusted
     steps:
+      # Scripts and the human-review path list come from master, never from the PR branch.
       - uses: actions/checkout@v7
         with:
-          sparse-checkout: .github/scripts
-      - run: cp -R .github/scripts "$S"
+          sparse-checkout: .github
+      - run: |
+          cp -R .github/scripts "$S"
+          cp .github/human-review-paths.txt "$S/"
 
       - name: Stop quietly if the PR was merged or closed
         id: open
@@ -193,9 +202,12 @@ jobs:
           fi
 
       - name: Act on the verdict
+        id: act
         if: needs.review.result == 'success' && steps.open.outputs.closed != 'true'
         run: |
           [[ -n "$OUT" ]] || { echo "::error::Review agent returned no verdict"; exit 1; }
+          # The agent's text is posted below: strip comment markers so it can't fake ours.
+          OUT=$(jq -c . <<<"$OUT" | "$S/clean-text.sh")
           verdict=$(jq -r .verdict <<<"$OUT")
           new_risk=$(jq -r .risk <<<"$OUT")
           # Risk only goes up.
@@ -203,6 +215,15 @@ jobs:
           round=$((ROUNDS + 1))
           jq '.findings' <<<"$OUT" > "$RUNNER_TEMP/findings.json"
           "$S/post-findings.sh" "$PR" "$HEAD_SHA" "$RUNNER_TEMP/findings.json"
+
+          # The changed files decide too, whatever the agent said: a PR that touches a path
+          # in .github/human-review-paths.txt waits for the project owner.
+          if human=$("$S/changed-files.sh" "$HEAD_SHA" | "$S/human-paths.sh" "$S/human-review-paths.txt"); then
+            new_risk=high
+          else
+            [[ $? -eq 1 ]] || { echo "::error::Couldn't check the changed files against the human-review list"; exit 1; }
+            human=""
+          fi
 
           # Every high-risk PR waits for a human: label both the ticket and the PR.
           if [[ "$new_risk" == "high" ]]; then
@@ -218,8 +239,18 @@ jobs:
           "$S/follow-ups.sh" review "$ISSUE" "$PR" "$RUNNER_TEMP/follow-ups.json"
 
           summary=$(jq -r .summary <<<"$OUT")
-          gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$(printf '<!-- agent:review-round -->\n**Review round %s (risk: %s): %s**\n\n%s' \
-            "$round" "$new_risk" "$verdict" "$summary")" >/dev/null
+          paths=""
+          [[ -z "$human" ]] || paths=$(printf '\n\n**The project owner approves the merge**: this PR changes files on the human-review list (`.github/human-review-paths.txt`):\n%s' \
+            "$(sed 's/.*/- `&`/' <<<"$human")")
+          gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$(printf '<!-- agent:review-round -->\n**Review round %s (risk: %s): %s**\n\n%s%s' \
+            "$round" "$new_risk" "$verdict" "$summary" "$paths")" >/dev/null
+
+          if [[ "$verdict" == "approve" ]]; then
+            "$S/set-status.sh" "$HEAD_SHA" agent/review success "Approved (round $round, risk: $new_risk)."
+          else
+            "$S/set-status.sh" "$HEAD_SHA" agent/review failure "Changes requested (round $round)."
+          fi
+          echo "status=set" >> "$GITHUB_OUTPUT"
 
           if [[ "$verdict" == "approve" ]]; then
             # The card stays in Code Review while the security agent checks this commit.
@@ -236,4 +267,9 @@ jobs:
       # A newer push cancels an older review, so only a real failure stops the loop.
       - name: Stop the loop if the review failed
         if: (failure() || needs.review.result == 'failure') && steps.open.outputs.closed != 'true'
-        run: '"$S/stuck.sh" "$ISSUE" "$PR" "The review run failed before finishing."'
+        env:
+          STATUS_SET: ${{ steps.act.outputs.status }}
+        run: |
+          [[ "$STATUS_SET" == "set" ]] \
+            || "$S/set-status.sh" "$HEAD_SHA" agent/review failure "The review run failed before finishing."
+          "$S/stuck.sh" "$ISSUE" "$PR" "The review run failed before finishing."
