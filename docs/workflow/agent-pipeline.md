@@ -177,5 +177,24 @@ With `risk:high` it would stop twice for the project owner: to add `plan:approve
 | Card didn't move but the run passed | `board.sh` step in the run log | Check `PROJECTS_TOKEN` and that the board has the column names listed in [agent-workflow.md](../agent-workflow.md) |
 | Agent step fails at the start | Run log of the Claude step | `CLAUDE_CODE_OAUTH_TOKEN` expired or missing: run `claude setup-token` again and update the secret |
 
+### Pause all agents
+
+One switch stops every agent workflow (Dev, Design, Review, Security, QA, Requirements and Answers), for example when agents are looping, spending too much, or you need to change something by hand without them reacting. Every job in those seven workflows checks the `AGENTS_PAUSED` repository variable first and skips itself while it is `true`.
+
+**To pause**: on GitHub, open **Settings** > **Secrets and variables** > **Actions** > **Variables** tab > **New repository variable**. Name `AGENTS_PAUSED`, value `true`. Or in a terminal:
+
+```bash
+gh variable set AGENTS_PAUSED --body true
+```
+
+**To resume**: delete the variable, or set it to `false` (`gh variable set AGENTS_PAUSED --body false`).
+
+Good to know:
+
+- Runs already going keep running. To stop one now, open it in the **Actions** tab and click **Cancel workflow**.
+- While paused, events are skipped, not queued: a label added, a comment written or a CI run finished in that time starts nothing, now or later. After resuming, restart what you need: add `agent:go` to the ticket again, re-run the skipped run from the Actions tab, or start the workflow by hand (**Run workflow**).
+- CI, Deploy and Backup don't read the variable and keep working, so PR checks, deploys and the nightly backup go on as usual.
+- `.github/scripts/check-pause.test.sh` fails if a job in one of the seven workflows is missing the check. Run it after adding a job.
+
 ## Agent commands
 Agents run in "don't ask" mode: a command not on their list in the workflow (`--allowedTools`) is blocked. Each prompt repeats that list as "Commands you can run", and every agent follows [`.github/agents/shell-rules.md`](../../.github/agents/shell-rules.md): values come from the prompt, one plain command per call, file tools first, and one blocked command is no reason to stop. When you change an agent's `--allowedTools`, update the "Commands you can run" line in the same prompt.
