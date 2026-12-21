@@ -110,7 +110,10 @@ jobs:
       - name: Post the explanation
         run: |
           [[ -n "$OUT" ]] || { echo "::error::No explanation returned"; exit 1; }
-          text=$(jq -r '.explanations | map("**Question \(.number)**\n\n\(.text)") | join("\n\n")' <<<"$OUT")
+          # Strip comment markers from the agent's text, as .github/scripts/clean-text.sh does
+          # (this job has no checkout), so it can't fake the workflows' own markers.
+          text=$(jq -r 'def clean: if test("<!--|-->") then gsub("<!--|-->"; "") | clean else . end;
+            .explanations | map("**Question \(.number)**\n\n\(.text | tostring | clean)") | join("\n\n")' <<<"$OUT")
           footer='Reply **OK to all**, answer by number, or ask **explain N** again.'
           gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" \
             -f body="$(printf '<!-- agent:plan-explain -->\n%s\n\n---\n%s' "$text" "$footer")" >/dev/null

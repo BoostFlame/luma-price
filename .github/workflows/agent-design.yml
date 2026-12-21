@@ -155,6 +155,8 @@ jobs:
           PROJECTS_TOKEN: ${{ secrets.PROJECTS_TOKEN }}
         run: |
           [[ -n "$OUT" ]] || OUT='{}'
+          # The agent's text is posted below: strip comment markers so it can't fake ours.
+          OUT=$(jq -c . <<<"$OUT" | "$S/clean-text.sh")
           jq -r '.summary // "The design agent returned no result."' <<<"$OUT" > "$RUNNER_TEMP/summary.txt"
           [[ "$(jq -r '.status // ""' <<<"$OUT")" == "done" ]] || exit 1
           sha=$(git ls-remote origin "refs/heads/$BRANCH" | cut -f1)

@@ -115,6 +115,8 @@ jobs:
         run: |
           [[ "$FROM" =~ ^(review|security|qa)$ && "$ISSUE" =~ ^[0-9]+$ && "$PR" =~ ^[0-9]+$ ]] || exit 1
           [[ -n "$OUT" ]] || { echo "::error::The requirements agent returned no answer"; exit 1; }
+          # The agent's text is posted below: strip comment markers so it can't fake ours.
+          OUT=$(jq -c . <<<"$OUT" | "$S/clean-text.sh")
           gh label create follow-up --color C5DEF5 --description "Ticket written by the requirements agent from a review, security or QA finding" --force >/dev/null
           lines=""
           while read -r t; do
