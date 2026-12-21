@@ -2,6 +2,8 @@
 # - "explain 2" (or "explain 1, 3"): the architect explains those questions again with a
 #   concrete example. This doesn't use up a question round.
 # - Any other reply ("OK to all", "2: only Admins"): planning restarts with the answers.
+# Every job checks the AGENTS_PAUSED repository variable: set it to true to pause all agents
+# (docs/workflow/agent-pipeline.md#pause-all-agents).
 name: Agent · Answers
 
 on:
@@ -14,9 +16,11 @@ permissions:
 jobs:
   route:
     if: >-
-      !github.event.issue.pull_request &&
-      github.event.comment.user.type == 'User' &&
-      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+      vars.AGENTS_PAUSED != 'true' && (
+        !github.event.issue.pull_request &&
+        github.event.comment.user.type == 'User' &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -56,7 +60,7 @@ jobs:
 
   explain:
     needs: route
-    if: needs.route.outputs.explain != ''
+    if: vars.AGENTS_PAUSED != 'true' && (needs.route.outputs.explain != '')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -97,6 +101,7 @@ jobs:
         run: bash .github/scripts/show-denials.sh "$EXECUTION_FILE"
 
   post:
+    if: vars.AGENTS_PAUSED != 'true'
     needs: explain
     runs-on: ubuntu-latest
     timeout-minutes: 5

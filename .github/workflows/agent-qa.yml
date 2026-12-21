@@ -2,6 +2,8 @@
 # seed data (never production). Started by the security agent on the commit it passed.
 # Pass: merge (low/medium) or Needs Human (high). Bugs: back to the dev agent.
 # Caps at 2 QA rounds.
+# Every job checks the AGENTS_PAUSED repository variable: set it to true to pause all agents
+# (docs/workflow/agent-pipeline.md#pause-all-agents).
 name: Agent · QA
 
 on:
@@ -36,6 +38,7 @@ jobs:
   # Posts this run's status comment on the ticket. The agent job has a read-only token,
   # so this small job, which runs no PR code and no agent, writes it.
   announce:
+    if: vars.AGENTS_PAUSED != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:
@@ -60,6 +63,7 @@ jobs:
           bash .github/scripts/status.sh "$ISSUE" QA working "Building PR #$PR and testing it like a store worker would."
 
   qa:
+    if: vars.AGENTS_PAUSED != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -186,7 +190,7 @@ jobs:
 
   act:
     needs: qa
-    if: always()
+    if: always() && vars.AGENTS_PAUSED != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

@@ -1,6 +1,8 @@
 # Design agent: for tickets labelled `design`. Makes a clickable phone-size prototype,
 # posts screenshots on the ticket and parks it in Needs Human. A comment on the ticket
 # asks for another round (max 3); the `design:approved` label hands it to the dev agent.
+# Every job checks the AGENTS_PAUSED repository variable: set it to true to pause all agents
+# (docs/workflow/agent-pipeline.md#pause-all-agents).
 name: Agent · Design
 
 on:
@@ -21,13 +23,15 @@ jobs:
     # Start: agent:go on a design ticket. Feedback: a person's comment on a design ticket
     # that isn't approved yet (not on PRs, not from bots).
     if: >-
-      contains(github.event.issue.labels.*.name, 'design') &&
-      !contains(github.event.issue.labels.*.name, 'design:approved') &&
-      (
-        (github.event_name == 'issues' && github.event.label.name == 'agent:go') ||
-        (github.event_name == 'issue_comment' && !github.event.issue.pull_request &&
-         github.event.comment.user.type == 'User' &&
-         contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))
+      vars.AGENTS_PAUSED != 'true' && (
+        contains(github.event.issue.labels.*.name, 'design') &&
+        !contains(github.event.issue.labels.*.name, 'design:approved') &&
+        (
+          (github.event_name == 'issues' && github.event.label.name == 'agent:go') ||
+          (github.event_name == 'issue_comment' && !github.event.issue.pull_request &&
+           github.event.comment.user.type == 'User' &&
+           contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))
+        )
       )
     # Shares the dev agent's group, so a ticket never has two agents on it at once.
     # Set on the job, not the workflow: a run whose `if` is false (any comment or label

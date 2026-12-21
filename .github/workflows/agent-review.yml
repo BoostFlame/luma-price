@@ -1,6 +1,8 @@
 # Review agent: runs when CI passes on an agent branch. Posts findings and sends the
 # ticket back to the dev agent, or approves and starts the security agent on the same
 # commit (which starts QA if it's clean). Caps at 3 review rounds.
+# Every job checks the AGENTS_PAUSED repository variable: set it to true to pause all agents
+# (docs/workflow/agent-pipeline.md#pause-all-agents).
 name: Agent · Review
 
 on:
@@ -21,9 +23,11 @@ jobs:
   # so this small job, which runs no PR code and no agent, writes it.
   announce:
     if: >-
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'pull_request' &&
-      github.event.workflow_run.head_repository.full_name == github.repository
+      vars.AGENTS_PAUSED != 'true' && (
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'pull_request' &&
+        github.event.workflow_run.head_repository.full_name == github.repository
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:
@@ -52,9 +56,11 @@ jobs:
 
   review:
     if: >-
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'pull_request' &&
-      github.event.workflow_run.head_repository.full_name == github.repository
+      vars.AGENTS_PAUSED != 'true' && (
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'pull_request' &&
+        github.event.workflow_run.head_repository.full_name == github.repository
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -163,7 +169,7 @@ jobs:
 
   act:
     needs: review
-    if: always() && needs.review.outputs.skip == 'false'
+    if: always() && vars.AGENTS_PAUSED != 'true' && (needs.review.outputs.skip == 'false')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

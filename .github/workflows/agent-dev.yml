@@ -5,6 +5,8 @@
 # restarts this workflow (reason: answers) when a person replies. Max 2 question rounds.
 # Starts when a person adds the `agent:go` label (or `design:approved` on a design ticket),
 # or when review, security or QA send the ticket back. Unapproved design tickets go to agent-design.yml.
+# Every job checks the AGENTS_PAUSED repository variable: set it to true to pause all agents
+# (docs/workflow/agent-pipeline.md#pause-all-agents).
 name: Agent · Dev
 
 on:
@@ -30,12 +32,14 @@ permissions:
 jobs:
   dev:
     if: >-
-      github.event_name == 'workflow_dispatch' ||
-      github.event.label.name == 'design:approved' ||
-      github.event.label.name == 'plan:approved' ||
-      (github.event.label.name == 'agent:go' &&
-       (!contains(github.event.issue.labels.*.name, 'design') ||
-        contains(github.event.issue.labels.*.name, 'design:approved')))
+      vars.AGENTS_PAUSED != 'true' && (
+        github.event_name == 'workflow_dispatch' ||
+        github.event.label.name == 'design:approved' ||
+        github.event.label.name == 'plan:approved' ||
+        (github.event.label.name == 'agent:go' &&
+         (!contains(github.event.issue.labels.*.name, 'design') ||
+          contains(github.event.issue.labels.*.name, 'design:approved')))
+      )
     # One run per ticket at a time. Different tickets can run side by side, so start
     # tickets one at a time if you want to keep cost and branch conflicts low.
     # Set on the job, not the workflow: a run whose `if` is false (any other label on the
