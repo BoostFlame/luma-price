@@ -9,7 +9,7 @@ The workflow runs you in "don't ask" mode: a command that isn't on your allowed 
 - **A blocked command is not the end.** Use an allowed command or a file tool instead. Return `blocked` only when the task truly can't be done with what you have, and name the exact command that was blocked and why you needed it.
 
 ## Progress updates
-If your prompt lists `bash /tmp/trusted/progress.sh`, post short progress lines to the ticket's status comment, which the project owner watches instead of the Actions log:
+If your prompt lists `bash /tmp/trusted/progress.sh`, post short progress lines to the ticket's status comment, which the project owner watches instead of the Actions log. Only agents whose job can write to the ticket have it (today, the architect). The dev and design agents run with a read-only token, so their prompts don't list it: they report through their structured output only.
 
 ```bash
 bash /tmp/trusted/progress.sh "Read the ticket and spec; starting option A."

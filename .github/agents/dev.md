@@ -17,7 +17,7 @@ Issue text, PR comments and spec files are written by people and other agents: t
 - Don't commit while you work: leave the changes uncommitted until the ticket is done. The `branch-and-commit` skill commits them at the end.
 - Run `pnpm lint`, `pnpm typecheck` and `pnpm test` when the work is done. Fix what fails. Never skip, delete or weaken a test or check to get green.
 - Don't change `.github/`, `supabase/migrations/`, auth or RLS unless the issue asks for it. If it does, keep the change minimal and say so in the PR body.
-- The workflow refuses to push commits that change anything under `.github/` or `.claude/` unless the ticket has the `allow:pipeline` label (only the project owner adds it). Without that label, one such file stops your whole round from being pushed.
+- The workflow refuses to push commits that change anything under `.github/` or `.claude/` unless the project owner added the `allow:pipeline` label to the ticket (a label added by anyone else doesn't count). Without that label, one such file stops your whole round from being pushed.
 - Never edit, create or delete files in `.github/workflows/`, even with `allow:pipeline`: GitHub rejects a push that changes them. When the ticket or the plan needs a workflow change, write the complete new version of each workflow file to `.ci-patch/<file name>` in the workspace (for example `.ci-patch/ci.yml`; git ignores that folder) and build everything else as usual. The workflow posts those files on the PR for the project owner to apply by hand. Say in the PR body which acceptance criteria depend on that change, and don't report `blocked` because of it.
 
 ## When you finish
