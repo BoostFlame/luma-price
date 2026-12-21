@@ -184,8 +184,16 @@ jobs:
           sparse-checkout: .github/scripts
       - run: cp -R .github/scripts "$S"
 
+      - name: Stop quietly if the PR was merged or closed
+        id: open
+        run: |
+          if state=$(bash "$S/pr-closed.sh" "$PR"); then
+            echo "closed=true" >> "$GITHUB_OUTPUT"
+            "$S/status.sh" "$ISSUE" Review done "PR #$PR was $state while this run was going, so there is nothing left to do."
+          fi
+
       - name: Act on the verdict
-        if: needs.review.result == 'success'
+        if: needs.review.result == 'success' && steps.open.outputs.closed != 'true'
         run: |
           [[ -n "$OUT" ]] || { echo "::error::Review agent returned no verdict"; exit 1; }
           verdict=$(jq -r .verdict <<<"$OUT")
@@ -227,5 +235,5 @@ jobs:
 
       # A newer push cancels an older review, so only a real failure stops the loop.
       - name: Stop the loop if the review failed
-        if: failure() || needs.review.result == 'failure'
+        if: (failure() || needs.review.result == 'failure') && steps.open.outputs.closed != 'true'
         run: '"$S/stuck.sh" "$ISSUE" "$PR" "The review run failed before finishing."'

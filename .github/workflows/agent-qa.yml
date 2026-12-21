@@ -205,8 +205,16 @@ jobs:
           sparse-checkout: .github/scripts
       - run: cp -R .github/scripts "$S"
 
+      - name: Stop quietly if the PR was merged or closed
+        id: open
+        run: |
+          if state=$(bash "$S/pr-closed.sh" "$PR"); then
+            echo "closed=true" >> "$GITHUB_OUTPUT"
+            "$S/status.sh" "$ISSUE" QA done "PR #$PR was $state while this run was going, so there is nothing left to do."
+          fi
+
       - name: Act on the verdict
-        if: needs.qa.result == 'success'
+        if: needs.qa.result == 'success' && steps.open.outputs.closed != 'true'
         run: |
           [[ "$PR" =~ ^[0-9]+$ && "$ISSUE" =~ ^[0-9]+$ ]] || exit 1
           [[ -n "$OUT" ]] || { echo "::error::QA agent returned no verdict"; exit 1; }
@@ -283,7 +291,7 @@ jobs:
           fi
 
       - name: Stop the loop if QA failed
-        if: failure() || needs.qa.result == 'failure'
+        if: (failure() || needs.qa.result == 'failure') && steps.open.outputs.closed != 'true'
         run: |
           [[ "$PR" =~ ^[0-9]+$ && "$ISSUE" =~ ^[0-9]+$ ]] || exit 1
           "$S/stuck.sh" "$ISSUE" "$PR" "The QA run failed before finishing (build, app start or agent)."

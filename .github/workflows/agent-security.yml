@@ -68,7 +68,12 @@ jobs:
         id: check
         run: |
           [[ "$PR" =~ ^[0-9]+$ && "$ISSUE" =~ ^[0-9]+$ && "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Bad input"; exit 1; }
-          head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha)
+          read -r state head < <(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '"\(.state) \(.head.sha)"')
+          # A merged or closed PR needs no security check (no checkout yet, so no scripts here).
+          if [[ "$state" != "open" ]]; then
+            echo "PR #$PR is no longer open; nothing to check."
+            echo "current=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
           # A newer push starts its own CI, review and security run, so this one stops quietly.
           if [[ "$head" != "$SHA" ]]; then
             echo "PR moved on from $SHA to $head; the newer run will check it."
@@ -259,8 +264,16 @@ jobs:
           sparse-checkout: .github/scripts
       - run: cp -R .github/scripts "$S"
 
+      - name: Stop quietly if the PR was merged or closed
+        id: open
+        run: |
+          if state=$(bash "$S/pr-closed.sh" "$PR"); then
+            echo "closed=true" >> "$GITHUB_OUTPUT"
+            "$S/status.sh" "$ISSUE" Security done "PR #$PR was $state while this run was going, so there is nothing left to do."
+          fi
+
       - name: Act on the verdict
-        if: needs.security.result == 'success'
+        if: needs.security.result == 'success' && steps.open.outputs.closed != 'true'
         run: |
           [[ "$PR" =~ ^[0-9]+$ && "$ISSUE" =~ ^[0-9]+$ && "$SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
           [[ -n "$OUT" ]] || { echo "::error::Security agent returned no verdict"; exit 1; }
@@ -309,7 +322,7 @@ jobs:
           fi
 
       - name: Stop the loop if the security check failed
-        if: failure() || needs.scan.result == 'failure' || needs.security.result == 'failure'
+        if: (failure() || needs.scan.result == 'failure' || needs.security.result == 'failure') && steps.open.outputs.closed != 'true'
         run: |
           [[ "$PR" =~ ^[0-9]+$ && "$ISSUE" =~ ^[0-9]+$ ]] || exit 1
           "$S/stuck.sh" "$ISSUE" "$PR" "The security run failed before finishing."
