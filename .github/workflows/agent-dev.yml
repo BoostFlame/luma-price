@@ -486,13 +486,6 @@ jobs:
             fi
           fi
 
-          # After an approved design, the draft PR is marked ready first, so the push starts review.
-          if [[ "$push" == true && "$finished" == true && "$REASON" == "design" && -n "$pr" ]]; then
-            if [[ "$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq .draft)" == "true" ]]; then
-              gh pr ready "$pr" --repo "$GITHUB_REPOSITORY"
-            fi
-          fi
-
           pushed=""
           if [[ "$push" == true ]]; then
             set +e
@@ -500,7 +493,16 @@ jobs:
             code=$?
             set -e
             case "$code" in
-              0) echo "Pushed $pushed to $BRANCH." ;;
+              0)
+                echo "Pushed $pushed to $BRANCH."
+                # After an approved design, the draft PR is marked ready only once the build
+                # is pushed, so a refused push never leaves a ready PR with nothing new. CI
+                # takes minutes, so the PR is ready before review checks for a draft.
+                if [[ "$finished" == true && "$REASON" == "design" && -n "$pr" \
+                    && "$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq .draft)" == "true" ]]; then
+                  gh pr ready "$pr" --repo "$GITHUB_REPOSITORY"
+                fi
+                ;;
               3) pushed="" ;;
               *)
                 pushed="" finished=false
