@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # Post findings from the review or security agent's structured output as one PR review
 # with inline comments. Falls back to a single comment if GitHub rejects a line.
+# Comment markers are stripped from the agent's text (clean-text.sh).
 # Usage: post-findings.sh <pr-number> <head-sha> <findings-json-file> [agent name]
 set -euo pipefail
-pr="$1"; sha="$2"; file="$3"; agent="${4:-Review agent}"
+pr="$1"; sha="$2"; agent="${4:-Review agent}"
+file=$(mktemp); trap 'rm -f "$file"' EXIT
+jq -c . "$3" | "$(dirname "$0")/clean-text.sh" > "$file"
 count=$(jq 'length' "$file")
 [[ "$count" -gt 0 ]] || exit 0
 

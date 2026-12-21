@@ -3,7 +3,8 @@
 # answered, and resolve the agent threads it fixed. A person's thread gets the reply but
 # stays open for that person to resolve. Only threads in the saved file (open when the dev
 # agent started) can be touched, so the agent can't reply to or resolve anything else.
-# Never fails the job: a reply or resolve GitHub rejects is a warning.
+# Never fails the job: a reply or resolve GitHub rejects is a warning. Comment markers are
+# stripped from the agent's replies (clean-text.sh).
 # Usage: reply-threads.sh <pr-number> <threads-json> <replies-json> <commit-sha>
 set -uo pipefail
 pr="$1"; threads="$2"; replies="$3"; sha="${4:0:7}"
@@ -26,7 +27,7 @@ while IFS= read -r row; do
   else
     lead="**Dev agent:** not changed."
   fi
-  body=$(printf '<!-- agent:dev-reply -->\n%s %s' "$lead" "$(jq -r .reply <<<"$row")")
+  body=$(printf '<!-- agent:dev-reply -->\n%s %s' "$lead" "$(jq -r .reply <<<"$row" | "$(dirname "$0")/clean-text.sh")")
   if ! gh api -X POST "repos/$GITHUB_REPOSITORY/pulls/$pr/comments/$cid/replies" -f body="$body" >/dev/null; then
     echo "::warning::Couldn't reply to review comment $cid."
     continue
