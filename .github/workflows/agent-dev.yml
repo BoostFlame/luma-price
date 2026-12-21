@@ -148,6 +148,10 @@ jobs:
             "$S/status.sh" "$ISSUE" Dev working "The dev agent is starting (risk: $risk)."
           fi
 
+      - name: Install Claude Code
+        if: steps.plan.outputs.need == 'true'
+        run: npm install --global --prefix "$RUNNER_TEMP/claude-code" --no-audit --no-fund @anthropic-ai/claude-code@2.1.354
+
       - name: Architect agent
         id: architect
         if: steps.plan.outputs.need == 'true'
@@ -156,6 +160,7 @@ jobs:
           AGENT_NAME: Dev
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          path_to_claude_code_executable: ${{ runner.temp }}/claude-code/bin/claude
           # Read-only token: the architect can't push, comment or merge.
           github_token: ${{ github.token }}
           allowed_bots: github-actions
@@ -240,6 +245,10 @@ jobs:
             "$S/status.sh" "$ISSUE" Dev working "The plan is posted below; the dev agent is building it."
           fi
 
+      - name: Install Claude Code
+        if: steps.post_plan.outputs.wait != 'true'
+        run: npm install --global --prefix "$RUNNER_TEMP/claude-code" --no-audit --no-fund @anthropic-ai/claude-code@2.1.354
+
       - name: Dev agent
         id: claude
         if: steps.post_plan.outputs.wait != 'true'
@@ -251,6 +260,7 @@ jobs:
           AGENT_NAME: Dev
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          path_to_claude_code_executable: ${{ runner.temp }}/claude-code/bin/claude
           # Review, security and QA restart this workflow through workflow_dispatch.
           allowed_bots: github-actions
           prompt: |

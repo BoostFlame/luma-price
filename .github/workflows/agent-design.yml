@@ -118,6 +118,10 @@ jobs:
         run: |
           "$S/issue-context.sh" "$ISSUE" /tmp/issue/issue.md
 
+      - name: Install Claude Code
+        if: steps.round.outputs.skip == 'false'
+        run: npm install --global --prefix "$RUNNER_TEMP/claude-code" --no-audit --no-fund @anthropic-ai/claude-code@2.1.354
+
       - name: Design agent
         id: claude
         if: steps.round.outputs.skip == 'false'
@@ -129,6 +133,7 @@ jobs:
           AGENT_NAME: Design
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          path_to_claude_code_executable: ${{ runner.temp }}/claude-code/bin/claude
           prompt: |
             Follow /tmp/trusted/agents/design.md.
             Also follow the shell rules in /tmp/trusted/agents/shell-rules.md.

@@ -134,6 +134,10 @@ jobs:
           mkdir -p /tmp/pr
           "$S/review-threads.sh" "$PR" /tmp/pr/threads.json || echo '[]' > /tmp/pr/threads.json
 
+      - name: Install Claude Code
+        if: steps.ticket.outputs.skip == 'false'
+        run: npm install --global --prefix "$RUNNER_TEMP/claude-code" --no-audit --no-fund @anthropic-ai/claude-code@2.1.354
+
       - name: Review agent
         id: claude
         if: steps.ticket.outputs.skip == 'false'
@@ -143,6 +147,7 @@ jobs:
           RISK: ${{ steps.ticket.outputs.risk }}
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          path_to_claude_code_executable: ${{ runner.temp }}/claude-code/bin/claude
           # Read-only token: the review agent can't push, comment or merge.
           github_token: ${{ github.token }}
           # CI on agent branches is started by the Claude app's pushes.

@@ -215,6 +215,9 @@ jobs:
           mkdir -p /tmp/pr
           "$S/review-threads.sh" "$PR" /tmp/pr/threads.json || echo '[]' > /tmp/pr/threads.json
 
+      - name: Install Claude Code
+        run: npm install --global --prefix "$RUNNER_TEMP/claude-code" --no-audit --no-fund @anthropic-ai/claude-code@2.1.354
+
       - name: Security agent
         id: claude
         uses: anthropics/claude-code-action@v1
@@ -222,6 +225,7 @@ jobs:
           ISSUE: ${{ inputs.issue }}
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          path_to_claude_code_executable: ${{ runner.temp }}/claude-code/bin/claude
           # Read-only token: the security agent can't push, comment or merge.
           github_token: ${{ github.token }}
           # Started by the review workflow through workflow_dispatch.
