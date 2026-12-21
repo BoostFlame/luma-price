@@ -1,0 +1,119 @@
+# Backup: exports the production database every night, because the free Supabase plan
+# keeps no backups. Roles, schema and data are dumped as three SQL files with the pinned
+# Supabase CLI, packed and encrypted with the BACKUP_PASSPHRASE secret before they leave
+# the job, and kept as a run artifact for 30 days. Also runs by hand: Actions > Backup >
+# Run workflow.
+#
+# - This job holds the database URL, so it must never use `.github/scripts/` or
+#   `.github/actions/` (agents can change those files, but not this one) and must never
+#   install the app's packages. It checks out only `supabase/`, for the CLI's settings.
+# - Only the encrypted file is uploaded; the plain SQL files are deleted in the job.
+# How to set it up, download, decrypt and restore a backup: docs/operations/backups.md
+name: Backup
+
+on:
+  schedule:
+    # 07:17 UTC is 03:17 in Bolivia (UTC-4, no daylight saving): the store is closed.
+    - cron: "17 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+env:
+  # Must match SUPABASE_CLI_VERSION in deploy.yml: the exact Supabase CLI version in
+  # pnpm-lock.yaml (deploy.yml's lint job checks they match).
+  SUPABASE_CLI_VERSION: 3.7.0
+
+jobs:
+  backup:
+    name: Back up the production database
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check backup secrets
+        # Only tests whether each secret is set; never prints a value.
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          missing=""
+          [ -z "$SUPABASE_DB_URL" ] && missing="$missing SUPABASE_DB_URL"
+          [ -z "$BACKUP_PASSPHRASE" ] && missing="$missing BACKUP_PASSPHRASE"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repository secrets:$missing. Nothing was backed up. See docs/operations/backups.md (one-time setup)."
+            exit 1
+          fi
+
+      # Only the project's Supabase settings (they pick the Postgres version for the
+      # dump). No app code runs in this job.
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: supabase
+          persist-credentials: false
+
+      # Only the pinned Supabase CLI: no app packages run in the job that holds the
+      # database password.
+      - uses: supabase/setup-cli@v1
+        with:
+          version: ${{ env.SUPABASE_CLI_VERSION }}
+
+      - name: Export roles, schema and data
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          dir="$RUNNER_TEMP/backup"
+          mkdir -p "$dir"
+          supabase db dump --remote="$SUPABASE_DB_URL" -f "$dir/roles.sql" --role-only
+          supabase db dump --remote="$SUPABASE_DB_URL" -f "$dir/schema.sql"
+          supabase db dump --remote="$SUPABASE_DB_URL" -f "$dir/data.sql" --use-copy --data-only
+          for f in roles.sql schema.sql data.sql; do
+            if [ ! -s "$dir/$f" ]; then
+              echo "::error::$f is empty; the backup is incomplete and nothing was uploaded."
+              exit 1
+            fi
+          done
+
+      - name: Pack and encrypt
+        id: pack
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          dir="$RUNNER_TEMP/backup"
+          stamp=$(date -u +%Y-%m-%d)
+          name="luma-price-db-$stamp.tar.gz.gpg"
+          tar -czf "$dir/backup.tar.gz" -C "$dir" roles.sql schema.sql data.sql
+          # The passphrase goes in on stdin, never on the command line.
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback \
+            --symmetric --cipher-algo AES256 --passphrase-fd 0 \
+            --output "$RUNNER_TEMP/$name" "$dir/backup.tar.gz"
+          # Nothing unencrypted is left behind.
+          rm -rf "$dir"
+          {
+            echo "stamp=$stamp"
+            echo "name=$name"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: db-backup-${{ steps.pack.outputs.stamp }}-run-${{ github.run_id }}
+          path: ${{ runner.temp }}/${{ steps.pack.outputs.name }}
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Summary
+        env:
+          NAME: ${{ steps.pack.outputs.name }}
+        run: |
+          size=$(du -h "$RUNNER_TEMP/$NAME" | cut -f1)
+          {
+            echo "## Database backup"
+            echo
+            echo "- File: \`$NAME\` ($size), encrypted with \`BACKUP_PASSPHRASE\`"
+            echo "- Kept for 30 days under **Artifacts** on this run."
+            echo "- How to open or restore it: docs/operations/backups.md"
+          } >> "$GITHUB_STEP_SUMMARY"
