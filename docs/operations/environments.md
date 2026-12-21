@@ -33,6 +33,7 @@ Rules for the secret key:
 | Preview | Vercel > Project > Settings > Environment Variables, scope "Preview", with the dev project's values. |
 | Production | Same page, scope "Production", with the production project's values. |
 | Deploy (GitHub Actions) | Repository secrets `SUPABASE_DB_URL`, `VERCEL_TOKEN`, `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`, used only by the Deploy workflow. See [Deploys](deploy.md). |
+| Backup (GitHub Actions) | Repository secret `BACKUP_PASSPHRASE`, which encrypts each backup, plus the same `SUPABASE_DB_URL` as Deploy. Used only by the Backup workflow. Keep a copy of the passphrase outside GitHub. See [Backups](backups.md). |
 
 ## To do for the project owner
 
@@ -41,7 +42,8 @@ The app works locally without these. Before previews and production can use a da
 1. Create two Supabase projects (free plan) at https://supabase.com: one for dev, one for production. Pick a region close to Bolivia (for example São Paulo).
 2. For each, open Project Settings > API and copy the Project URL, the anon key and the service-role key.
 3. Add them in Vercel as described above: dev values for Preview, production values for Production.
-4. Never paste these keys, `SUPABASE_DB_URL` or `VERCEL_TOKEN` in an issue, PR, chat or file in the repo. If one leaks, rotate it (Supabase: Project Settings > API or Database; Vercel: Account Settings > Tokens) and update Vercel and the GitHub secret.
+4. Never paste these keys, `SUPABASE_DB_URL`, `BACKUP_PASSPHRASE` or `VERCEL_TOKEN` in an issue, PR, chat or file in the repo. If one leaks, rotate it (Supabase: Project Settings > API or Database; Vercel: Account Settings > Tokens) and update Vercel and the GitHub secret.
 5. Do the one-time deploy setup in [Deploys](deploy.md) (the four GitHub repository secrets).
+6. Do the one-time backup setup in [Backups](backups.md) (the `BACKUP_PASSPHRASE` secret).
 
-Database changes reach production only when the project owner runs the Deploy workflow (see [Deploys](deploy.md)). The daily keep-alive and the nightly backup are separate tickets; their docs will go in this folder.
+Database changes reach production only when the project owner runs the Deploy workflow (see [Deploys](deploy.md)). The nightly backup is described in [Backups](backups.md). The daily keep-alive is a separate ticket; its doc will go in this folder.

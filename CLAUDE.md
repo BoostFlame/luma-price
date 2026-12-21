@@ -49,7 +49,7 @@ Add a dependency only when it removes real work; say why in the PR.
 
 ## Operations
 - **Keep-alive**: daily GitHub Actions ping so the free Supabase project never pauses (it pauses after 7 idle days).
-- **Backups**: nightly database export from GitHub Actions (free tier has no backups).
+- **Backups**: nightly encrypted database export from GitHub Actions, kept 30 days (free tier has no backups). See `docs/operations/backups.md`.
 
 ## Coding rules
 - **Money**: store prices as integer minor units (centavos) in Postgres `integer`/`bigint`; never floats. Format with `Intl.NumberFormat` using the currency setting.
