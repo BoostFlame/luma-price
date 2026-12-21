@@ -1,12 +1,12 @@
 ---
 name: branch-and-commit
-description: Names the ticket branch and turns finished, uncommitted work into small, buildable commits, then pushes. Use it once the code and tests for a LumaPrice ticket are done and pnpm lint, typecheck and test pass, before opening or updating the PR. The dev agent calls it on every round (new ticket and rework).
-allowed-tools: Bash(bash .claude/skills/branch-and-commit/scripts/branch-name.sh:*), Bash(bash .claude/skills/branch-and-commit/scripts/verify-commits.sh:*), Bash(git status:*), Bash(git diff:*), Bash(git add:*), Bash(git restore --staged:*), Bash(git reset --soft:*), Bash(git commit:*), Bash(git log:*), Bash(git show:*), Bash(git push:*), Bash(gh issue view:*)
+description: Names the ticket branch and turns finished, uncommitted work into small, buildable commits. Working locally it then pushes; in the board workflow it stops after the commit check, because the workflow pushes. Use it once the code and tests for a LumaPrice ticket are done and pnpm lint, typecheck and test pass, before opening or updating the PR. The dev agent calls it on every round (new ticket and rework).
+allowed-tools: Bash(bash .claude/skills/branch-and-commit/scripts/branch-name.sh:*), Bash(bash .claude/skills/branch-and-commit/scripts/verify-commits.sh:*), Bash(git status:*), Bash(git diff:*), Bash(git add:*), Bash(git restore --staged:*), Bash(git reset --soft:*), Bash(git commit:*), Bash(git log:*), Bash(git show:*), Bash(gh issue view:*)
 ---
 
 # Branch and commit
 
-You finished a ticket: the code and its tests are written and `pnpm lint`, `pnpm typecheck` and `pnpm test` pass, but nothing is committed yet. This skill names the branch, splits the changes into commits, checks them and pushes.
+You finished a ticket: the code and its tests are written and `pnpm lint`, `pnpm typecheck` and `pnpm test` pass, but nothing is committed yet. This skill names the branch, splits the changes into commits and checks them. Working locally, it then pushes; in the board workflow it doesn't (step 5).
 
 You need: the issue number and the branch the workflow checked out, both in your prompt. Below they are written `<issue>` and `<branch>`: type the values, never `$VARIABLES`, and run one plain command per call (no pipes or `&&`).
 
@@ -32,7 +32,7 @@ bash .claude/skills/branch-and-commit/scripts/branch-name.sh <issue> "<title>" "
 
 - If it prints `<branch>`, carry on.
 - If it differs, the branch was created earlier (an older naming rule, or the ticket's title or labels changed since). **Keep `<branch>`**: renaming a pushed branch breaks the open PR and the review and QA agents. Mention the difference in your summary.
-- Never create, switch, rename or delete branches yourself. You only push to `<branch>`.
+- Never create, switch, rename or delete branches yourself. Your commits only ever go to `<branch>`.
 
 ## 2. Plan the commits
 
@@ -91,9 +91,13 @@ git reset --soft <base the script printed>   # keeps every change, undoes only t
 git restore --staged .
 ```
 
-Fix the code or the grouping, run `pnpm lint`, `pnpm typecheck` and `pnpm test` again if you changed code, and go back to step 3. Never push commits that fail this check.
+Fix the code or the grouping, run `pnpm lint`, `pnpm typecheck` and `pnpm test` again if you changed code, and go back to step 3. Never leave or push commits that fail this check.
 
-## 5. Push
+## 5. Push (only when working locally)
+
+In the board workflow (your prompt says the workflow pushes), stop after `verify-commits.sh` passes: don't push. The workflow checks your commits and pushes them to `<branch>` after you finish.
+
+Working locally, push with:
 
 ```bash
 git push origin HEAD:<branch>
@@ -103,4 +107,4 @@ Never force-push and never push to `master`.
 
 ## Rework rounds
 
-When review, security or QA send the ticket back, the earlier commits are already pushed. Apply the same rules to this round's new commits only: a file fixed now may also be in an earlier round's commit, but only once in this round. Use `fix(#<issue>): …` for fixes to findings.
+When review, security or QA send the ticket back, the earlier commits are already on `<branch>`. Apply the same rules to this round's new commits only: a file fixed now may also be in an earlier round's commit, but only once in this round. Use `fix(#<issue>): …` for fixes to findings.
