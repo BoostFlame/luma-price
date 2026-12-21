@@ -67,7 +67,7 @@ Only the GitHub account that owns the repo (the project owner). The workflow che
 
 One gap remains: anything holding one of the project owner's personal tokens with `repo` access can start a run as them. Today that's `PROJECTS_TOKEN`, which only plain board steps get, never an agent step. Keep it that way.
 
-Repository secrets can be read by any workflow file on any branch. They stay safe because only the project owner can change workflow files: the agents' push token has no Workflows permission, and Dependabot PRs don't get Actions secrets.
+Repository secrets can be read by any workflow file on any branch. They stay safe because only the project owner can change workflow files: the agents' push token has no Workflows permission and is used only by the publish jobs that check an agent's commits, and Dependabot PRs don't get Actions secrets.
 
 ## Previews
 

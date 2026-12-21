@@ -1,10 +1,20 @@
-# Dev agent: implements a ticket, pushes its branch, opens the PR, moves the card to Code Review.
+# Dev agent: implements a ticket and commits it. A separate `publish` job pushes the
+# commits, opens or updates the PR and moves the card to Code Review.
 # On medium and high-risk tickets an architect agent first posts an implementation plan on
 # the ticket; high-risk plans wait in Needs Human until a person adds `plan:approved`.
 # If the architect has blocking questions, it posts them and waits; agent-answers.yml
 # restarts this workflow (reason: answers) when a person replies. Max 2 question rounds.
 # Starts when a person adds the `agent:go` label (or `design:approved` on a design ticket),
 # or when review, security or QA send the ticket back. Unapproved design tickets go to agent-design.yml.
+#
+# Trust: GitHub-hosted runners give a job passwordless sudo, and the dev agent can run
+# package scripts, so its job gets nothing worth stealing. Three jobs:
+# - prepare: starts the ticket, picks the branch, runs the architect (read-only tools, no
+#   code runs) and posts the plan. It can write issues and use the board token.
+# - dev: the dev agent. Read-only GitHub token, no push token, no secret but the Claude
+#   key. Its commits leave only as a git bundle artifact.
+# - publish: a fresh runner with master's scripts checks the bundle (agent-push.sh), is
+#   the only job that can push, and posts everything on GitHub.
 # Every job checks the AGENTS_PAUSED repository variable: set it to true to pause all agents
 # (docs/workflow/agent-pipeline.md#pause-all-agents).
 name: Agent · Dev
@@ -23,14 +33,11 @@ on:
         default: new
 
 permissions:
-  # write: the agent pushes its commits to the ticket's branch.
-  contents: write
-  issues: write
-  pull-requests: write
-  id-token: write
+  contents: read
 
 jobs:
-  dev:
+  # Everything before the dev agent that writes to GitHub or moves the board.
+  prepare:
     if: >-
       vars.AGENTS_PAUSED != 'true' && (
         github.event_name == 'workflow_dispatch' ||
@@ -40,15 +47,22 @@ jobs:
          (!contains(github.event.issue.labels.*.name, 'design') ||
           contains(github.event.issue.labels.*.name, 'design:approved')))
       )
-    # One run per ticket at a time. Different tickets can run side by side, so start
-    # tickets one at a time if you want to keep cost and branch conflicts low.
-    # Set on the job, not the workflow: a run whose `if` is false (any other label on the
-    # ticket) then never joins the queue, so it can't push out a waiting run.
+    # Quick, but two starts for one ticket must not post two plans.
     concurrency:
-      group: agent-dev-${{ inputs.issue || github.event.issue.number }}
+      group: agent-prepare-${{ inputs.issue || github.event.issue.number }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    outputs:
+      branch: ${{ steps.branch.outputs.name }}
+      pr: ${{ steps.branch.outputs.pr }}
+      reason: ${{ steps.branch.outputs.reason }}
+      risk: ${{ steps.plan.outputs.risk }}
+      wait: ${{ steps.post_plan.outputs.wait }}
     env:
       ISSUE: ${{ inputs.issue || github.event.issue.number }}
       REASON: ${{ inputs.reason || (github.event.label.name == 'design:approved' && 'design') || (github.event.label.name == 'plan:approved' && 'plan') || 'new' }}
@@ -56,14 +70,11 @@ jobs:
       PROJECT_NUMBER: ${{ vars.PROJECT_NUMBER || '1' }}
       S: /tmp/trusted
     steps:
+      # The architect reads the branch's code; no token is left in .git/config.
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-          # The agent's `git push` uses this token. GitHub holds CI on pushes made with
-          # the default Actions token until a person approves the run, so review never
-          # starts. AGENT_PUSH_TOKEN (fine-grained: this repo only, Contents and Pull
-          # requests read/write) makes CI start on its own. Falls back to the default.
-          token: ${{ secrets.AGENT_PUSH_TOKEN || github.token }}
+          persist-credentials: false
       # Keep master's scripts and prompts: the PR branch can't change what runs with secrets.
       - run: |
           cp -R .github/scripts "$S"
@@ -75,6 +86,7 @@ jobs:
           PROJECTS_TOKEN: ${{ secrets.PROJECTS_TOKEN }}
         run: |
           [[ "$ISSUE" =~ ^[0-9]+$ ]] || { echo "::error::Bad issue number"; exit 1; }
+          [[ "$REASON" =~ ^(new|design|plan|answers|review|security|qa)$ ]] || { echo "::error::Bad reason"; exit 1; }
           if [[ "$GITHUB_EVENT_NAME" == "issues" ]]; then
             # Clear the start label so it can be used again, and any earlier stop.
             [[ "$REASON" == "new" ]] && gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$ISSUE/labels/agent:go" || true
@@ -88,13 +100,17 @@ jobs:
         run: |
           pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" \
             --jq "[.[] | select(.head.ref | test(\"^(feature|enhancement|bug|hotfix|feat|fix)/${ISSUE}-\"))][0].number // empty")
-          existing=$(git ls-remote --heads origin | sed 's|.*refs/heads/||' \
+          existing=$(git branch -r --format='%(refname:lstrip=3)' \
             | grep -E "^(feature|enhancement|bug|hotfix|feat|fix)/${ISSUE}-" | head -1 || true)
+          reason="$REASON"
           if [[ -n "$existing" ]]; then
             branch="$existing"
             git checkout "$branch"
             # The ticket was started before: a restart picks up where it stopped.
-            [[ -n "$pr" && "$REASON" == "new" ]] && echo "REASON=resume" >> "$GITHUB_ENV"
+            if [[ -n "$pr" && "$REASON" == "new" ]]; then
+              reason=resume
+              echo "REASON=resume" >> "$GITHUB_ENV"
+            fi
           else
             # Same rule the branch-and-commit skill checks: <type>/<issue>-<short-title>.
             title=$(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" --jq .title)
@@ -102,33 +118,13 @@ jobs:
             branch=$(bash "$S/skills/branch-and-commit/scripts/branch-name.sh" "$ISSUE" "$title" "$labels")
             git checkout -b "$branch"
           fi
-          # A branch started before the skill existed doesn't have it: add master's copy,
-          # hidden from git so it never ends up in the agent's commits.
-          if [[ ! -f .claude/skills/branch-and-commit/SKILL.md ]]; then
-            mkdir -p .claude/skills
-            cp -R "$S/skills/branch-and-commit" .claude/skills/
-            echo ".claude/skills/branch-and-commit/" >> .git/info/exclude
-          fi
-          # Workflow files the agent can't push go here; the result step posts them on the PR.
-          echo ".ci-patch/" >> .git/info/exclude
-          { echo "name=$branch"; echo "pr=$pr"; } >> "$GITHUB_OUTPUT"
-
-      - uses: ./.github/actions/setup
-        if: hashFiles('.github/actions/setup/action.yml') != ''
+          { echo "name=$branch"; echo "pr=$pr"; echo "reason=$reason"; } >> "$GITHUB_OUTPUT"
 
       - name: Save the issue for the agent
         run: |
           "$S/issue-context.sh" "$ISSUE" /tmp/issue/issue.md
 
       # Rework rounds: the open review and security threads, so the agent can answer each one.
-      - name: Save the PR's review threads for the agent
-        if: steps.branch.outputs.pr != ''
-        env:
-          PR: ${{ steps.branch.outputs.pr }}
-        run: |
-          mkdir -p /tmp/pr
-          "$S/review-threads.sh" "$PR" /tmp/pr/threads.json || echo '[]' > /tmp/pr/threads.json
-
       - name: Decide whether the architect plans first
         id: plan
         run: |
@@ -240,35 +236,123 @@ jobs:
             "$S/status.sh" "$ISSUE" Dev working "The plan is posted below; the dev agent is building it."
           fi
 
+      - name: Stop the loop if preparing failed
+        if: failure() || cancelled()
+        env:
+          PROJECTS_TOKEN: ${{ secrets.PROJECTS_TOKEN }}
+          PR: ${{ steps.branch.outputs.pr }}
+        run: |
+          summary=$(cat "$RUNNER_TEMP/summary.txt" 2>/dev/null \
+            || echo "The dev run failed before the agent started (see the run log).")
+          "$S/stuck.sh" "$ISSUE" "$PR" "Dev agent: $summary"
+
+  # The dev agent. Its token can only read, and it holds no secret but the Claude key.
+  dev:
+    needs: prepare
+    if: vars.AGENTS_PAUSED != 'true' && (needs.prepare.outputs.wait != 'true')
+    # One run per ticket at a time. Different tickets can run side by side, so start
+    # tickets one at a time if you want to keep cost and branch conflicts low.
+    # Set on the job, not the workflow: a run whose `if` is false (any other label on the
+    # ticket) then never joins the queue, so it can't push out a waiting run.
+    concurrency:
+      group: agent-dev-${{ inputs.issue || github.event.issue.number }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      agent: ${{ steps.claude.outcome }}
+    env:
+      ISSUE: ${{ inputs.issue || github.event.issue.number }}
+      REASON: ${{ needs.prepare.outputs.reason }}
+      BRANCH: ${{ needs.prepare.outputs.branch }}
+      # This job's token can only read (issue context, review threads, `gh issue view`).
+      GH_TOKEN: ${{ github.token }}
+      S: /tmp/trusted
+    steps:
+      # All branches are fetched here (fetch-depth 0); no token is left in .git/config, so
+      # nothing in this job talks to the remote with git after this step.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: |
+          cp -R .github/scripts "$S"
+          cp -R .github/agents "$S/agents"
+          cp -R .claude/skills "$S/skills"
+
+      - name: Check out the ticket's branch
+        run: |
+          [[ "$ISSUE" =~ ^[0-9]+$ ]] || { echo "::error::Bad issue number"; exit 1; }
+          [[ "$BRANCH" =~ ^(feature|enhancement|bug|hotfix|feat|fix)/${ISSUE}-[a-z0-9-]+$ ]] \
+            || { echo "::error::Bad branch '$BRANCH'"; exit 1; }
+          if git rev-parse -q --verify "refs/remotes/origin/$BRANCH" >/dev/null; then
+            git checkout "$BRANCH"
+          else
+            git checkout -b "$BRANCH"
+          fi
+          # A branch started before the skill existed doesn't have it: add master's copy,
+          # hidden from git so it never ends up in the agent's commits.
+          if [[ ! -f .claude/skills/branch-and-commit/SKILL.md ]]; then
+            mkdir -p .claude/skills
+            cp -R "$S/skills/branch-and-commit" .claude/skills/
+            echo ".claude/skills/branch-and-commit/" >> .git/info/exclude
+          fi
+          # Workflow files the agent can't push go here; the publish job posts them on the PR.
+          echo ".ci-patch/" >> .git/info/exclude
+
+      - uses: ./.github/actions/setup
+        if: hashFiles('.github/actions/setup/action.yml') != ''
+        with:
+          # This job runs agent and PR code, so it must not save the shared pnpm cache
+          # that other workflows (Deploy among them) restore.
+          cache: none
+
+      - name: Save the issue for the agent
+        run: |
+          "$S/issue-context.sh" "$ISSUE" /tmp/issue/issue.md
+
+      # Rework rounds: the open review and security threads, so the agent can answer each one.
+      - name: Save the PR's review threads for the agent
+        if: needs.prepare.outputs.pr != ''
+        env:
+          PR: ${{ needs.prepare.outputs.pr }}
+        run: |
+          mkdir -p /tmp/pr
+          "$S/review-threads.sh" "$PR" /tmp/pr/threads.json || echo '[]' > /tmp/pr/threads.json
+
       - name: Dev agent
         id: claude
-        if: steps.post_plan.outputs.wait != 'true'
         uses: anthropics/claude-code-action@v1
         env:
-          BRANCH: ${{ steps.branch.outputs.name }}
-          # The only branch the agent's push can update.
-          CLAUDE_PUSH_BRANCH: ${{ steps.branch.outputs.name }}
           AGENT_NAME: Dev
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # This job's read-only token: it can't push, comment, label or edit. No Claude
+          # app token, no id-token.
+          github_token: ${{ github.token }}
           # Review, security and QA restart this workflow through workflow_dispatch.
           allowed_bots: github-actions
           prompt: |
             Follow /tmp/trusted/agents/dev.md.
             Also follow the shell rules in /tmp/trusted/agents/shell-rules.md.
             Never edit `.github/workflows/`: write a needed workflow change to `.ci-patch/<file name>` as dev.md says.
-            Workspace: ${{ github.workspace }}. Commands you can run: `pnpm`, `bash .claude/skills/branch-and-commit/scripts/branch-name.sh`, `bash .claude/skills/branch-and-commit/scripts/verify-commits.sh`, `git add`, `git restore --staged`, `git reset --soft`, `git rm -r public/designs/`, `git commit`, `git push`, `git status`, `git diff`, `git log`, `git show`, `gh issue view`, `gh pr view`, `gh pr diff`, `gh pr create`, `gh pr comment`, `gh pr edit`, `gh pr ready`, `ls`, `mkdir`, `bash /tmp/trusted/progress.sh`.
+            Workspace: ${{ github.workspace }}. Commands you can run: `pnpm install`, `pnpm add`, `pnpm remove`, `pnpm lint`, `pnpm format`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm start`, `pnpm check:bundle`, `pnpm db:start`, `pnpm db:stop`, `pnpm db:status`, `pnpm db:env`, `pnpm db:migrate`, `pnpm db:types`, `bash .claude/skills/branch-and-commit/scripts/branch-name.sh`, `bash .claude/skills/branch-and-commit/scripts/verify-commits.sh`, `git add`, `git restore --staged`, `git reset --soft`, `git rm -r public/designs/`, `git commit`, `git status`, `git diff`, `git log`, `git show`, `gh issue view`, `gh pr view`, `gh pr diff`, `ls`, `mkdir`.
+            Commit only. Don't push or open the PR: the workflow pushes your commits and opens or updates the PR from your structured output.
             The issue, with its labels and comments, is saved at /tmp/issue/issue.md: read it there.
-            Issue: #${{ env.ISSUE }}. Reason for this run: ${{ env.REASON }}. Branch: ${{ steps.branch.outputs.name }}.
+            Issue: #${{ env.ISSUE }}. Reason for this run: ${{ env.REASON }}. Branch: ${{ env.BRANCH }}.
             On a rework round, the PR's review threads (findings on code lines, with any replies) are saved at /tmp/pr/threads.json: answer each open one in `thread_replies`.
-            When the code and tests are done, commit and push only through the /branch-and-commit skill.
+            When the code and tests are done, commit only through the /branch-and-commit skill.
           claude_args: >-
             --model opus
             --max-turns 250
             --permission-mode dontAsk
-            --allowedTools "Read,Edit,Write,Glob,Grep,Skill,Bash(pnpm:*),Bash(bash .claude/skills/branch-and-commit/scripts/branch-name.sh:*),Bash(bash .claude/skills/branch-and-commit/scripts/verify-commits.sh:*),Bash(git add:*),Bash(git restore --staged:*),Bash(git reset --soft:*),Bash(git rm -r public/designs/:*),Bash(git commit:*),Bash(git push:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh issue view:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr create:*),Bash(gh pr comment:*),Bash(gh pr edit:*),Bash(gh pr ready:*),Bash(ls:*),Bash(mkdir:*),Bash(bash /tmp/trusted/progress.sh:*)"
-            --disallowedTools "Edit(.github/workflows/**),Write(.github/workflows/**),Bash(gh pr merge:*),Bash(gh api:*),Bash(curl:*),Bash(wget:*)"
-            --json-schema '{"type":"object","required":["status","summary","thread_replies"],"properties":{"status":{"enum":["done","blocked"]},"summary":{"type":"string"},"thread_replies":{"type":"array","items":{"type":"object","required":["comment_id","fixed","reply"],"properties":{"comment_id":{"type":"integer"},"fixed":{"type":"boolean"},"reply":{"type":"string"}}}}}}'
+            --allowedTools "Read,Edit,Write,Glob,Grep,Skill,Bash(pnpm install:*),Bash(pnpm add:*),Bash(pnpm remove:*),Bash(pnpm lint:*),Bash(pnpm format:*),Bash(pnpm typecheck:*),Bash(pnpm test:*),Bash(pnpm build:*),Bash(pnpm start:*),Bash(pnpm check:bundle:*),Bash(pnpm db:start:*),Bash(pnpm db:stop:*),Bash(pnpm db:status:*),Bash(pnpm db:env:*),Bash(pnpm db:migrate:*),Bash(pnpm db:types:*),Bash(bash .claude/skills/branch-and-commit/scripts/branch-name.sh:*),Bash(bash .claude/skills/branch-and-commit/scripts/verify-commits.sh:*),Bash(git add:*),Bash(git restore --staged:*),Bash(git reset --soft:*),Bash(git rm -r public/designs/:*),Bash(git commit:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh issue view:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(ls:*),Bash(mkdir:*)"
+            --disallowedTools "Edit(.github/workflows/**),Write(.github/workflows/**),Bash(git push:*),Bash(pnpm exec:*),Bash(pnpm dlx:*),Bash(npx:*),Bash(sudo:*),Bash(gh pr merge:*),Bash(gh pr create:*),Bash(gh pr ready:*),Bash(gh pr edit:*),Bash(gh pr comment:*),Bash(gh api:*),Bash(curl:*),Bash(wget:*)"
+            --json-schema '{"type":"object","required":["status","summary","thread_replies"],"properties":{"status":{"enum":["done","blocked"]},"summary":{"type":"string"},"thread_replies":{"type":"array","items":{"type":"object","required":["comment_id","fixed","reply"],"properties":{"comment_id":{"type":"integer"},"fixed":{"type":"boolean"},"reply":{"type":"string"}}}},"pr_title":{"type":"string"},"pr_body":{"type":"string"},"handoff":{"type":"string"}}}'
 
       - name: Show blocked tool calls
         if: always() && steps.claude.outputs.execution_file != ''
@@ -276,61 +360,266 @@ jobs:
           EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
         run: bash "$S/show-denials.sh" "$EXECUTION_FILE"
 
-      # Runs even when the agent failed (out of turns, timed out): a PR it already opened
-      # still gets the CI change, which only exists on this runner.
-      - name: Post the CI change on the PR
-        id: ci_patch
+      # From here on nothing on this runner can be trusted (the agent may have changed
+      # anything on it), so these steps use no secret. They only package what the agent
+      # left for the publish job, which checks all of it.
+      - name: Bundle the agent's commits
         if: always() && steps.claude.outcome != 'skipped' && steps.claude.outcome != ''
         env:
-          BRANCH: ${{ steps.branch.outputs.name }}
+          OUT: ${{ steps.claude.outputs.structured_output }}
         run: |
-          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=$GITHUB_REPOSITORY_OWNER:$BRANCH" --jq '.[0].number // empty')
-          [[ -n "$pr" ]] || exit 0
-          echo "pr=$pr" >> "$GITHUB_OUTPUT"
-          if bash "$S/ci-patch.sh" "$pr" "$BRANCH" .ci-patch; then
-            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$pr/labels" -f "labels[]=needs-human-review" >/dev/null
-            "$S/status.sh" "$ISSUE" Dev working "The PR needs a CI file change the agent can't push: it is posted on PR #$pr for you to apply."
+          out="$RUNNER_TEMP/out"
+          mkdir -p "$out"
+          printf '%s' "${OUT:-}" > "$out/result.json"
+          if git rev-parse -q --verify "refs/remotes/origin/$BRANCH" >/dev/null; then
+            base=$(git rev-parse "refs/remotes/origin/$BRANCH")
+          else
+            base=$(git merge-base HEAD refs/remotes/origin/master)
+          fi
+          count=$(git rev-list --count "$base..HEAD")
+          if [[ "$count" -gt 0 ]]; then
+            git bundle create "$out/agent.bundle" "$base..HEAD"
+            { echo "base=$base"; echo "head=$(git rev-parse HEAD)"; echo "commits=$count"; } > "$out/bundle.txt"
+            echo "Bundled $count commit(s) on top of ${base:0:7}."
+          else
+            echo "The agent made no new commits."
+          fi
+          # Only regular workflow files, never links: the publish job posts their contents.
+          if [[ -d .ci-patch ]]; then
+            mkdir -p "$out/ci-patch"
+            find .ci-patch -maxdepth 1 -type f \( -name '*.yml' -o -name '*.yaml' \) -exec cp {} "$out/ci-patch/" \;
           fi
 
-      - name: Check the result and move to Code Review
-        id: result
-        if: steps.post_plan.outputs.wait != 'true'
+      - uses: actions/upload-artifact@v7
+        if: always() && steps.claude.outcome != 'skipped' && steps.claude.outcome != ''
+        with:
+          name: agent-out-${{ github.run_id }}
+          path: ${{ runner.temp }}/out/
+          retention-days: 7
+          if-no-files-found: warn
+          # A re-run of this job replaces the earlier attempt's output.
+          overwrite: true
+
+      # A failure before the agent ran (plan, questions, setup) is reported here. Once the
+      # agent has run, the publish job reports instead: only it may use the board token.
+
+  publish:
+    needs: [prepare, dev]
+    # Also after a failed or cancelled dev job: only this job can mark the ticket stuck.
+    if: >-
+      always() && vars.AGENTS_PAUSED != 'true' &&
+      needs.prepare.result == 'success' && needs.prepare.outputs.wait != 'true' &&
+      needs.dev.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    env:
+      ISSUE: ${{ inputs.issue || github.event.issue.number }}
+      BRANCH: ${{ needs.prepare.outputs.branch }}
+      REASON: ${{ needs.prepare.outputs.reason }}
+      AGENT: ${{ needs.dev.outputs.agent }}
+      GH_TOKEN: ${{ github.token }}
+      PROJECT_NUMBER: ${{ vars.PROJECT_NUMBER || '1' }}
+      S: /tmp/trusted
+    steps:
+      # Master's scripts (issue events and dispatches run on master, so github.sha is
+      # master's commit). No token is left in .git/config.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: .github
+          persist-credentials: false
+      - run: cp -R .github/scripts "$S"
+
+      # Missing when the dev job failed before bundling: the steps below then report it.
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          name: agent-out-${{ github.run_id }}
+          path: ${{ runner.temp }}/out
+
+      - name: Push the agent's commits and open or update the PR
+        id: push
         env:
-          OUT: ${{ steps.claude.outputs.structured_output }}
-          BRANCH: ${{ steps.branch.outputs.name }}
+          # The only step that holds the push token. GitHub starts CI for a push or a new
+          # PR only when it comes from a token other than the default Actions token, so
+          # both use AGENT_PUSH_TOKEN (falls back to the default token).
+          PUSH_TOKEN: ${{ secrets.AGENT_PUSH_TOKEN || github.token }}
+        run: |
+          out="$RUNNER_TEMP/out"
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          [[ "$ISSUE" =~ ^[0-9]+$ ]] || { echo "::error::Bad issue number"; exit 1; }
+          [[ "$BRANCH" =~ ^(feature|enhancement|bug|hotfix|feat|fix)/${ISSUE}-[a-z0-9-]+$ ]] \
+            || { echo "::error::Bad branch '$BRANCH'"; exit 1; }
+          [[ "$REASON" =~ ^(new|design|plan|answers|review|security|qa|resume)$ ]] \
+            || { echo "::error::Bad reason '$REASON'"; exit 1; }
+
+          # The agent's answer, with comment markers stripped: parts of it are posted below.
+          result='{}'
+          if jq -e 'type == "object"' "$out/result.json" >/dev/null 2>&1; then
+            result=$(jq -c . "$out/result.json" | "$S/clean-text.sh")
+          fi
+          printf '%s' "$result" > "$RUNNER_TEMP/result.json"
+          jq -r '.summary // "The dev agent returned no result."' <<<"$result" \
+            | tr '\r\n' '  ' | sed 's/[[:space:]]*$//' | cut -c1-1500 > "$RUNNER_TEMP/summary.txt"
+          finished=false
+          [[ "$AGENT" == "success" && "$(jq -r '.status // ""' <<<"$result")" == "done" ]] && finished=true
+
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=$GITHUB_REPOSITORY_OWNER:$BRANCH" --jq '.[0].number // empty')
+          # allow:pipeline counts only when the repository owner added it (an agent's token
+          # could add the label too).
+          allow=$("$S/allow-pipeline.sh" "$ISSUE" 2>"$RUNNER_TEMP/allow.txt")
+          allow_note=$(cat "$RUNNER_TEMP/allow.txt")
+          [[ -n "$allow_note" ]] && echo "::warning::$allow_note"
+
+          # A finished run is pushed. An unfinished one only when no PR is open yet, so
+          # review never starts on half-done work.
+          push=false note=""
+          if [[ -s "$out/agent.bundle" ]]; then
+            if [[ "$finished" == true || -z "$pr" ]]; then
+              push=true
+            else
+              note="Its unfinished commits weren't pushed, so review doesn't start on half-done work. They are kept for 7 days in this run's artifact: $run_url"
+            fi
+          fi
+
+          pushed=""
+          if [[ "$push" == true ]]; then
+            set +e
+            pushed=$("$S/agent-push.sh" "$out/agent.bundle" "$BRANCH" "$ISSUE" "$allow")
+            code=$?
+            set -e
+            case "$code" in
+              0)
+                echo "Pushed $pushed to $BRANCH."
+                # After an approved design, the draft PR is marked ready only once the build
+                # is pushed, so a refused push never leaves a ready PR with nothing new. CI
+                # takes minutes, so the PR is ready before review checks for a draft.
+                if [[ "$finished" == true && "$REASON" == "design" && -n "$pr" \
+                    && "$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq .draft)" == "true" ]]; then
+                  gh pr ready "$pr" --repo "$GITHUB_REPOSITORY"
+                fi
+                ;;
+              3) pushed="" ;;
+              *)
+                pushed="" finished=false
+                echo "The workflow refused or couldn't push the agent's commits, so nothing was pushed (the push step's log says why).${allow_note:+ Note: $allow_note.}" > "$RUNNER_TEMP/summary.txt"
+                note="The commits are kept for 7 days in this run's artifact: $run_url"
+                ;;
+            esac
+          fi
+
+          if [[ "$finished" == true ]]; then
+            body=$(jq -r '.pr_body // ""' <<<"$result")
+            if [[ -n "$body" ]] && ! grep -qiE "(close[sd]?|fix(e[sd])?|resolve[sd]?) #$ISSUE\b" <<<"$body"; then
+              body+=$'\n\n'"Closes #$ISSUE"
+            fi
+            if [[ -z "$pr" ]]; then
+              title=$(jq -r '.pr_title // ""' <<<"$result" | tr '\r\n' '  ' | sed 's/[[:space:]]*$//' | cut -c1-120)
+              [[ -n "$title" ]] || title="feat(#$ISSUE): $(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" --jq .title | cut -c1-100)"
+              [[ -n "$body" ]] || body="Closes #$ISSUE"
+              if pr=$(GH_TOKEN="$PUSH_TOKEN" gh api -X POST "repos/$GITHUB_REPOSITORY/pulls" \
+                  -f title="$title" -f body="$body" -f head="$BRANCH" -f base=master --jq .number); then
+                echo "Opened PR #$pr."
+              else
+                pr="" finished=false
+                echo "The agent reported done, but the workflow couldn't open a PR for $BRANCH (it may have no new commits)." > "$RUNNER_TEMP/summary.txt"
+              fi
+            elif [[ -z "$pushed" ]]; then
+              # Nothing new for review to check, so the ticket stops for a person. On a
+              # rework round the agent may disagree with every finding: its replies and
+              # handoff are still posted, so that person sees why.
+              finished=false replies=true
+              echo "The agent reported done but made no new commits, so there is nothing new for review to check. Its replies to the review threads are on PR #$pr: decide whether they hold, then restart the ticket or fix it yourself." > "$RUNNER_TEMP/summary.txt"
+            elif [[ -n "$body" ]]; then
+              gh api -X PATCH "repos/$GITHUB_REPOSITORY/pulls/$pr" -f body="$body" >/dev/null
+            fi
+          fi
+
+          printf '%s' "$note" > "$RUNNER_TEMP/note.txt"
+          [[ "$finished" == true ]] && replies=true
+          { echo "pr=$pr"; echo "pushed=$pushed"; echo "finished=$finished"; echo "replies=${replies:-false}"; } >> "$GITHUB_OUTPUT"
+
+      # Runs even when the agent didn't finish: a PR that is already open still gets the CI change.
+      - name: Post the CI change on the PR
+        if: always() && steps.push.outputs.pr != ''
+        env:
+          PR: ${{ steps.push.outputs.pr }}
+        run: |
+          if bash "$S/ci-patch.sh" "$PR" "$BRANCH" "$RUNNER_TEMP/out/ci-patch"; then
+            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/labels" -f "labels[]=needs-human-review" >/dev/null
+            "$S/status.sh" "$ISSUE" Dev working "The PR needs a CI file change the agent can't push: it is posted on PR #$PR for you to apply."
+          fi
+
+      # A finished run, or a rework round where the agent changed nothing (it then gets stuck
+      # below, with its reasons already on the PR).
+      - name: Post the agent's handoff and thread replies
+        if: steps.push.outputs.replies == 'true' && steps.push.outputs.pr != ''
+        env:
+          PR: ${{ steps.push.outputs.pr }}
+          PUSHED: ${{ steps.push.outputs.pushed }}
+        run: |
+          [[ "$PR" =~ ^[0-9]+$ ]] || { echo "::error::Bad PR number"; exit 1; }
+          result=$(cat "$RUNNER_TEMP/result.json")
+          # The agent's QA handoff note (already cleaned of comment markers).
+          handoff=$(jq -r '.handoff // ""' <<<"$result")
+          if [[ -n "$handoff" ]]; then
+            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" \
+              -f body="$(printf '<!-- agent:dev-handoff -->\n%s' "$handoff")" >/dev/null
+          fi
+          # Answer the review threads: the open ones are read again here, not taken from the
+          # agent's runner, so the agent can only reply to threads that are really open.
+          # With nothing pushed, no reply can say "fixed" or resolve a thread.
+          if [[ -n "$PUSHED" ]]; then
+            jq '.thread_replies // []' <<<"$result" > "$RUNNER_TEMP/thread-replies.json"
+          else
+            jq '[.thread_replies // [] | .[] | .fixed = false]' <<<"$result" > "$RUNNER_TEMP/thread-replies.json"
+          fi
+          if [[ "$(jq length "$RUNNER_TEMP/thread-replies.json")" -gt 0 ]]; then
+            "$S/review-threads.sh" "$PR" "$RUNNER_TEMP/threads.json" || echo '[]' > "$RUNNER_TEMP/threads.json"
+            "$S/reply-threads.sh" "$PR" "$RUNNER_TEMP/threads.json" "$RUNNER_TEMP/thread-replies.json" \
+              "${PUSHED:-$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha)}"
+          fi
+
+      - name: Hand off to review
+        if: steps.push.outputs.finished == 'true'
+        env:
+          PR: ${{ steps.push.outputs.pr }}
           PROJECTS_TOKEN: ${{ secrets.PROJECTS_TOKEN }}
         run: |
-          [[ -n "$OUT" ]] || OUT='{}'
-          jq -r '.summary // "The dev agent returned no result."' <<<"$OUT" > "$RUNNER_TEMP/summary.txt"
-          [[ "$(jq -r '.status // ""' <<<"$OUT")" == "done" ]] || exit 1
-          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=$GITHUB_REPOSITORY_OWNER:$BRANCH" --jq '.[0].number // empty')
-          if [[ -z "$pr" ]]; then
-            echo "The agent reported done but there is no open PR for $BRANCH." > "$RUNNER_TEMP/summary.txt"
-            exit 1
-          fi
-          echo "pr=$pr" >> "$GITHUB_OUTPUT"
-          # Answer the review threads: a short reply on each, and resolve the agent ones it fixed.
-          jq '.thread_replies // []' <<<"$OUT" > "$RUNNER_TEMP/thread-replies.json"
-          "$S/reply-threads.sh" "$pr" /tmp/pr/threads.json "$RUNNER_TEMP/thread-replies.json" \
-            "$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq .head.sha)"
-          if [[ "$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq .draft)" == "true" ]]; then
+          [[ "$PR" =~ ^[0-9]+$ ]] || { echo "::error::Bad PR number"; exit 1; }
+          if [[ "$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .draft)" == "true" ]]; then
             echo "The PR is still a draft, so review won't start. Mark it ready to continue." > "$RUNNER_TEMP/summary.txt"
             exit 1
           fi
           for l in $(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" \
               --jq '.labels[].name | select(startswith("risk:") or . == "needs-human-review")'); do
-            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$pr/labels" -f "labels[]=$l" >/dev/null
+            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/labels" -f "labels[]=$l" >/dev/null
           done
           "$S/board.sh" "$ISSUE" "Code Review"
-          "$S/status.sh" "$ISSUE" Dev done "PR #$pr is ready; moved to Code Review. Review starts when CI passes."
+          "$S/status.sh" "$ISSUE" Dev done "PR #$PR is ready; moved to Code Review. Review starts when CI passes."
 
       - name: Stop the loop if the agent is blocked or the run failed
-        if: failure() || cancelled()
+        if: failure() || cancelled() || steps.push.outputs.finished != 'true'
         env:
           PROJECTS_TOKEN: ${{ secrets.PROJECTS_TOKEN }}
-          PR: ${{ steps.result.outputs.pr || steps.ci_patch.outputs.pr }}
+          PR: ${{ steps.push.outputs.pr }}
+          PREPARE_PR: ${{ needs.prepare.outputs.pr }}
+          PUSHED: ${{ steps.push.outputs.pushed }}
         run: |
+          # The PR found by prepare, when the push step didn't get far enough to look it up.
+          PR="${PR:-$PREPARE_PR}"
+          [[ "$ISSUE" =~ ^[0-9]+$ && ( -z "$PR" || "$PR" =~ ^[0-9]+$ ) ]] || exit 1
           summary=$(cat "$RUNNER_TEMP/summary.txt" 2>/dev/null \
-            || echo "The dev run failed before finishing (out of turns or time, or an error: see the run log).")
-          [[ -n "$PR" && ! -f "$RUNNER_TEMP/summary.txt" ]] && summary+=" What it pushed is on PR #$PR."
-          "$S/stuck.sh" "$ISSUE" "$PR" "Dev agent: $summary"
+            || echo "The dev run failed before finishing (see the run log).")
+          if [[ -z "$AGENT" || "$AGENT" == "skipped" ]]; then
+            summary="The dev job failed before the agent started (see the run log)."
+          elif [[ "$AGENT" != "success" ]]; then
+            summary="The agent didn't finish ($AGENT: out of turns or time, or an error). $summary"
+          fi
+          note=$(cat "$RUNNER_TEMP/note.txt" 2>/dev/null || true)
+          [[ -n "$PUSHED" ]] && note="What it committed was pushed to $BRANCH. $note"
+          "$S/stuck.sh" "$ISSUE" "$PR" "Dev agent: $summary${note:+ $note}"
