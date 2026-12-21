@@ -2,6 +2,8 @@
 # security and QA agents into full Backlog tickets (acceptance criteria, test plan, risk).
 # Started only by those workflows' act jobs (follow-ups.sh). It never adds agent:go:
 # The project owner starts each ticket.
+# Every job checks the AGENTS_PAUSED repository variable: set it to true to pause all agents
+# (docs/workflow/agent-pipeline.md#pause-all-agents).
 name: Agent · Requirements
 
 on:
@@ -36,6 +38,7 @@ env:
 jobs:
   # Read-only: the agent reads the code, the source ticket and open issues, and answers.
   draft:
+    if: vars.AGENTS_PAUSED != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -93,6 +96,7 @@ jobs:
 
   # Runs no agent: files the tickets the agent wrote and reports on the source ticket.
   file:
+    if: vars.AGENTS_PAUSED != 'true'
     needs: draft
     runs-on: ubuntu-latest
     timeout-minutes: 5

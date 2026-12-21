@@ -2,6 +2,8 @@
 # (gitleaks, pnpm audit, Semgrep) run first in a job with no secrets; the agent triages
 # their results and reviews the diff for security problems. Clean: starts QA on the same
 # commit. Vulnerabilities: back to the dev agent. Caps at 2 security rounds.
+# Every job checks the AGENTS_PAUSED repository variable: set it to true to pause all agents
+# (docs/workflow/agent-pipeline.md#pause-all-agents).
 name: Agent · Security
 
 on:
@@ -34,6 +36,7 @@ jobs:
   # Posts this run's status comment on the ticket. The agent job has a read-only token,
   # so this small job, which runs no PR code and no agent, writes it.
   announce:
+    if: vars.AGENTS_PAUSED != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:
@@ -54,6 +57,7 @@ jobs:
 
   # Runs the scanners on the PR's code. No secrets and a read-only token.
   scan:
+    if: vars.AGENTS_PAUSED != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -156,7 +160,7 @@ jobs:
 
   security:
     needs: scan
-    if: needs.scan.outputs.current == 'true'
+    if: vars.AGENTS_PAUSED != 'true' && (needs.scan.outputs.current == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -245,7 +249,7 @@ jobs:
   act:
     needs: [scan, security]
     # Skipped only when the PR moved on; a failed scan still reaches the stop step.
-    if: always() && needs.scan.outputs.current != 'false'
+    if: always() && vars.AGENTS_PAUSED != 'true' && (needs.scan.outputs.current != 'false')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
