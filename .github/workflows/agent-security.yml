@@ -131,8 +131,10 @@ jobs:
         continue-on-error: true
         run: |
           mkdir -p scan
-          mapfile -t files < <(git diff --name-only --diff-filter=d origin/master...HEAD \
-            | grep -E '\.(ts|tsx|js|jsx|mjs|cjs|json|ya?ml|sql|toml)$' || true)
+          # NUL-separated and unquoted, so a file with an unusual name (non-ASCII, a quote)
+          # isn't left out of the scan.
+          mapfile -d '' -t files < <(git -c core.quotePath=false diff --name-only -z --diff-filter=d origin/master...HEAD \
+            | grep -zE '\.(ts|tsx|js|jsx|mjs|cjs|json|ya?ml|sql|toml)$' || true)
           if [[ ${#files[@]} -eq 0 ]]; then
             echo '{"results":[]}' > scan/semgrep.json
             echo "semgrep: no code files changed" >> scan/status.txt; exit 0

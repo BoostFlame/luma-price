@@ -18,7 +18,7 @@ Agents write about people by role, never by name: the **project owner** approves
 
 ## Branches and commits
 
-When the dev agent finishes a ticket, it uses the `branch-and-commit` skill (`.claude/skills/branch-and-commit/SKILL.md`) to commit and push. The same rules apply to anyone working by hand.
+When the dev agent finishes a ticket, it uses the `branch-and-commit` skill (`.claude/skills/branch-and-commit/SKILL.md`) to commit; the workflow's `publish` job then checks and pushes the commits ([Who holds which token](agent-pipeline.md#who-holds-which-token)). The same rules apply to anyone working by hand, who pushes with `git push origin HEAD:<branch>`.
 
 - **Branch name**: the ticket type, `/`, the issue number, `-`, and a short version of the ticket title, lowercase with dashes, under 50 characters. Example: `feature/1-csv-product-import`. The type comes from the issue's label: `hotfix`, `bug`, `feature` or `enhancement` (no label means `feature`). A script in the skill builds the name, so the agents always agree on it.
 - **Commits**:
