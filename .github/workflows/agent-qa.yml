@@ -160,6 +160,7 @@ jobs:
             The issue, with its labels and comments, is saved at /tmp/issue/issue.md: read it there.
             Issue: #${{ inputs.issue }}. PR: #${{ inputs.pr }}. App: ${{ env.APP_URL }}. Scripted e2e suite: ${{ steps.e2e.outcome }}.
           claude_args: >-
+            --model opus
             --max-turns 100
             --permission-mode dontAsk
             --mcp-config '{"mcpServers":{"playwright":{"command":"npx","args":["--yes","@playwright/mcp@${{ env.MCP_VERSION }}","--headless","--isolated","--device","Pixel 7","--output-dir","qa-artifacts"]}}}'

@@ -82,6 +82,7 @@ jobs:
             Follow-ups: /tmp/followups/items.json. Source ticket, with its labels and comments: /tmp/issue/issue.md.
             Source ticket: #${{ inputs.issue }}. Source PR: #${{ inputs.pr }}. Found by: the ${{ inputs.from }} agent.
           claude_args: >-
+            --model sonnet
             --max-turns 60
             --permission-mode dontAsk
             --allowedTools "Read,Glob,Grep,Bash(gh issue list:*),Bash(gh issue view:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(git log:*)"

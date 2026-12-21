@@ -234,6 +234,7 @@ jobs:
             Issue: #${{ inputs.issue }}. PR: #${{ inputs.pr }}. Risk label: ${{ steps.ticket.outputs.risk }}. Scanner reports: /tmp/scan/.
             Earlier findings on this PR and the dev agent's replies are saved at /tmp/pr/threads.json.
           claude_args: >-
+            --model opus
             --max-turns 60
             --permission-mode dontAsk
             --allowedTools "Read,Glob,Grep,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh issue view:*),Bash(gh pr view:*)"
