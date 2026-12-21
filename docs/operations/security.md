@@ -19,8 +19,11 @@ It runs in `.github/workflows/agent-security.yml` (shown as `Agent · Security` 
    - **Clean**: the card moves to QA and QA starts on the same commit.
    - **Vulnerabilities**: the findings go on the code lines of the PR, and the ticket goes back to the dev agent to fix them. After 2 rounds with findings left, it stops with `agent-stuck` and waits for you.
    - A PR that touches login, roles, database rules, secrets, CI, the offline cache or AI calls is marked high risk (`needs-human-review`), so you merge it yourself.
+   - The result is recorded on the commit as the `agent/security` status (success or failure), linked to the run.
 
-The agent can only read: it can't change code, comment or merge. QA merges a PR only if the security workflow passed the exact commit QA tested.
+The agent can only read: it can't change code, comment or merge. QA merges a PR only if the newest `agent/security` status on the exact commit QA tested is a success set by the workflow's own account (`github-actions[bot]`). Agent-written text has its comment markers stripped before it's posted, so an agent can't fake a pass in a comment.
+
+Whether a PR needs your approval is also decided from the files it changes, not only by the agents: the list is in `.github/human-review-paths.txt`, and QA re-checks it right before merging. See [Which PRs need a person](../workflow/agent-pipeline.md#which-prs-need-a-person).
 
 Each run's scanner reports are saved as a run artifact (`security-scan-pr-<number>-...`), linked from the "Security round" comment on the PR.
 
