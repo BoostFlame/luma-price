@@ -29,7 +29,7 @@ Each run's scanner reports are saved as a run artifact (`security-scan-pr-<numbe
 
 ## Agents can't push
 
-The dev and design agents only commit. Their job has no push token and a read-only GitHub token, and after the agent it uses no secret: GitHub's runners give the job admin rights, so anything that runs after an agent there could be tampered with. A separate job on a fresh machine, with `master`'s scripts, checks the agent's commits (the ticket's branch only, no force push, nothing under `.github/` or `.claude/` unless the ticket has the `allow:pipeline` label) and pushes them. Jobs that run agent or PR code (Dev and QA) also don't save the shared package cache, so they can't plant something that Deploy later restores. Details: [Who holds which token](../workflow/agent-pipeline.md#who-holds-which-token).
+The dev and design agents only commit. Their job has no push token and a GitHub token that can only read (it can't comment, label or push), and after the agent it uses no secret: GitHub's runners give the job admin rights, so anything that runs after an agent there could be tampered with. A separate job on a fresh machine, with `master`'s scripts, checks the agent's commits (the ticket's branch only, no force push, nothing under `.github/` or `.claude/` unless the project owner added the `allow:pipeline` label to the ticket) and pushes them. Everything that writes to the ticket before the agent (labels, status, the architect's plan) runs in an earlier `prepare` job. Jobs that run agent or PR code (Dev and QA) also don't save the shared package cache, so they can't plant something that Deploy later restores. Details: [Who holds which token](../workflow/agent-pipeline.md#who-holds-which-token).
 
 ## Before each deploy
 
