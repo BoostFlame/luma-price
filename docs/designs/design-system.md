@@ -10,7 +10,7 @@ The theme lives in code at `src/app/globals.css` (colors, radius, glass) and `sr
 - Glass is a surface style, not decoration. Use it on the top bar, search bar, cards, floating tab bar and bottom sheets.
 - Same look in light and dark. Every screen is designed and checked in both.
 - The theme follows the phone or computer's light/dark setting unless the user picks Light or Dark. It never depends on the user's role. The choice (Light, Dark or System, in the account menu, remembered on that device) isn't built yet: it comes with ticket #18. Today the app only follows the device. In code, the dark tokens sit in a `@media (prefers-color-scheme: dark)` block in `globals.css` (so there is no flash and it changes live), and `color-scheme` is set so native controls match.
-- Phone first (max content width about 412 px), usable on desktop.
+- Phone first, and responsive: every screen grows with the device and never stays at phone width on a bigger one. See [Screen sizes](#screen-sizes).
 
 ## Colors
 
@@ -59,6 +59,18 @@ Add `glass` to a surface: 22 px background blur with 180% saturation, a thin lig
 - **Prices are large and bold**: 20 px in list rows, 32 px on the detail screen, weight 800, tabular numbers, never wrapped. Format with `Intl.NumberFormat` and the store currency setting.
 - Names can be long: let them wrap (`overflow-wrap: anywhere`); prices stay on one line.
 
+## Screen sizes
+
+Changed 2026-12-22 (the project owner): content used to stop at about 412 px on every screen. The ticket #13 screenshots, and the ticket #17 desktop screenshot, still show that narrow column. They remain right for phones; on bigger screens, this section wins.
+
+- **Phones** (under 768 px): as in the approved screenshots.
+- **Tablets and computers** (768 px and up): layouts use the extra space, with no fixed maximum width on the page.
+  - **Forms and single cards** (sign in, password reset, edit form): centered, and always growing with the screen, but slower than it, so fields stay easy to use. Width: `min(100%, max(412px, 240px + 22vw))`, which is about 465 px on a 1024 px screen, 520 px at 1280 px and 660 px at 1920 px.
+  - **Lists and app pages** (search, products, users, settings): fill the width with 24 to 32 px side padding. Add columns as space allows instead of stretching one row across the screen, so a price stays close to its product name.
+  - **Text**: one step smaller. Body goes from 17 to 16 px and screen titles from 22 to 20 px. Prices and the 13 px minimum don't change.
+- Tap targets keep their sizes everywhere.
+- Every design ticket shows its main screens at 1280 px wide as well as on a phone. Check every built screen at 360, 768, 1280 and 1920 px: nothing cut off, no sideways scrolling.
+
 ## Shape, spacing and depth
 
 - Radius: base `1rem` (16 px, controls). Cards and rows 24 px (`rounded-2xl`), bottom sheets 32 px on top (`rounded-t-3xl`), floating tab bar and search bar fully rounded.
@@ -88,7 +100,7 @@ Add `glass` to a surface: 22 px background blur with 180% saturation, a thin lig
 | Chips | Pill; `accent` for roles, `muted` for status |
 | Banners | `accent` fill (info, offline); solid card with `destructive` border (errors) |
 | Floating tab bar | `glass`, rounded 32 px, 14 px above the bottom; active tab uses `accent` |
-| Bottom sheet (edit form) | `glass`, 32 px top radius, grab handle, `scrim` behind it, never wider than the phone |
+| Bottom sheet (edit form) | `glass`, 32 px top radius, grab handle, `scrim` behind it; full width on a phone, the form width from [Screen sizes](#screen-sizes) on bigger screens |
 | Skeleton (loading) | Glass block with a gentle pulse |
 | Empty, error, offline | Centered message with a short hint; offline shows a banner and hides edit actions |
 
