@@ -48,6 +48,7 @@ These are the same checks CI runs on every PR (see [CI](../operations/ci.md)). I
 | `pnpm db:env` | Prints the values to copy into `.env.local`. |
 | `pnpm db:migrate` | Applies new files in `supabase/migrations/` to the local database. |
 | `pnpm db:types` | Reads the local database and rewrites `src/lib/database.types.ts`, the TypeScript description of every table. Commit the result. |
+| `pnpm db:first-admin <email>` | Creates an Admin account (or makes an existing one an Admin) in the database named in `.env.local`. See [The first Admin](../operations/first-admin.md). |
 
 ## Changing the database
 
@@ -57,13 +58,14 @@ Every change to the database (a new table, a new column) is a SQL file in `supab
 2. Write the SQL in that file.
 3. Run `pnpm db:migrate` to apply it to your local database.
 4. Run `pnpm db:types` so the TypeScript types match the new tables, then `pnpm typecheck`.
-5. Commit the migration and `src/lib/database.types.ts` together.
+5. Write the matching rollback (the SQL that undoes it) in `supabase/rollbacks/`, with the same file name as the migration.
+6. Commit the migration, its rollback and `src/lib/database.types.ts`.
 
 If a migration went wrong locally, `pnpm exec supabase db reset` rebuilds the local database from all migrations and `supabase/seed.sql`. It deletes your local data, never the real store's.
 
 ## Database tests
 
-Tests that need a running database are named `*.db.test.ts`. `pnpm test` skips them unless `SUPABASE_DB_TESTS=1` is set. To run them on your computer, start the database and add the line `SUPABASE_DB_TESTS=1` to `.env.local`. CI runs them against a local Supabase it starts itself, once the CI change from PR #41 is applied (see [CI](../operations/ci.md#the-local-supabase-in-ci)).
+Tests that need a running database are named `*.db.test.ts`. `pnpm test` skips them unless `SUPABASE_DB_TESTS=1` is set. To run them on your computer, start the database and add the line `SUPABASE_DB_TESTS=1` to `.env.local`. CI runs them against a local Supabase it starts itself, once the CI change from PR #41 is applied (see [CI](../operations/ci.md#the-local-supabase-in-ci)). The rollback test also uses Docker: it runs SQL inside the local database's container, in a transaction that is always undone.
 
 ## Which Supabase client to use
 

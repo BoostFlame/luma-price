@@ -20,7 +20,7 @@ LumaPrice runs in three places. Each needs the same three settings (environment 
 
 Rules for the secret key:
 - It never gets a name starting with `NEXT_PUBLIC_` (that would send it to every phone). A unit test checks this.
-- Only `src/lib/supabase/admin.ts` uses it, and that file can't be imported by browser code (the build fails).
+- Only two things use it: `src/lib/supabase/admin.ts`, which browser code can't import (the build fails), and `scripts/first-admin.mjs`, which the project owner runs on their own computer and which is not part of the app (see [The first Admin](first-admin.md)).
 - After every build in CI, `pnpm check:bundle` searches the files sent to the browser for its value and fails if it is there.
 - It never goes in a file in the repo. Real values live only in Vercel's settings (and `.env.local` on your own computer, which git ignores).
 
@@ -45,5 +45,7 @@ The app works locally without these. Before previews and production can use a da
 4. Never paste these keys, `SUPABASE_DB_URL`, `BACKUP_PASSPHRASE` or `VERCEL_TOKEN` in an issue, PR, chat or file in the repo. If one leaks, rotate it (Supabase: Project Settings > API or Database; Vercel: Account Settings > Tokens) and update Vercel and the GitHub secret.
 5. Do the one-time deploy setup in [Deploys](deploy.md) (the four GitHub repository secrets).
 6. Do the one-time backup setup in [Backups](backups.md) (the `BACKUP_PASSPHRASE` secret).
+7. In **both** Supabase projects, open the Auth settings and turn off new sign-ups. Accounts are created by an Admin. `supabase/config.jsonc` turns sign-ups off only locally and in CI, and every new account gets an active Helper profile, so do this before the store's data goes in.
+8. Create the first Admin: see [The first Admin](first-admin.md).
 
 Database changes reach production only when the project owner runs the Deploy workflow (see [Deploys](deploy.md)). The nightly backup is described in [Backups](backups.md). The daily keep-alive is a separate ticket; its doc will go in this folder.

@@ -18,6 +18,7 @@
     "db:env": "supabase status -o env --override-name api.url=NEXT_PUBLIC_SUPABASE_URL,auth.anon_key=NEXT_PUBLIC_SUPABASE_ANON_KEY,auth.service_role_key=SUPABASE_SERVICE_ROLE_KEY",
     "db:migrate": "supabase migration up",
     "db:types": "supabase gen types typescript > src/lib/database.types.ts && prettier --write src/lib/database.types.ts",
+    "db:first-admin": "node scripts/first-admin.mjs",
     "check:bundle": "node scripts/check-client-bundle.mjs"
   },
   "dependencies": {

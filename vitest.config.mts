@@ -36,7 +36,11 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     setupFiles: ["./vitest.setup.ts"],
-    include: ["src/**/*.test.{ts,tsx}", "messages/**/*.test.ts"],
+    include: [
+      "src/**/*.test.{ts,tsx}",
+      "messages/**/*.test.ts",
+      "scripts/**/*.test.ts",
+    ],
     env: supabaseEnvFromFile(),
   },
 });
