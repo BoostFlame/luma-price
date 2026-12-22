@@ -41,6 +41,17 @@ The command makes it an active Admin and keeps its password. It says so instead 
 
 If you see this on a first setup and you didn't create that account yourself, someone else may know its password: delete the account in Supabase (Authentication > Users) and run the command again.
 
+## If it says the email already exists
+
+The account is there, but the command didn't find it by that email. A profile keeps the email the account was **created** with, so this happens to a valid account whose login email was changed later. In Supabase:
+
+1. Open Authentication > Users, find the email and copy the account's **User UID**.
+2. Open Table Editor > `profiles` and look for the row whose `id` is that UID.
+3. **If there is a row** and the account is yours, set `role` to `admin` and `active` to `TRUE`, then save. Don't delete the account and don't run the command again.
+4. **If there is no row**, delete the account in Authentication > Users and run the command again.
+
+If the account isn't yours or you don't recognize it, don't make it an Admin: see [If the account already exists](#if-the-account-already-exists).
+
 ## What the errors mean
 
 | Message | What it means | What to do |
@@ -50,5 +61,5 @@ If you see this on a first setup and you didn't create that account yourself, so
 | Could not read the settings file | The file named by `--env` (or `.env.local`) isn't there. | Create it, or check its name and folder. |
 | Missing or invalid in ... | A line in that file is missing, empty or wrong. The message names it. | Copy the value again from Supabase. |
 | Could not read the profiles | The database can't be reached, the key is wrong, or the database changes aren't applied yet. | Check the address and key; run Deploy (or `pnpm db:migrate` locally). |
-| Could not create the account | Supabase refused. If it says the email already exists, the account has no profile. | Delete that account in Supabase (Authentication > Users) and run the command again. |
+| Could not create the account | Supabase refused. It may say the email already exists. | If it does, follow [If it says the email already exists](#if-it-says-the-email-already-exists). Don't delete the account before checking. |
 | Could not make the account an Admin | The profile couldn't be changed. A new account is removed again. | Run the command again. If the message also says the account could not be removed, delete it in Supabase first. |
