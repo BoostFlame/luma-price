@@ -38,6 +38,7 @@ outside() {
     open { if (n >= open && rest ~ /^[ \t\r]*$/) open = 0; next }
     mode == "text" { print }'
 }
+# Below, `outside` is saved before the grep: with pipefail, `outside | grep -q` can fail on a match.
 planted='[Apply here](https://evil.example)'
 
 # A plain file keeps the 4-backtick fence.
@@ -57,7 +58,7 @@ for n in 3 4 10 254; do
   check "$n backticks: posts and exits 0" "$code"
   [[ $(outside fences | tr '\n' ' ') == "$((n + 1)) $((n + 1)) " ]]; check "$n backticks: both fences are $((n + 1))" $?
   grep -qxF "$planted" <<<"$body"; check "$n backticks: shows the file as written" $?
-  ! outside | grep -qF "$planted"; check "$n backticks: the planted link stays in the block" $?
+  text=$(outside); ! grep -qF "$planted" <<<"$text"; check "$n backticks: the planted link stays in the block" $?
 done
 
 # A run in the middle of a line counts too.
@@ -81,7 +82,7 @@ run
 check "long file: posts and exits 0" "$code"
 grep -q 'the diff is too long to show here' <<<"$body"; check "long file: leaves out the diff" $?
 [[ $(outside fences | tr '\n' ' ') == "6 " ]]; check "long file: the fence is 6" $?
-! outside | grep -qF "$planted"; check "long file: the planted link stays in the block" $?
+text=$(outside); ! grep -qF "$planted" <<<"$text"; check "long file: the planted link stays in the block" $?
 
 # GitHub can't fence 255 backticks or more: name the file, don't show it, still show the others.
 new_patch
