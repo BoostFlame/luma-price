@@ -420,7 +420,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: read
+      # write: GitHub lets a token resolve review threads only with this permission. This job
+      # runs master's scripts only; it still pushes with PUSH_TOKEN, through agent-push.sh.
+      contents: write
       issues: write
       pull-requests: write
       # write: starts Review or Security again when the agent changed nothing.

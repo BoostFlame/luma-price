@@ -19,8 +19,9 @@ check() { [[ "$2" == 0 ]] || { echo "FAIL: $1"; fail=1; }; }
 page() { # <threads...> : one page of the answer
   printf '{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":[%s]}}}}}' "$(IFS=,; echo "$*")"
 }
-thread() { # <id> <resolved> <line or null> <author type>
-  printf '{"id":"T%s","isResolved":%s,"isOutdated":false,"path":"src/a.ts","line":%s,"comments":{"nodes":[{"databaseId":%s,"body":"finding","author":{"login":"x","__typename":"%s"}},{"databaseId":9,"body":"reply","author":null}]}}' "$1" "$2" "$3" "$1" "$4"
+thread() { # <id> <resolved> <line, or null for a thread on the whole file> <author type>
+  local on=LINE line="$3"; [[ "$3" == null ]] && on=FILE line=1 # as GitHub answers
+  printf '{"id":"T%s","isResolved":%s,"isOutdated":false,"subjectType":"%s","path":"src/a.ts","line":%s,"comments":{"nodes":[{"databaseId":%s,"body":"finding","author":{"login":"x","__typename":"%s"}},{"databaseId":9,"body":"reply","author":null}]}}' "$1" "$2" "$on" "$line" "$1" "$4"
 }
 
 ANSWER="[$(page "$(thread 1 true 3 Bot)" "$(thread 2 false 4 Bot)"),$(page "$(thread 3 false null User)")]"

@@ -190,7 +190,7 @@ cond=$(step dev publish recheck if)
 [[ "$cond" == *"recheck != ''"* && "$cond" == *"answered > 0"* && "$cond" != *"always()"* ]] || bad "dev: checks again without answered threads or after a failure"
 cond=$(step dev publish "Stop the loop" if)
 [[ "$cond" == *"failure()"* && "$cond" == *"finished != 'true' && steps.recheck.outputs.started != 'true'"* ]] || bad "dev: the stop step's condition is wrong"
-[[ "$(jq -c '.jobs.publish.permissions | [.actions, .statuses, .["pull-requests"]]' "$tmp/dev.json")" == '["write","write","write"]' ]] || bad "dev: the publish job lacks a permission"
+[[ "$(jq -c '.jobs.publish.permissions | [.actions, .statuses, .["pull-requests"], .contents]' "$tmp/dev.json")" == '["write","write","write","write"]' ]] || bad "dev: the publish job lacks a permission"
 
 # 6. QA never merges or announces a PR with an open thread, at any risk.
 OUT='{"verdict":"pass","summary":"x","results":[],"bugs":[]}'

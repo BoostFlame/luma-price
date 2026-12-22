@@ -17,7 +17,7 @@ pages=$(gh api graphql --paginate --slurp -F owner="${GITHUB_REPOSITORY%/*}" -F 
         reviewThreads(first: 100, after: $endCursor) {
           pageInfo { hasNextPage endCursor }
           nodes {
-            id isResolved isOutdated path line
+            id isResolved isOutdated subjectType path line
             comments(first: 50) { nodes { databaseId body author { login __typename } } }
           }
         }
@@ -32,7 +32,9 @@ threads=$(jq '[.[].data.repository.pullRequest.reviewThreads
         comment_id: $c[0].databaseId,
         resolved: .isResolved,
         outdated: .isOutdated,
-        path, line,
+        path,
+        # A thread on a whole file has no line, but GitHub answers 1.
+        line: (if .subjectType == "FILE" then null else .line end),
         by_agent: ($c[0].author.__typename == "Bot"),
         finding: $c[0].body,
         replies: [$c[1:][] | {author: (.author.login // "ghost"), body}]

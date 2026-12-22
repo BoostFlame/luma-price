@@ -180,7 +180,7 @@ GitHub's runners give every job full admin rights (`sudo`) on its machine. An ag
 |---|---|---|---|---|
 | Dev `prepare`, Design `prepare` | Read-only code; writes issues (labels, status comment, plan and questions); the board token | No | No | Only the architect, with read-only tools (Dev) |
 | Dev `dev`, Design `design` | Read-only: code, issues and PRs. It can't comment, label or edit | No | No | Yes (the agent) |
-| Dev `publish`, Design `publish` | Read-only code; writes issues and PRs. Dev's also starts workflows and writes commit statuses | One step only | Yes, through `agent-push.sh` | No: master's scripts only |
+| Dev `publish`, Design `publish` | Writes issues and PRs. Design's can only read code. Dev's also starts workflows, writes commit statuses and can write code, because GitHub lets a token resolve review threads only with that permission | One step only | Yes, through `agent-push.sh` | No: master's scripts only |
 | Review, Security, QA agent jobs | Read-only | No | No | Yes (the agent; QA also builds and runs the PR) |
 | Review, Security, QA `act` jobs | Writes issues, PRs and statuses; QA can merge | QA's merge step only | Only QA's squash merge | No |
 | Deploy, Backup | Read-only | No (Deploy holds the Vercel and database secrets) | No | No (Deploy's checks run with no secrets) |
