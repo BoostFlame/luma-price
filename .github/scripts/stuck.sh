@@ -7,6 +7,12 @@ set -euo pipefail
 issue="$1"; pr="$2"; situation="${4:-restart}"
 here=$(dirname "$0")
 reason=$(printf '%s' "$3" | "$here/clean-text.sh")
+# A workflow file as the only change means no commits, so no PR for ci-patch.sh to post it on.
+if [[ "$situation" == nothing-new && -z "$pr" ]] \
+  && compgen -G "${RUNNER_TEMP:-/nonexistent}/out/ci-patch/*.y*ml" >/dev/null; then
+  situation=ci-artifact
+  reason="Dev agent: the only change is in a workflow file, which agents can't push, so there is no PR. The file is ready in this run's artifact."
+fi
 gh label create agent-stuck --color B60205 --description "Agent loop hit a cap or failed; needs a human" --force >/dev/null
 gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$issue/labels" -f "labels[]=agent-stuck" >/dev/null
 # Whatever happens to the wording, the stop itself is still posted.

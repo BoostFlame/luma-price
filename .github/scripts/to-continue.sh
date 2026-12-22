@@ -27,6 +27,7 @@
 #   wait-questions the same, but someone started the ticket without answering them
 #   design         a design waits for approval, or its rounds ran out
 #   ci-change      a workflow file must be applied by hand
+#   ci-artifact    the same, but there's no PR: the file is in the run's artifact
 #   merge          the PR passed everything and waits for the merge
 #   merge-failed   the same, but the automatic merge failed
 # Never fails: if GitHub can't be read it writes the steps it can be sure of.
@@ -42,8 +43,10 @@ steps=()
 step() { [[ -z "$1" ]] || steps+=("$1"); }
 # Adding a label that is already there does nothing, so it has to come off first.
 ask() { # <label>
-  local why=""
-  if gh api "$repo/issues/$issue" --jq '.labels[].name' 2>/dev/null | grep -qx "$1"; then
+  local why="" on
+  # Read all first: piped into grep -q, gh can fail on the closed pipe and hide a match.
+  on=$(gh api "$repo/issues/$issue" --jq '.labels[].name' 2>/dev/null)
+  if grep -qx "$1" <<<"$on"; then
     [[ "$1" != plan:approved ]] || why=" It counts only when it's added after the plan."
     echo "Remove the label \`$1\` from ticket #$issue, then add it again.$why"
   else
@@ -128,8 +131,12 @@ case "$situation" in
       change+=" This was the last automatic round, so the agents then tell you how to start more."
     fi
     choices "**If you like the design:** $(sed 's/^A/a/;s/^R/r/' <<<"$(ask design:approved)")" "**If you want changes:** $change" ;;
+  ci-artifact)
+    step "Open [this run]($web/actions/runs/$GITHUB_RUN_ID) and download \`agent-out-$GITHUB_RUN_ID\` under **Artifacts** (kept 7 days)."
+    step "On a new branch, save each file from its \`ci-patch\` folder into \`.github/workflows/\`."
+    step "Open a pull request with \`Closes #$issue\` in its description, and merge it once the checks pass. No label is needed." ;;
   ci-change)
-    step "Find the comment **CI change to apply by hand** on PR #$pr and follow its steps. The checks and the review then start by themselves. No label is needed." ;;
+    step"Find the comment **CI change to apply by hand** on PR #$pr and follow its steps. The checks and the review then start by themselves. No label is needed." ;;
   merge) step "Look at PR #$pr, then click **Squash and merge**. No label is needed." ;;
   merge-failed)
     step "Open PR #$pr. If GitHub shows conflicts, resolve them there: the agents then check the PR again by themselves. If it shows none, click **Squash and merge**. No label is needed." ;;
