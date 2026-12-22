@@ -1,3 +1,4 @@
 -- Seed data for the local database. `supabase db reset` runs this file after
--- the migrations. No tables exist yet, so there is nothing to seed.
+-- the migrations. Profiles are created by a trigger when an account is made,
+-- so there is nothing to seed.
 -- Never put real store data or real accounts here: this file is committed.
