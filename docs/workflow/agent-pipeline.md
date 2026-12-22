@@ -21,6 +21,25 @@ high-risk PRs to merge, and any stuck ticket (`agent-stuck`).
 
 Only labels, comments and CI start the agents. Dragging a card on the board starts nothing: the workflows move the cards themselves.
 
+## Which label starts a build
+
+| Situation | Add |
+|---|---|
+| A new ticket | `agent:go` |
+| A high-risk plan is waiting | only `plan:approved`. If the comment under the plan asks for `allow:pipeline`, add that one first, from your own account |
+| A stopped ticket (`agent-stuck`), also one whose plan is already approved | only `agent:go` |
+
+**Two labels, one build.** Each start label starts its own `Agent · Dev` run. If you add `agent:go` and `plan:approved` together, or add another start label while a build is going, one run builds and the other ends by itself: it only removes `agent:go`, and leaves the comments, the card and `agent-stuck` as they are. Its log says why. To start again, wait until the build finishes or stops.
+
+How it knows (`extra-start.sh`): the first steps of two runs on one ticket never happen at the same time (they wait in the `agent-prepare-<number>` queue). Each run looks for another dev run's status comment and only then posts its own, so the second always finds the first. A label added after the other run stopped or finished is a new start, even seconds later. Runs started by Review, Security, QA, Answers or by hand (**Run workflow**) are never treated as extra.
+
+**`agent:go` doesn't approve a plan.** On a high-risk ticket whose plan is posted but not approved, `agent:go` builds nothing: the card goes to Needs Human and the status comment says which labels are missing (`plan-approval.sh`). The exception is a ticket whose PR is already open and ready, because that plan was built before (for example, Review raised a medium-risk ticket to high).
+
+**If GitHub can't be read**, no start is lost in silence:
+
+- Duplicate check: it tries three times, then lets the start go ahead. The worst case is a second build. A dropped start would leave the ticket waiting with nobody told.
+- Approval check: it builds nothing, marks the ticket `agent-stuck` and says so. Add the label again.
+
 ## No review thread stays open
 
 Every finding from Review or Security becomes a thread on the PR, and so does a comment a person leaves on a code line. None is left open, whatever its severity (a suggestion counts like a bug):
@@ -49,7 +68,7 @@ Agents only read, write code or report. They never move cards, post the verdict 
 |---|---|---|---|---|
 | `ci.yml` (name `CI`) | A PR is opened or updated, or a push to `master` | none | Checks `lint`, `typecheck`, `unit`, `e2e`, `build` | When green on an agent branch, `agent-review.yml` starts (it listens for `CI` finishing) |
 | `agent-design.yml` | `agent:go` on a `design` ticket, or a person's comment on it before approval (a short comment that only approves, like "Approved, looks good", doesn't start a round: the status comment asks for the `design:approved` label instead) | `design.md` | `status`, `summary`, `screens`, and in round 1 `pr_title`, `pr_body` (the prototype is committed, not pushed) | `publish` job: checks and pushes the commit (`agent-push.sh`), opens the draft PR in round 1, posts screenshots on the ticket, card to Needs Human. `design:approved` hands it to Dev |
-| `agent-dev.yml` | `agent:go` (non-design), `design:approved`, `plan:approved`, or started by Review, Security, QA or Answers | `architect.md` first for medium and high risk, then `dev.md` | Architect: a plan or blocking `questions`. Dev: `status`, `summary`, `thread_replies` (an answer to each open review thread, with the commit that fixed it), `pr_title`, `pr_body`, `handoff` (the code is committed, not pushed) | Posts the plan (a plan that changes `.github/workflows/` gets a CI change warning and `needs-human-review`); high risk or questions wait in Needs Human. After Dev, the `publish` job: checks and pushes the commits (`agent-push.sh`), opens the PR or updates its body (after a design it marks the draft ready first), posts the handoff note, posts any CI file change on the PR for the project owner (`ci-patch.sh`), replies under each open review thread and resolves it (`reply-threads.sh`), stops if one is still open, copies `risk:` labels to the PR, card to Code Review. With no new commits after review or security findings, it starts that agent again on the same commit |
+| `agent-dev.yml` | `agent:go` (non-design), `design:approved`, `plan:approved`, or started by Review, Security, QA or Answers. Labels added together start one build ([Which label starts a build](#which-label-starts-a-build)) | `architect.md` first for medium and high risk, then `dev.md` | Architect: a plan or blocking `questions`. Dev: `status`, `summary`, `thread_replies` (an answer to each open review thread, with the commit that fixed it), `pr_title`, `pr_body`, `handoff` (the code is committed, not pushed) | Posts the plan (a plan that changes `.github/workflows/` gets a CI change warning and `needs-human-review`); high risk or questions wait in Needs Human. The comment under a high-risk plan says which labels to add, `allow:pipeline` included when the plan needs it. After Dev, the `publish` job: checks and pushes the commits (`agent-push.sh`), opens the PR or updates its body (after a design it marks the draft ready first), posts the handoff note, posts any CI file change on the PR for the project owner (`ci-patch.sh`), replies under each open review thread and resolves it (`reply-threads.sh`), stops if one is still open, copies `risk:` labels to the PR, card to Code Review. With no new commits after review or security findings, it starts that agent again on the same commit |
 | `agent-answers.yml` | A person comments on a ticket whose newest agent comment is the architect's questions | `architect.md` in explain mode, only for "explain N" | `explanations` | "explain N": posts the explanation. Any other reply: restarts `agent-dev.yml` with `reason=answers` |
 | `agent-review.yml` | `CI` passes on a PR branch whose name starts with a ticket type and number (see [Branches and commits](sdlc.md)). Also started for a branch, on its newest commit: by Dev when it changed nothing, or by hand (Actions > Agent · Review > Run workflow, with the branch name). Then it checks first that the 5 CI checks passed | `review.md` | `verdict`, `risk`, `findings`, `follow_ups`, `summary` | Posts a main comment with the list of findings and a thread for each on its code line. Sends `follow_ups` to `agent-requirements.yml`. No findings and no open threads: starts `agent-security.yml` on the same commit (card stays in Code Review). Otherwise: restarts `agent-dev.yml` with `reason=review` |
 | `agent-security.yml` | Started by Review on approve, with the approved commit, or by Dev on the same commit when it changed nothing after security findings | `security.md` | `verdict`, `risk`, `findings` (`vuln` or `suggestion`), `dismissed`, `follow_ups`, `summary` | First a `scan` job with no secrets runs gitleaks, `pnpm audit` and Semgrep and saves their reports. Then the agent triages them and checks the diff. Posts findings as Review does, and a round comment, and sends `follow_ups` to `agent-requirements.yml`. No findings and no open threads: card to QA, starts `agent-qa.yml` on that commit. Otherwise: restarts `agent-dev.yml` with `reason=security`. Stops quietly if the PR got a newer push (that push gets its own run) |
@@ -95,7 +114,10 @@ When it's unclear, anything touching the ticket's acceptance criteria or the PR'
 | `.github/scripts/set-status.sh` | Records an agent's result on the exact commit as a commit status (see [Commit statuses](#commit-statuses)). | Review, Security, QA |
 | `.github/scripts/changed-files.sh` | Lists the files a commit changes compared with `master`. If GitHub can't list them all (an error, or 300 files or more), it prints `.github/TOO-MANY-FILES`, which counts as needing a person. | Review, QA |
 | `.github/scripts/human-paths.sh` | Prints the changed files that are on the human-review list (see [Which PRs need a person](#which-prs-need-a-person)). Checked by `human-paths.test.sh`. | Review, QA |
-| `.github/scripts/allow-pipeline.sh` | Tells the `publish` jobs whether the ticket's `allow:pipeline` label counts: only when it's on the ticket and the newest time it was added, the repository owner added it from their own account. Checked by `allow-pipeline.test.sh`. | The `publish` jobs of Dev and Design |
+| `.github/scripts/extra-start.sh` | Tells whether a start label is an extra one, because another dev run already took the same go-ahead (see [Which label starts a build](#which-label-starts-a-build)). Checked by `dev-start.test.sh`. | Dev (`prepare`) |
+| `.github/scripts/plan-approval.sh` | Tells whether a start must wait because the ticket's high-risk plan isn't approved yet. Checked by `dev-start.test.sh`. | Dev (`prepare`) |
+| `.github/scripts/approval-note.sh` | Writes which labels the project owner must add to approve a plan. It asks for `allow:pipeline` when the plan lists a file under `.github/` or `.claude/` that the push would refuse and `allow-pipeline.sh` doesn't say `true`. Files in `.github/workflows/` don't count, because the agent never pushes them. It only asks: no workflow adds that label. Checked by `dev-start.test.sh`. | Dev (`prepare`) |
+| `.github/scripts/allow-pipeline.sh` | Tells the `publish` jobs whether the ticket's `allow:pipeline` label counts: only when it's on the ticket and the newest time it was added, the repository owner added it from their own account. Checked by `allow-pipeline.test.sh`. | The `publish` jobs of Dev and Design, `approval-note.sh` |
 | `.github/scripts/agent-push.sh` | Checks the git bundle a dev or design agent left and pushes it, in a fresh git repository so nothing the agent wrote runs with the token. Refuses a branch that isn't the ticket's, a push that isn't a fast-forward, and changes under `.github/` or `.claude/` unless the ticket has `allow:pipeline` added by the project owner. Also lists the pushed commits, so a thread reply can name one. Checked by `agent-push.test.sh`. | The `publish` jobs of Dev and Design |
 | `.github/scripts/show-denials.sh` | After each agent run, lists any command the agent's allowlist blocked, as a warning on the run and in its summary. | Every agent workflow |
 | `.github/scripts/run-tests.sh` | Runs every `.github/scripts/*.test.sh` file and fails if one of them fails or if there are none (see [When the script tests fail](#when-the-script-tests-fail)). Checked by `run-tests.test.sh`. | CI (`lint`) |
@@ -148,7 +170,7 @@ For round counts, the stuck marker and the round markers count only at the very 
 | `<!-- agent:follow-ups -->` | Requirements | On the source ticket: which follow-ups became tickets, which were duplicates and which weren't filed, and why |
 | `<!-- agent:dev-reply -->` | Dev (`reply-threads.sh`) | In a review thread: the dev agent's answer to that finding. Review and Security check each answer on their next round |
 | `<!-- agent:ci-patch -->` | Dev (`ci-patch.sh`) | On the PR: a CI file change the project owner applies by hand |
-| `<!-- agent:status agent=<name> run=<id> attempt=<n> -->` | `status.sh` (every agent workflow) | This run's status comment on the ticket. Later steps find it by this marker and edit it |
+| `<!-- agent:status agent=<name> run=<id> attempt=<n> -->` | `status.sh` (every agent workflow) | This run's status comment on the ticket. Later steps find it by this marker and edit it. For Dev, a second start also reads it to see whether this run is building the ticket |
 | `<!-- agent:stuck -->` | `stuck.sh` | The loop stopped; round counts restart after this comment |
 
 ## Where Claude is plugged in
@@ -178,7 +200,7 @@ GitHub's runners give every job full admin rights (`sudo`) on its machine. An ag
 
 | Job | GitHub token | Push token | Can push code? | Runs agent or PR code? |
 |---|---|---|---|---|
-| Dev `prepare`, Design `prepare` | Read-only code; writes issues (labels, status comment, plan and questions); the board token | No | No | Only the architect, with read-only tools (Dev) |
+| Dev `prepare`, Design `prepare` | Read-only code; writes issues (labels, status comment, plan and questions); the board token. Dev's can also read workflow runs, to see whether another one is building the ticket | No | No | Only the architect, with read-only tools (Dev) |
 | Dev `dev`, Design `design` | Read-only: code, issues and PRs. It can't comment, label or edit | No | No | Yes (the agent) |
 | Dev `publish`, Design `publish` | Writes issues and PRs. Design's can only read code. Dev's also starts workflows, writes commit statuses and can write code, because GitHub lets a token resolve review threads only with that permission | One step only | Yes, through `agent-push.sh` | No: master's scripts only |
 | Review, Security, QA agent jobs | Read-only | No | No | Yes (the agent; QA also builds and runs the PR) |
@@ -206,13 +228,14 @@ Ticket #12, "Search finds 'azúcar' when I type 'azucar'", labelled `risk:medium
 7. The QA agent runs the app with seed data on a phone-size browser and walks each acceptance criterion in Spanish and English, as Admin and Helper. Verdict: pass.
 8. The QA workflow confirms Security passed that commit and the 5 checks did too, then squash-merges. The ticket closes.
 
-With `risk:high` it would stop twice for the project owner: to add `plan:approved` after step 2, and to merge the PR themselves after step 7.
+With `risk:high` it would stop twice for the project owner: to add `plan:approved` (and only that label) after step 2, and to merge the PR themselves after step 7.
 
 ## When something goes wrong
 
 | What you see | Where to look | Usual fix |
 |---|---|---|
-| Added `agent:go`, nothing happens | Actions tab: did `Agent · Dev` run? A `design` ticket starts `Agent · Design` instead | Check the label name, and that the ticket isn't already running (one run per ticket) |
+| Added `agent:go`, nothing happens | Actions tab: did `Agent · Dev` run? A `design` ticket starts `Agent · Design` instead | Check the label name, and that the ticket isn't already running (one run per ticket): an extra start ends by itself, and the log of its step **Check whether this start may build** says why |
+| Added `agent:go`, and the status comment says "Nothing was built: the high-risk plan isn't approved yet" | The plan on the ticket | Add the labels it names, `plan:approved` last. Not `agent:go` |
 | Card stuck in Code Review, no review | Did `CI` pass on the PR? Is the PR a draft? Does the branch name start with a ticket type and number? | Fix CI, or mark the PR ready |
 | Review approved but the card is still in Code Review | Actions tab: `Agent · Security`. Did it stop because a newer push arrived? | Wait for the newer push's run, or look at the security round comment on the PR |
 | Security comment says a scanner "FAILED to run" | The `scan` job log in that run | Usually a download or network blip; the agent still reviewed the code. Re-run the workflow if you want the scanner's result |
