@@ -18,8 +18,10 @@ All five are required. The repo has no GitHub branch protection (free private pl
 
 The `unit` and `e2e` jobs start their own Supabase in Docker with the CLI from `package.json` (only the database, API and login services, to save time; this adds about a minute). They copy its address and keys into the job with `pnpm db:env`, and stop it at the end. These are the CLI's public demo keys, which only work against that throwaway database: CI uses no real secrets, and none need to be added to GitHub. See [Environments](environments.md).
 
+The shared setup also reserves Supabase's network ports (54320 to 54329) on GitHub's machine. Without that, a download could be using port 54322 when the database starts, and the job failed at random with "address already in use". If you change the ports in `supabase/config.jsonc`, change them in `.github/actions/setup/action.yml` too.
+
 ## How a run works
-1. Each job checks out the code and runs the shared setup in `.github/actions/setup` (Node 22, pnpm, `pnpm install --frozen-lockfile`, which fails if `pnpm-lock.yaml` is out of date).
+1. Each job checks out the code and runs the shared setup in `.github/actions/setup` (reserved Supabase ports, Node 22, pnpm, `pnpm install --frozen-lockfile`, which fails if `pnpm-lock.yaml` is out of date).
 2. The five jobs run in parallel, usually in about 2 to 4 minutes (`unit` and `e2e` take longest because they start a database).
 3. A new push to the same PR cancels the older run.
 4. Results show at the bottom of the PR. Click "Details" on a failed check to see the log.
