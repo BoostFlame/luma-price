@@ -26,14 +26,20 @@ fi
 
 if [[ "$kind" == status ]]; then
   if [[ "$allow" == true ]]; then
-    echo "Add only plan:approved to start the build."
+    echo "Add only plan:approved to start the build. If it is already on the ticket, remove it first, then add it: it counts only when added after the plan."
   else
-    echo "It changes .github/ or .claude/ files, so the push is refused without allow:pipeline. Add that label first, from your own account${again:+ (remove the one that is there)}, then only plan:approved."
+    # status.sh cuts a line at 300 characters, prefix included: keep this one short.
+    echo "The push also needs allow:pipeline: add it first, from your own account${again:+ (remove the one that is there)}. Then add only plan:approved (if it is already on the ticket, remove it first)."
   fi
-elif [[ "$allow" == true ]]; then
-  echo "Comment with any changes, then add only the \`plan:approved\` label to start the build. Don't add \`agent:go\` too."
+  exit 0
+fi
+# A plan:approved added before this plan doesn't count, so it has to be added again.
+# shellcheck disable=SC2016 # Markdown backticks, not commands
+stale='If `plan:approved` is already on the ticket, remove it first, then add it: it counts only when added after this plan.'
+if [[ "$allow" == true ]]; then
+  echo "Comment with any changes, then add only the \`plan:approved\` label to start the build. Don't add \`agent:go\` too. $stale"
 else
   # shellcheck disable=SC2016 # Markdown backticks, not commands
-  printf 'Comment with any changes, then add two labels, in this order:\n\n1. `allow:pipeline`, from your own account.%s This plan changes files that agents may push only with that label, and without it the finished build is refused:\n%s\n2. `plan:approved`, to start the build. Don'"'"'t add `agent:go` too.\n' \
-    "$again" "$(sed 's/.*/   - `&`/' <<<"$files")"
+  printf 'Comment with any changes, then add two labels, in this order:\n\n1. `allow:pipeline`, from your own account.%s This plan changes files that agents may push only with that label, and without it the finished build is refused:\n%s\n2. `plan:approved`, to start the build. Don'"'"'t add `agent:go` too.\n\n%s\n' \
+    "$again" "$(sed 's/.*/   - `&`/' <<<"$files")" "$stale"
 fi

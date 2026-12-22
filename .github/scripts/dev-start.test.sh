@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Checks that one go-ahead starts one dev build, that an unapproved high-risk plan waits, and
-# what the project owner is asked to approve. Covers extra-start.sh, plan-approval.sh and
-# approval-note.sh, by running the steps of agent-dev.yml's prepare job against a fake GitHub
-# that remembers labels, their history and comments.
+# Checks that one go-ahead starts one dev build, that a high-risk plan is approved only by a
+# label added after it, that unanswered questions wait, and what the project owner is asked to
+# approve. Covers extra-start.sh, plan-approval.sh and approval-note.sh, by running the steps of
+# agent-dev.yml's prepare job against a fake GitHub that remembers labels, their history and
+# comments.
 # Run: bash .github/scripts/dev-start.test.sh
 # Uses Python with PyYAML, or Ruby's built-in YAML parser when PyYAML isn't installed.
 set -uo pipefail
@@ -105,7 +106,8 @@ run_step() { # <step> : the way GitHub runs it
   bash -e "$tmp/step.sh" > "$tmp/shown" 2>&1
 }
 # prepare <run id> <label, or dispatch:reason> : the prepare job up to the architect. Sets
-# result to build, architect, wait, extra or failed. A build stays in progress.
+# result to build, architect, wait (for approval), questions (waits for answers), extra or
+# failed. A build stays in progress.
 prepare() {
   export GITHUB_RUN_ID="$1" LABEL="$2" GITHUB_EVENT_NAME=issues GITHUB_RUN_ATTEMPT="${ATTEMPT:-1}"
   case "$2" in
@@ -115,10 +117,40 @@ prepare() {
   export REASON; run_is "$1" in_progress; rm -f "$tmp/summary.txt"
   if ! run_step start; then result=failed; return; fi
   if grep -q '^extra=true' "$GITHUB_OUTPUT"; then result=extra; run_is "$1" completed; grep -q '^wait=true' "$GITHUB_OUTPUT" || bad "an extra start doesn't skip the build"; return; fi
-  if grep -q '^wait=true' "$GITHUB_OUTPUT"; then result=wait; run_is "$1" completed; return; fi
+  if grep -q '^wait=true' "$GITHUB_OUTPUT"; then
+    result=wait; run_is "$1" completed
+    jq -e --arg r "run=$1 " 'any(.[]; (.body | contains($r)) and (.body | contains("answer the architect")))' \
+      "$W/comments.json" >/dev/null && result=questions
+    return
+  fi
+  NEED=$(sed -n 's/^need=//p' "$GITHUB_OUTPUT"); export NEED
   run_step "Start the ticket" && run_step plan || { result=failed; return; }
+  risk=$(sed -n 's/^risk=//p' "$GITHUB_OUTPUT") asked=$(sed -n 's/^asked=//p' "$GITHUB_OUTPUT")
   if grep -q '^need=true' "$GITHUB_OUTPUT"; then result=architect; else result=build; builds=$((builds + 1)) builder="$1"; fi
 }
+# architect <run id> <ready|blocked> : the architect's turn in that run, after prepare. It posts
+# a plan, or (blocked) its questions.
+architect() {
+  export GITHUB_RUN_ID="$1" RISK="$risk" ASKED="$asked"
+  OUT=$(jq -nc --arg s "$2" '{status: $s, summary: "s", files: [{path: "src/a.ts", change: "c"}], steps: ["a"],
+    risks: [], tests: [], assumptions: [],
+    questions: (if $s == "ready" then [] else [{question: "q", options: [], recommendation: "r", why: "w"}] end)}')
+  export OUT; run_step post_plan || { bad "the plan step failed"; cat "$tmp/shown"; return; }
+  if [[ "$2" == blocked || "$RISK" == high ]]; then
+    grep -q '^wait=true' "$GITHUB_OUTPUT" || bad "the build doesn't wait after the architect"
+  else
+    grep -q '^wait=true' "$GITHUB_OUTPUT" && bad "a medium-risk plan waits"
+  fi
+  run_is "$1" completed
+}
+reply() { # <text> [author association] : a person's comment on the ticket, now
+  jq --arg b "$1" --arg a "${2:-OWNER}" --arg t "$(cat "$W/now")" \
+    '. + [{id: (length + 1), user: {login: "o", type: "User"}, author_association: $a, body: $b, created_at: $t, updated_at: $t}]' \
+    "$W/comments.json" > "$W/n" && mv "$W/n" "$W/comments.json"
+}
+count() { jq --arg m "<!-- agent:$1 -->" '[.[] | select(.body | startswith($m))] | length' "$W/comments.json"; }
+ready_pr() { echo '[{"number": 41, "draft": false, "head": {"ref": "feature/7-x"}}]' > "$W/pulls.json"; }
+draft_pr() { echo '[{"number": 41, "draft": true, "head": {"ref": "feature/7-x"}}]' > "$W/pulls.json"; }
 stop() { GITHUB_RUN_ID="$1" "$S/stuck.sh" 7 "" "Dev agent: it stopped." >/dev/null; } # <run id>
 has() { jq -e --arg l "$1" 'any(.[]; . == $l)' "$W/labels.json" >/dev/null; }
 want() { [[ "$result" == "$1" ]] || { bad "want $1, got $result"; sed 's/^/    /' "$tmp/shown"; }; }
@@ -205,7 +237,7 @@ at 01:00; add-label plan:approved; add-label agent:go; at 01:10; prepare 2 plan:
 at 02:00; stop 2; at 03:00; ATTEMPT=2 prepare 3 agent:go; want build
 
 for r in review security qa; do
-  ticket "restart from $r while a dev run looks alive" risk:high; plan; prepare 2 "dispatch:$r"; want build; prepare 3 "dispatch:$r"; want build
+  ticket "restart from $r while a dev run looks alive" risk:high; plan; ready_pr; prepare 2 "dispatch:$r"; want build; prepare 3 "dispatch:$r"; want build
 done
 ticket "restart from Answers" risk:high; prepare 2 dispatch:answers; want architect
 
@@ -227,9 +259,95 @@ add-label agent:go; prepare 2 agent:go; want wait; grep -q 'allow:pipeline' <<<"
 ticket "no risk label counts as high"; plan; add-label agent:go; prepare 2 agent:go; want wait
 ticket "medium-risk plan needs no approval" risk:medium; plan; add-label agent:go; prepare 2 agent:go; want build
 ticket "raised to high after its PR was built" risk:high; plan; add-label agent:go
-echo '[{"number": 41, "draft": false, "head": {"ref": "feature/7-x"}}]' > "$W/pulls.json"; prepare 2 agent:go; want build
+ready_pr; prepare 2 agent:go; want build
 ticket "a design's draft PR isn't a build" risk:high; plan; add-label agent:go
-echo '[{"number": 41, "draft": true, "head": {"ref": "feature/7-x"}}]' > "$W/pulls.json"; prepare 2 agent:go; want wait
+draft_pr; prepare 2 agent:go; want wait
+ticket "a design's draft PR with no plan gets one first" risk:high design design:approved; add-label agent:go
+draft_pr; prepare 2 agent:go; want architect
+
+for r in review security qa; do
+  ticket "restart from $r, plan never approved, PR ready" risk:high; plan; ready_pr; prepare 2 "dispatch:$r"; want build
+  ticket "restart from $r, plan never approved, no ready PR" risk:high; plan; draft_pr; prepare 2 "dispatch:$r"; want wait
+done
+
+# --- plan:approved with no plan yet ---
+for labels in risk:high ""; do
+  # shellcheck disable=SC2086 # no label at all when empty
+  ticket "plan:approved with no plan (${labels:-no risk label})" $labels
+  add-label plan:approved; : > "$LOG"; prepare 1 plan:approved; want architect; architect 1 ready
+  grep -q 'board Needs Human' "$LOG" || bad "card isn't in Needs Human"
+  [[ "$builds" == 0 ]] || bad "built with no approved plan"
+done
+
+# --- Both labels on a new high-risk ticket ---
+for order in "agent:go plan:approved" "plan:approved agent:go"; do
+  read -r first second <<<"$order"
+  for gap in 00 05; do
+    ticket "new ticket, $first then $second after ${gap}s" risk:high
+    add-label "$first"; at "00:$gap"; add-label "$second"
+    at 00:10; prepare 2 "$first"; want architect; architect 2 ready
+    at 05:00; prepare 3 "$second"; want wait
+    [[ "$(count plan)" == 1 && "$builds" == 0 ]] || bad "want one plan and no build"
+  done
+done
+
+# --- plan:approved added before the plan ---
+for added in 00:00 01:00; do # before the plan, or in its second
+  for start in agent:go design:approved dispatch:answers plan:approved; do
+    ticket "label at $added, plan at 01:00, started by $start" risk:high
+    at "$added"; add-label plan:approved; at 01:00; plan
+    at 02:00; [[ "$start" == dispatch:* ]] || add-label "$start"
+    prepare 2 "$start"; want wait
+    grep -q 'remove it first, then add it' <<<"$(newest)" || bad "doesn't say how to approve: $(newest)"
+  done
+done
+ticket "a newer plan needs a new approval" risk:high; plan
+at 01:00; add-label plan:approved; at 02:00; plan; add-label agent:go; prepare 2 agent:go; want wait
+ticket "removing plan:approved withdraws it" risk:high; plan
+at 01:00; add-label plan:approved; gh api -X DELETE repos/o/repo/issues/7/labels/plan:approved
+add-label agent:go; prepare 2 agent:go; want wait
+ticket "a long status line isn't cut" risk:high; plan .github/scripts/x.sh
+LOGIN="github-actions[bot]" TYPE=Bot add-label allow:pipeline; add-label agent:go; prepare 2 agent:go; want wait
+grep -q 'remove it first)\.$' <<<"$(newest)" || bad "the status line is cut: $(newest)"
+
+# --- Adding the label again approves ---
+for extra in "" agent:go; do
+  ticket "label added again after the plan ${extra:+with $extra}" risk:high
+  add-label plan:approved; at 01:00; plan
+  at 02:00; gh api -X DELETE repos/o/repo/issues/7/labels/plan:approved
+  add-label plan:approved; [[ -z "$extra" ]] || add-label "$extra"
+  prepare 2 plan:approved; want build
+  [[ -z "$extra" ]] || { at 03:00; quiet_extra 3 "$extra"; }
+  one_build
+done
+
+# --- The architect's questions aren't answered ---
+asking() { # <name> <risk> : run 1 has asked its questions
+  ticket "$1" "$2"; add-label agent:go; prepare 1 agent:go; want architect; architect 1 blocked; at 01:00
+}
+for r in risk:high risk:medium; do
+  for start in plan:approved agent:go; do
+    asking "unanswered questions, $r, $start" "$r"
+    add-label "$start"; prepare 2 "$start"; want questions
+    [[ "$(count plan-questions)" == 1 && "$builds" == 0 ]] || bad "used a question round or built"
+  done
+done
+asking "asking to explain isn't an answer" risk:high
+reply "explain 2"; reply "Explica la pregunta 1"; add-label agent:go; prepare 2 agent:go; want questions
+asking "a stranger's comment isn't an answer" risk:high
+reply "OK to all" NONE; add-label agent:go; prepare 2 agent:go; want questions
+for start in dispatch:answers agent:go; do
+  asking "answered questions, started by $start" risk:high
+  reply "OK to all"; [[ "$start" == dispatch:* ]] || add-label "$start"
+  prepare 2 "$start"; want architect
+done
+
+# --- Low and medium risk need no approval ---
+for start in agent:go plan:approved; do
+  ticket "low risk, no plan, $start" risk:low; add-label "$start"; prepare 1 "$start"; want build
+  ticket "medium risk with a plan, $start" risk:medium; plan; at 01:00; add-label "$start"; prepare 2 "$start"; want build
+  ticket "medium risk, no plan, $start" risk:medium; add-label "$start"; prepare 1 "$start"; want architect; architect 1 ready
+done
 
 # --- GitHub can't be read ---
 for what in comments events actions/runs; do
@@ -239,10 +357,21 @@ for what in comments events actions/runs; do
   got=$(DOWN="$what" GITHUB_RUN_ID=2 "$S/extra-start.sh" 7 plan:approved 2>"$tmp/why")
   [[ "$got" == start ]] && grep -q "couldn't read" "$tmp/why" || bad "want start and a reason, got $got: $(cat "$tmp/why")"
 done
-for what in '^issues/7$' comments pulls; do
-  ticket "approval check can't read $what" risk:high; plan; at 02:00; add-label agent:go
-  DOWN="$what" prepare 2 agent:go; want failed; grep -q "didn't say whether" "$tmp/summary.txt" || bad "no reason for the stop"
+stopped_unread() { grep -q "didn't say whether" "$tmp/summary.txt" || bad "no reason for the stop"; }
+for what in '^issues/7$' comments pulls events; do
+  for start in agent:go plan:approved; do
+    ticket "approval check can't read $what, $start" risk:high
+    # The history is only read for a label on the ticket, the PRs only without a valid one.
+    if [[ "$what" == events ]]; then plan; at 02:00; add-label plan:approved; else add-label plan:approved; at 01:00; plan; fi
+    at 03:00; add-label "$start"
+    DOWN="$what" prepare 2 "$start"; want failed; stopped_unread
+    [[ "$builds" == 0 ]] || bad "built without knowing"
+  done
 done
+ticket "an unknown answer from the check" risk:low; add-label agent:go
+printf '#!/usr/bin/env bash\necho maybe\n' > "$tmp/s/plan-approval.sh"
+prepare 1 agent:go; want failed; stopped_unread
+cp "$dir/plan-approval.sh" "$tmp/s/plan-approval.sh"
 
 # --- What the project owner is asked to approve ---
 note() { # <files...> : the "plan ready" comment and status line, from the workflow's own step
@@ -254,6 +383,8 @@ note() { # <files...> : the "plan ready" comment and status line, from the workf
   status=$(jq -r '[.[].body | select(startswith("<!-- agent:status"))] | last' "$W/comments.json")
   grep -q 'only the `plan:approved`\|`plan:approved`, to start' <<<"$ready" && grep -q "Don't add \`agent:go\`" <<<"$ready" || bad "doesn't say to add only plan:approved: $ready"
   grep -q 'plan:approved' <<<"$status" || bad "status line doesn't ask for plan:approved"
+  grep -q 'remove it first, then add it' <<<"$ready" || bad "doesn't say to remove an early label: $ready"
+  grep -qE '(after the plan\.|remove it first\)\.)$' <<<"$status" || bad "the status line is cut or says nothing about an early label: $status"
   grep -q 'POST issues/7/labels allow:pipeline' "$LOG" && bad "the workflow added allow:pipeline"
 }
 asks() { grep -q 'allow:pipeline' <<<"$ready" && grep -q 'allow:pipeline' <<<"$status" || bad "doesn't ask for allow:pipeline: $ready / $status"; }
