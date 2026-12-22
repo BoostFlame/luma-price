@@ -571,12 +571,16 @@ jobs:
             case "$code" in
               0)
                 echo "Pushed $pushed to $BRANCH."
-                # After an approved design, the draft PR is marked ready only once the build
-                # is pushed, so a refused push never leaves a ready PR with nothing new. CI
-                # takes minutes, so the PR is ready before review checks for a draft.
-                if [[ "$finished" == true && "$REASON" == "design" && -n "$pr" \
-                    && "$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq .draft)" == "true" ]]; then
-                  gh pr ready "$pr" --repo "$GITHUB_REPOSITORY"
+                # An approved design's draft PR is marked ready only once its build is
+                # pushed, so a refused push never leaves a ready PR with nothing new. The
+                # ticket's label decides, not what started the run: a plan approval, an
+                # answer or a restart can start the build too. CI takes minutes, so the PR
+                # is ready before review checks for a draft. If this fails, or GitHub can't
+                # be read, the hand-off below stops on the draft and says what to do.
+                if [[ "$finished" == true && -n "$pr" ]] \
+                    && [[ "$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq .draft)" == "true" ]] \
+                    && [[ "$(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" --jq 'any(.labels[]; .name == "design:approved")')" == "true" ]]; then
+                  gh pr ready "$pr" --repo "$GITHUB_REPOSITORY" || echo "::warning::Couldn't mark PR #$pr ready."
                 fi
                 ;;
               3) pushed="" ;;
