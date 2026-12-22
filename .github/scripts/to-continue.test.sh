@@ -91,7 +91,8 @@ case_() {
   name="$1"; rm -rf "$W"; mkdir -p "$W/rt/out"; echo '[]' > "$W/comments.json"; : > "$W/push.err"
   export RUNNER_TEMP="$W/rt" LABELS="risk:high plan:approved" ADDER="o User" APPROVED=2026-01-03T00:00:00Z DOWN="" DRAFT=false OPEN_PR=41 PR_FILES="src/a.ts" HEAD="$SHA" BRANCH_THERE=1 \
     PUSH=1 MERGE=0 OPEN="" THREADS_DOWN=0 HUMAN="" REASON=review AGENT=success RISK=high ROUNDS=0 E2E=success SHOTS="" STATUS_SET="" ROUND=1 ASKED=0 \
-    PR=41 PREPARE_PR=41 PUSHED="" FINISHED="" CI_CHANGE="" THREADS="" OUT="" LABEL="" COMMENT_BODY="" RECHECK=review
+    PR=41 PREPARE_PR=41 PUSHED="" FINISHED="" CI_CHANGE="" THREADS="" OUT="" LABEL="" COMMENT_BODY="" RECHECK=review \
+    EXPLAINED=success NUMBERS=2 COMMENT=""
   "$S/status.sh" 7 Agent working "Started."
 }
 plan() { # <path...> : the architect's plan is on the ticket
@@ -117,6 +118,7 @@ ends() {
 }
 stuck_ends() { newest "$1" | head -1 | grep -qx '<!-- agent:stuck -->' || bad "no stuck marker first"; status_comment | grep -q '^### Agent agent: 🛑 Stopped$' || bad "status isn't Stopped"; ends "$@"; }
 says() { newest "$1" | grep -qF -- "$2" || bad "doesn't say '$2'"; }
+comments() { grep -L '^<!-- agent:status' "$W"/7.*.md | grep -c .; } # on the ticket, without status
 
 T='**To continue:**'
 GO='Add the label `agent:go` to ticket #7.'
@@ -167,6 +169,62 @@ case_ "architect still blocked after 2 rounds"; LABELS=risk:high PR="" ASKED=2 O
 stuck_ends 7 "$(list "$ANSWER" "$GO")"; says 7 "Which currency?"
 case_ "questions explained again"; OUT='{"explanations":[{"number":1,"text":"<!-- agent:plan --> like this"}]}'; step answers post "Post the explanation"
 [[ "$(newest 7 | section)" == "$QUESTIONS" ]] || bad "ends with: $(newest 7)"; newest 7 | grep -q 'agent:plan -->' && bad "keeps the agent's marker"
+[[ "$(comments)" == 1 ]] && newest 7 | head -1 | grep -qx '<!-- agent:plan-explain -->' || bad "a success posts more than the explanation"
+
+# --- The explanation fails ---
+FAILED='Say that the explanation failed'
+failure_comment() { # [what failed] [expected last section] : the one comment the failure step left
+  local what="${1:-question 2}" want="${2:-$QUESTIONS}"
+  [[ "$(comments)" == 1 ]] || bad "$(comments) comments instead of one"
+  newest 7 | head -1 | grep -qx '<!-- agent:plan-explain-failed -->' || bad "no failure marker first: $(newest 7)"
+  says 7 "The explanation of $what failed."
+  says 7 '[Run log](https://github.com/o/repo/actions/runs/1)'
+  [[ "$(newest 7 | section)" == "$want" ]] || bad "ends with: $(newest 7)"
+  [[ ! -f "$W/added" ]] || bad "adds a label: $(cat "$W/added")"
+  ! newest 7 | grep -q 'agent:stuck' || bad "uses the stuck marker"
+}
+fails() { # [what failed] : posting fails, and the failure step says so
+  step answers post "Post the explanation" && bad "the post step passes"
+  step answers post "$FAILED" || bad "the failure step fails: $(cat "$tmp/shown")"
+  failure_comment "$@"
+}
+GOOD='{"explanations":[{"number":2,"text":"like this"}]}'
+for r in failure cancelled; do case_ "explain job ended with $r"; EXPLAINED=$r; fails; done
+case_ "two questions failed"; EXPLAINED=failure NUMBERS=1,3; fails "questions 1, 3"
+case_ "explain job failed after writing"; EXPLAINED=failure OUT=$GOOD; fails
+for o in "" '{"explanations":[]}' '{"explanations":[{"number":2,"text":" \n "}]}'; do
+  case_ "no explanation returned: '$o'"; OUT=$o; fails
+done
+case_ "posting the explanation fails"; OUT=$GOOD DOWN=comments
+step answers post "Post the explanation" && bad "the post step passes"
+step answers post "$FAILED" && bad "the failure step passes while GitHub is down"
+DOWN=""; step answers post "$FAILED" || bad "the failure step fails"; failure_comment
+case_ "the wording script is missing"; EXPLAINED=failure; mv "$S/to-continue.sh" "$tmp/away"
+fails "question 2" "$T
+1. Answer the questions in a comment on ticket #7, or write **explain N** again with the question's number. No label is needed."
+mv "$tmp/away" "$S/to-continue.sh"
+for reply in "explain 2" "OK to all"; do
+  case_ "'$reply' after a failed explanation"; EXPLAINED=failure COMMENT=$reply; asked; step answers post "$FAILED"
+  step answers route route || bad "the route step fails"
+  if [[ "$reply" == "explain 2" ]]; then
+    grep -qx 'explain=2' "$GITHUB_OUTPUT" || bad "not handled as an explain request: $(cat "$tmp/shown")"
+  else
+    grep -q 'agent-dev.yml .*reason=answers' "$W/started" 2>/dev/null || bad "not handled as an answer: $(cat "$tmp/shown")"
+  fi
+done
+
+name="explain job conditions" # the steps above don't show when a job runs
+is() { # <jq path in agent-answers.yml> <expected, whitespace collapsed>
+  local got; got=$(jq -r "$1 | if type == \"array\" then join(\" \") else tostring end | gsub(\"\\\\s+\"; \" \")" "$tmp/answers.json")
+  [[ "$got" == "$2" ]] || bad "$1 is '$got', not '$2'"
+}
+is .jobs.post.if "always() && vars.AGENTS_PAUSED != 'true' && needs.route.outputs.explain != '' && needs.explain.result != 'skipped'"
+is .jobs.post.needs "route explain"
+is .jobs.explain.if "vars.AGENTS_PAUSED != 'true' && (needs.route.outputs.explain != '')"
+is '.jobs.post.steps[-1].if' "always() && steps.post.outcome != 'success'"
+is '.jobs.post.env.EXPLAINED' '${{ needs.explain.result }}'
+is '.jobs.post.env.NUMBERS' '${{ needs.route.outputs.explain }}'
+is '[.jobs.post.steps[] | select(has("continue-on-error"))] | length' 0
 
 # --- The push is refused ---
 refused() { # <workflow> <file...> : agent-push.sh's own message
