@@ -48,7 +48,7 @@ Every comment that stops for the project owner, or waits for them, ends with the
 > 1. Add the label `allow:pipeline` to ticket #75, from your own account. Without it, the agents can't save their changes to this ticket's protected files.
 > 2. Add the label `agent:go` to ticket #75.
 
-Follow the steps in order. Labels already on the ticket aren't listed, and when no label helps, the section says what to do instead. The run's status comment on the ticket ends with the same steps. Add labels to the **ticket**, not to the PR: a label on the PR starts nothing.
+Follow the steps in order. A label already on the ticket is listed only when you have to remove it and add it again to start something. When no label helps, the section says what to do instead. The run's status comment on the ticket ends with the same steps. Add labels to the **ticket**, not to the PR: a label on the PR starts nothing.
 
 | Why it stopped or waits | What it asks for |
 |---|---|

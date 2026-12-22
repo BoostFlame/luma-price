@@ -142,6 +142,7 @@ case_ "plan without protected files"; LABELS=risk:high; architect ready src/a.ts
 case_ "plan with protected files"; LABELS=risk:high; architect ready src/a.ts .github/scripts/x.sh; step dev prepare post_plan; ends 7 "$(list "$ALLOW" "$OK")"
 case_ "plan, allow:pipeline already added"; LABELS="risk:high allow:pipeline"; architect ready .github/scripts/x.sh; step dev prepare post_plan; ends 7 "$(list "$OK")"
 case_ "plan, allow:pipeline added by a bot"; LABELS="risk:high allow:pipeline" ADDER="github-actions[bot] Bot"; architect ready .claude/a; step dev prepare post_plan; ends 7 "$(list "$AGAIN" "$OK")"
+case_ "plan, plan:approved already there"; architect ready src/a.ts; step dev prepare post_plan; ends 7 "$(list 'Remove the label `plan:approved` from ticket #7, then add it again.')"
 case_ "plan, GitHub can't confirm allow:pipeline"; LABELS="risk:high allow:pipeline" DOWN=events; architect ready .claude/a; step dev prepare post_plan
 ends 7 "$(list "Check that ticket #7 has the label \`allow:pipeline\` and that you added it yourself. GitHub couldn't confirm it just now." "$OK")"
 case_ "agent:go on an unapproved plan"; LABELS=risk:high GITHUB_EVENT_NAME=workflow_dispatch REASON=new OPEN_PR=""; plan src/a.ts .github/scripts/x.sh; step dev prepare start
@@ -229,6 +230,10 @@ for ROUND_ in 1 2 3; do
 $LIKE
 $CHANGE $more"; newest 7 | head -1 | grep -qx '<!-- agent:design-round -->' || bad "the round marker isn't first"
 done
+case_ "design ready, design:approved already there"; LABELS="$design_labels design:approved" ROUND=1 OPEN_PR="" DRAFT=true; echo '{"screens":[]}' > "$RUNNER_TEMP/result.json"; echo s > "$RUNNER_TEMP/summary.txt"
+step design publish "Post the design"; ends 7 "$O
+- **If you like the design:** remove the label \`design:approved\` from ticket #7, then add it again.
+$CHANGE A new round starts by itself."
 rounds_done() { jq -n --argjson n "$1" '[range($n) | {id: ., user: {type: "Bot"}, body: "<!-- agent:design-round -->"}]' > "$W/comments.json"; }
 case_ "3 design rounds used up"; LABELS=$design_labels PR=""; rounds_done 3; step design prepare round; stuck_ends 7 "$O
 $LIKE

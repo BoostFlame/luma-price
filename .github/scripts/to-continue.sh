@@ -3,7 +3,8 @@
 # Writes the "To continue" section: what the project owner must do when the agents stop or
 # wait. Every such comment ends with it, so the wording lives only here.
 #
-# It names only labels that are still missing and that do something now. Keep in mind:
+# It names only labels that do something now: the missing ones, and one already there only
+# when it has to be removed and added again to start something. Keep in mind:
 #   - A label starts something only on the ticket, never on the PR, so each step names the ticket.
 #   - `agent:go` doesn't approve a high-risk plan: plan:approved does (plan-approval.sh).
 #   - `agent:go` with an open PR starts the dev agent, not the agent that stopped. With no
@@ -36,7 +37,14 @@ repo="repos/$GITHUB_REPOSITORY" web="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
 
 steps=()
 step() { [[ -z "$1" ]] || steps+=("$1"); }
-add() { echo "Add the label \`$1\` to ticket #$issue${2:-}."; }
+# Adding a label that is already there does nothing, so it has to come off first.
+ask() { # <label>
+  if gh api "$repo/issues/$issue" --jq '.labels[].name' 2>/dev/null | grep -qx "$1"; then
+    echo "Remove the label \`$1\` from ticket #$issue, then add it again."
+  else
+    echo "Add the label \`$1\` to ticket #$issue."
+  fi
+}
 # The label that starts the build, after allow:pipeline when the files need it.
 labels() { # <files the last push was refused for> [the label, when it's known]
   local plan files="$1" label="${2:-}"
@@ -49,12 +57,7 @@ labels() { # <files the last push was refused for> [the label, when it's known]
     [[ "$("$here/plan-approval.sh" "$issue" new 2>/dev/null | head -1)" != wait ]] || label=plan:approved
   fi
   step "$("$here/approval-note.sh" "$issue" <<<"$files")"
-  # Adding a label that is already there does nothing.
-  if [[ "$label" == agent:go ]] && gh api "$repo/issues/$issue" --jq '.labels[].name' 2>/dev/null | grep -qx agent:go; then
-    step "Remove the label \`agent:go\` from ticket #$issue, then add it again."
-  else
-    step "$(add "$label")"
-  fi
+  step "$(ask "$label")"
 }
 review_by_hand() { # [start of the sentence]
   local draft="" branch="" name="the PR's branch name"
@@ -108,7 +111,7 @@ case "$situation" in
     else
       change+=" This was the last automatic round, so the agents then tell you how to start more."
     fi
-    choices "**If you like the design:** $(sed 's/^A/a/' <<<"$(add design:approved)")" "**If you want changes:** $change" ;;
+    choices "**If you like the design:** $(sed 's/^A/a/;s/^R/r/' <<<"$(ask design:approved)")" "**If you want changes:** $change" ;;
   ci-change)
     step "Find the comment **CI change to apply by hand** on PR #$pr and follow its steps. The checks and the review then start by themselves. No label is needed." ;;
   merge) step "Look at PR #$pr, then click **Squash and merge**. No label is needed." ;;
