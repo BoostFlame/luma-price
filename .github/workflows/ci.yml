@@ -27,6 +27,11 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - run: pnpm lint
+      - name: Test the pipeline scripts
+        # Every .github/scripts/*.test.sh file. Runs even when pnpm lint fails, so one run
+        # shows both results. Not copied to deploy.yml: Deploy doesn't use these scripts.
+        if: ${{ !cancelled() }}
+        run: bash .github/scripts/run-tests.sh
 
   typecheck:
     name: typecheck
