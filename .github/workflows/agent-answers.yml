@@ -111,19 +111,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      contents: read
       issues: write
     env:
       GH_TOKEN: ${{ github.token }}
       ISSUE: ${{ github.event.issue.number }}
       OUT: ${{ needs.explain.outputs.result }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
       - name: Post the explanation
         run: |
           [[ -n "$OUT" ]] || { echo "::error::No explanation returned"; exit 1; }
-          # Strip comment markers from the agent's text, as .github/scripts/clean-text.sh does
-          # (this job has no checkout), so it can't fake the workflows' own markers.
-          text=$(jq -r 'def clean: if test("<!--|-->") then gsub("<!--|-->"; "") | clean else . end;
-            .explanations | map("**Question \(.number)**\n\n\(.text | tostring | clean)") | join("\n\n")' <<<"$OUT")
-          footer='Reply **OK to all**, answer by number, or ask **explain N** again.'
+          # Strip comment markers from the agent's text, so it can't fake the workflows' own.
+          text=$(jq -r '.explanations | map("**Question \(.number)**\n\n\(.text | tostring)") | join("\n\n")' <<<"$OUT" \
+            | bash .github/scripts/clean-text.sh)
+          footer=$(bash .github/scripts/to-continue.sh "$ISSUE" questions)
           gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" \
             -f body="$(printf '<!-- agent:plan-explain -->\n%s\n\n---\n%s' "$text" "$footer")" >/dev/null

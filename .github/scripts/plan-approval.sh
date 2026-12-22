@@ -66,6 +66,7 @@ if [[ "$plan" == null ]]; then
   exit 0
 fi
 
+# Read before printing, so a failure prints nothing.
+files=$("$(dirname "$0")/plan-files.sh" "$issue")
 echo wait
-# The Files table of the plan comment: "| `path` | change |".
-jq -r .body <<<"$plan" | sed -n '/^### Files/,/^### Steps/s/^| `\(.*\)` | .*/\1/p'
+tail -n +2 <<<"$files"

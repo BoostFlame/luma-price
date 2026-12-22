@@ -53,7 +53,7 @@ GH
 printf '#!/usr/bin/env bash\n' > "$tmp/bin/sleep" # no waiting in the test
 chmod +x "$tmp/bin/"*
 # The real thread scripts, next to helpers that only log their name and arguments.
-cp "$dir/"{review-threads,open-threads,reply-threads,dev-stopped,clean-text}.sh "$tmp/s/"
+cp "$dir/"{review-threads,open-threads,reply-threads,dev-stopped,clean-text,to-continue}.sh "$tmp/s/"
 for s in post-findings set-status follow-ups stuck board status; do
   printf '#!/usr/bin/env bash\necho "%s $*" >> "$LOG"\n' "$s" > "$tmp/s/$s.sh"
 done

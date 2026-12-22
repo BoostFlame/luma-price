@@ -74,11 +74,12 @@ jobs:
         run: |
           # A short comment that only approves ("Approved, looks good") isn't feedback.
           # Approval is the design:approved label, so say that instead of running a round.
+          rounds=$("$S/rounds.sh" "$ISSUE" design)
           if [[ "$GITHUB_EVENT_NAME" == "issue_comment" ]] && "$S/is-approval.sh" "$COMMENT_BODY"; then
-            "$S/status.sh" "$ISSUE" Design waiting "Your comment reads as an approval, so I didn't start another round. Add the design:approved label to start the build. If you meant changes, comment again and list them."
+            "$S/status.sh" "$ISSUE" Design waiting "Your comment reads as an approval, so I didn't start another round." \
+              "$("$S/to-continue.sh" "$ISSUE" design "" "$rounds")"
             echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          rounds=$("$S/rounds.sh" "$ISSUE" design)
           # A comment only counts as feedback once a first design exists.
           if [[ "$GITHUB_EVENT_NAME" == "issue_comment" && "$rounds" -eq 0 ]]; then
             echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
@@ -88,7 +89,7 @@ jobs:
             gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$ISSUE/labels/agent-stuck" || true
           fi
           if [[ "$rounds" -ge 3 ]]; then
-            "$S/stuck.sh" "$ISSUE" "" "Design has had 3 rounds. Refine it in Claude Design and attach it, or add design:approved."
+            "$S/stuck.sh" "$ISSUE" "" "Design has had 3 rounds. You can also refine it in Claude Design and attach it to a comment." design
             echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
           echo "skip=false" >> "$GITHUB_OUTPUT"
@@ -116,7 +117,7 @@ jobs:
         if: failure() || cancelled()
         env:
           PROJECTS_TOKEN: ${{ secrets.PROJECTS_TOKEN }}
-        run: '"$S/stuck.sh" "$ISSUE" "" "Design agent: the run failed before the agent started (see the run log)."'
+        run: '"$S/stuck.sh" "$ISSUE" "" "Design agent: the run failed before the agent started (see the run log)." restart'
 
   # The design agent. Its token can only read, and it holds no secret but the Claude key.
   design:
@@ -300,6 +301,8 @@ jobs:
             | tr '\r\n' '  ' | sed 's/[[:space:]]*$//' | cut -c1-1500 > "$RUNNER_TEMP/summary.txt"
           finished=false
           [[ "$AGENT" == "success" && "$(jq -r '.status // ""' <<<"$result")" == "done" ]] && finished=true
+          # What the project owner must do if this stops (to-continue.sh).
+          [[ "$AGENT" == "success" && "$(jq -r '.status // ""' <<<"$result")" == "blocked" ]] && echo answer > "$RUNNER_TEMP/stop.txt"
 
           pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=$GITHUB_REPOSITORY_OWNER:$BRANCH" --jq '.[0].number // empty')
           # allow:pipeline counts only when the repository owner added it.
@@ -319,15 +322,21 @@ jobs:
           pushed=""
           if [[ "$push" == true ]]; then
             set +e
-            pushed=$("$S/agent-push.sh" "$out/agent.bundle" "$BRANCH" "$ISSUE" "$allow")
+            pushed=$("$S/agent-push.sh" "$out/agent.bundle" "$BRANCH" "$ISSUE" "$allow" 2>"$RUNNER_TEMP/push.txt")
             code=$?
             set -e
+            cat "$RUNNER_TEMP/push.txt" >&2
             case "$code" in
               0) echo "Pushed $pushed to $BRANCH." ;;
               3) pushed="" ;;
               *)
                 pushed="" finished=false
-                echo "The workflow refused or couldn't push the design, so nothing was pushed (the push step's log says why).${allow_note:+ Note: $allow_note.}" > "$RUNNER_TEMP/summary.txt"
+                # A blocked agent's own question stays the reason to stop.
+                if [[ ! -s "$RUNNER_TEMP/stop.txt" ]]; then
+                  refusal=$("$S/push-refusal.sh" "$RUNNER_TEMP/push.txt")
+                  head -1 <<<"$refusal" > "$RUNNER_TEMP/stop.txt"
+                  tail -n +2 <<<"$refusal" > "$RUNNER_TEMP/summary.txt"
+                fi
                 note="The commits are kept for 7 days in this run's artifact: $run_url"
                 ;;
             esac
@@ -373,12 +382,13 @@ jobs:
           images=$(jq -r --arg base "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$SHA" \
             '.screens | map("**\(.name)**\n\n![\(.name)](\($base)/\(.file | ltrimstr("./"))?raw=true)") | join("\n\n")' <<<"$result")
           gh label create design:approved --color 0E8A16 --description "Design approved; dev agent builds it" --force >/dev/null
+          next=$("$S/to-continue.sh" "$ISSUE" design "" "$ROUND")
           # shellcheck disable=SC2016 # backticks are Markdown
-          body=$(printf '<!-- agent:design-round -->\n**Design round %s**\n\n%s\n\n%s\n\nClickable prototype: `public/designs/%s/index.html` on `%s`%s. Open it from the PR preview at `/designs/%s/index.html`.\n\nReply here with changes for another round, or add the `design:approved` label to start the build.' \
-            "$ROUND" "$(cat "$RUNNER_TEMP/summary.txt")" "$images" "$ISSUE" "$BRANCH" "${PR:+ (draft PR #$PR)}" "$ISSUE")
+          body=$(printf '<!-- agent:design-round -->\n**Design round %s**\n\n%s\n\n%s\n\nClickable prototype: `public/designs/%s/index.html` on `%s`%s. Open it from the PR preview at `/designs/%s/index.html`.\n\n%s' \
+            "$ROUND" "$(cat "$RUNNER_TEMP/summary.txt")" "$images" "$ISSUE" "$BRANCH" "${PR:+ (draft PR #$PR)}" "$ISSUE" "$next")
           gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" -f body="$body" >/dev/null
           "$S/board.sh" "$ISSUE" "Needs Human"
-          "$S/status.sh" "$ISSUE" Design waiting "Design round $ROUND is posted below${PR:+ (draft PR #$PR)}. Reply with changes, or add design:approved to start the build."
+          "$S/status.sh" "$ISSUE" Design waiting "Design round $ROUND is posted below${PR:+ (draft PR #$PR)}." "$next"
 
       - name: Stop the loop if the design run failed
         if: failure() || cancelled() || steps.push.outputs.finished != 'true'
@@ -395,4 +405,4 @@ jobs:
           fi
           note=$(cat "$RUNNER_TEMP/note.txt" 2>/dev/null || true)
           [[ -n "$PUSHED" ]] && note="What it committed was pushed to $BRANCH. $note"
-          "$S/stuck.sh" "$ISSUE" "" "Design agent: $summary${note:+ $note}"
+          "$S/stuck.sh" "$ISSUE" "" "Design agent: $summary${note:+ $note}" "$(cat "$RUNNER_TEMP/stop.txt" 2>/dev/null || echo restart)"

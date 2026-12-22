@@ -87,6 +87,7 @@ export TMP="$tmp" S="$tmp/s" W="$tmp/w" LOG="$tmp/log" PATH="$tmp/bin:$PATH" GIT
   GITHUB_REPOSITORY=o/repo GITHUB_REPOSITORY_OWNER=o GITHUB_SERVER_URL=https://github.com ISSUE=7 DOWN="" LOGIN=o TYPE=User
 builds=0 builder=""
 
+early='Remove the label `plan:approved` from ticket #7, then add it again. It counts only when it'"'"'s added after the plan.'
 at() { echo "2026-01-01T10:$1Z" > "$W/now"; } # <mm:ss> : set the clock
 ticket() { # <name> <label...> : a new ticket at 00:00
   name="$1"; shift
@@ -251,8 +252,8 @@ ticket "agent:go on an unapproved plan" risk:high; plan src/a.ts
 at 02:00; add-label agent:go; : > "$LOG"; prepare 2 agent:go; want wait
 grep -q 'board Needs Human' "$LOG" || bad "card isn't in Needs Human"
 grep -q 'board In Progress' "$LOG" && bad "card moved to In Progress"
-grep -q 'Waiting for you' <<<"$(newest)" && grep -q 'Add only plan:approved' <<<"$(newest)" || bad "doesn't say what is missing: $(newest)"
-grep -q 'allow:pipeline' <<<"$(newest)" && bad "asks for allow:pipeline"
+grep -q 'Waiting for you' <<<"$(newest)" && grep -qx '1. Add the label `plan:approved` to ticket #7.' <<<"$(newest)" || bad "doesn't say what is missing: $(newest)"
+grep -q 'allow:pipeline\|label `agent:go`' <<<"$(newest)" && bad "asks for a label that doesn't help"
 at 03:00; add-label plan:approved; prepare 3 plan:approved; want build; one_build
 ticket "agent:go on an unapproved plan with protected files" risk:high; plan src/a.ts .github/scripts/x.sh
 add-label agent:go; prepare 2 agent:go; want wait; grep -q 'allow:pipeline' <<<"$(newest)" || bad "doesn't ask for allow:pipeline"
@@ -298,7 +299,7 @@ for added in 00:00 01:00; do # before the plan, or in its second
     at "$added"; add-label plan:approved; at 01:00; plan
     at 02:00; [[ "$start" == dispatch:* ]] || add-label "$start"
     prepare 2 "$start"; want wait
-    grep -q 'remove it first, then add it' <<<"$(newest)" || bad "doesn't say how to approve: $(newest)"
+    grep -qxF "1. $early" <<<"$(newest)" || bad "doesn't say how to approve: $(newest)"
   done
 done
 ticket "a newer plan needs a new approval" risk:high; plan
@@ -306,9 +307,9 @@ at 01:00; add-label plan:approved; at 02:00; plan; add-label agent:go; prepare 2
 ticket "removing plan:approved withdraws it" risk:high; plan
 at 01:00; add-label plan:approved; gh api -X DELETE repos/o/repo/issues/7/labels/plan:approved
 add-label agent:go; prepare 2 agent:go; want wait
-ticket "a long status line isn't cut" risk:high; plan .github/scripts/x.sh
+ticket "long steps aren't cut" risk:high plan:approved; at 01:00; plan .github/scripts/x.sh
 LOGIN="github-actions[bot]" TYPE=Bot add-label allow:pipeline; add-label agent:go; prepare 2 agent:go; want wait
-grep -q 'remove it first)\.$' <<<"$(newest)" || bad "the status line is cut: $(newest)"
+[[ "$(tail -1 <<<"$(newest)")" == "2. $early" ]] && grep -q '^1. Remove the label `allow:pipeline` .* so it doesn.t count yet\.$' <<<"$(newest)" || bad "the steps are cut: $(newest)"
 
 # --- Adding the label again approves ---
 for extra in "" agent:go; do
@@ -330,6 +331,7 @@ for r in risk:high risk:medium; do
     asking "unanswered questions, $r, $start" "$r"
     add-label "$start"; prepare 2 "$start"; want questions
     [[ "$(count plan-questions)" == 1 && "$builds" == 0 ]] || bad "used a question round or built"
+    grep -q "^1. Answer in a comment on ticket #7: .* Planning then starts by itself, and you are done. Only if it doesn't: Add the label \`agent:go\` to ticket #7.$" <<<"$(newest)" || bad "doesn't say how to answer: $(newest)"
   done
 done
 asking "asking to explain isn't an answer" risk:high
@@ -381,10 +383,13 @@ note() { # <files...> : the "plan ready" comment and status line, from the workf
   grep -q '^wait=true' "$GITHUB_OUTPUT" || bad "the plan doesn't wait"
   ready=$(jq -r '[.[].body | select(contains("has a plan ready"))] | last' "$W/comments.json")
   status=$(jq -r '[.[].body | select(startswith("<!-- agent:status"))] | last' "$W/comments.json")
-  grep -q 'only the `plan:approved`\|`plan:approved`, to start' <<<"$ready" && grep -q "Don't add \`agent:go\`" <<<"$ready" || bad "doesn't say to add only plan:approved: $ready"
-  grep -q 'plan:approved' <<<"$status" || bad "status line doesn't ask for plan:approved"
-  grep -q 'remove it first, then add it' <<<"$ready" || bad "doesn't say to remove an early label: $ready"
-  grep -qE '(after the plan\.|remove it first\)\.)$' <<<"$status" || bad "the status line is cut or says nothing about an early label: $status"
+  # A label that is already there was added before this plan, so it has to be added again.
+  last='Add the label `plan:approved` to ticket #7.'
+  has plan:approved && last="$early"
+  for c in "$ready" "$status"; do
+    [[ "$(tail -1 <<<"$c")" == [12]". $last" ]] || bad "doesn't end with '$last': $c"
+    grep -q 'agent:go' <<<"$c" && bad "mentions agent:go, which doesn't approve a plan: $c"
+  done
   grep -q 'POST issues/7/labels allow:pipeline' "$LOG" && bad "the workflow added allow:pipeline"
 }
 asks() { grep -q 'allow:pipeline' <<<"$ready" && grep -q 'allow:pipeline' <<<"$status" || bad "doesn't ask for allow:pipeline: $ready / $status"; }
@@ -398,8 +403,10 @@ for p in .github/human-review-paths.txt .claude/settings.json .github/ ./.github
   [[ $(grep -n 'allow:pipeline' <<<"$ready" | head -1 | cut -d: -f1) -lt $(grep -n '`plan:approved`' <<<"$ready" | head -1 | cut -d: -f1) ]] || bad "allow:pipeline doesn't come first"
 done
 ticket "the owner already added allow:pipeline" risk:high allow:pipeline; note .github/scripts/x.sh; silent
+ticket "plan:approved added before the plan" risk:high plan:approved; note src/a.ts; silent
+ticket "the same, with protected files" risk:high plan:approved; note .github/scripts/x.sh; asks
 ticket "a bot added allow:pipeline" risk:high; LOGIN="github-actions[bot]" TYPE=Bot add-label allow:pipeline; note .github/scripts/x.sh; asks
-grep -q 'remove it and add it again' <<<"$ready" || bad "doesn't say to add it again"
+grep -q '^1. Remove the label `allow:pipeline` from ticket #7, then add it again' <<<"$ready" || bad "doesn't say to add it again"
 
 # --- The workflow around those steps ---
 name="agent-dev.yml"

@@ -13,13 +13,7 @@ pr="$1" branch="$2" dir="$3"
 repo_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
 max=60000 # GitHub comments hold 65,536 characters.
 body="<!-- agent:ci-patch -->
-**CI change to apply by hand.** This PR needs a change in \`.github/workflows/\`, which agents can't push. For each file below:
-
-1. Click **Edit on this branch**.
-2. Select everything in the editor and paste the full file from **New version**.
-3. Click **Commit changes** and commit straight to \`$branch\`.
-
-CI then runs again on the PR. This PR has \`needs-human-review\`, so it waits for you to merge it."
+**CI change to apply by hand.** This PR needs a change in \`.github/workflows/\`, which agents can't push. The steps are at the end of this comment."
 found=0
 
 # Length of the longest run of backticks in <text>.
@@ -95,8 +89,18 @@ $new_fence
 done
 
 (( found )) || exit 1
+# The same last section as to-continue.sh writes. It stays here because only this comment has
+# the links, and to-continue.sh points to it.
+body+="
+
+**To continue:**
+1. For each file above, click **Edit on this branch**, select everything in the editor and paste the full file from **New version**.
+2. Click **Commit changes** and commit straight to \`$branch\`. No label is needed: the checks then run again by themselves, and the PR waits for you to merge it after QA."
 gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$pr/comments" -f body="$body" >/dev/null || {
   echo "::warning::Couldn't post the CI change on PR #$pr."
   exit 1
 }
 echo "Posted the CI change on PR #$pr."
+# The run isn't really done while the file waits: status.sh ends a "Done" comment with these.
+[[ -z "${RUNNER_TEMP:-}" ]] \
+  || "$(dirname "$0")/to-continue.sh" 0 ci-change "$pr" > "$RUNNER_TEMP/ci-change-next.txt"

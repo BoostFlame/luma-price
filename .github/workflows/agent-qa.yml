@@ -289,7 +289,7 @@ jobs:
 
           if [[ -n "$open" ]]; then
             if [[ "$round" -ge 2 ]]; then
-              "$S/stuck.sh" "$ISSUE" "$PR" "$(printf 'QA passed, but the PR is not ready: these review threads are still open after %s QA rounds.\n%s\n' "$round" "$open")"
+              "$S/stuck.sh" "$ISSUE" "$PR" "$(printf 'QA passed, but the PR is not ready: these review threads are still open after %s QA rounds.\n%s\n' "$round" "$open")" findings
             else
               "$S/board.sh" "$ISSUE" "In Progress"
               gh workflow run agent-dev.yml --repo "$GITHUB_REPOSITORY" -f issue="$ISSUE" -f reason=review
@@ -315,9 +315,10 @@ jobs:
               files=""
               [[ -z "$human" ]] || files=$(printf '\n\nIt changes files on the human-review list (`.github/human-review-paths.txt`):\n%s' \
                 "$(sed 's/.*/- `&`/' <<<"$human")")
+              next=$("$S/to-continue.sh" "$ISSUE" merge "$PR")
               gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" \
-                -f body="$(printf '@%s this high-risk PR passed review, security and QA. It needs your approval to merge.%s' "$GITHUB_REPOSITORY_OWNER" "$files")" >/dev/null
-              "$S/status.sh" "$ISSUE" QA waiting "PR #$PR passed QA. It's high risk, so it needs your approval to merge."
+                -f body="$(printf '@%s this high-risk PR passed review, security and QA. It needs your approval to merge.%s\n\n%s' "$GITHUB_REPOSITORY_OWNER" "$files" "$next")" >/dev/null
+              "$S/status.sh" "$ISSUE" QA waiting "PR #$PR passed QA. It's high risk, so it needs your approval to merge." "$next"
             else
               # No branch protection on this plan, so check the gate here: merge only the
               # exact commit QA tested, only if the security workflow passed that commit
@@ -325,7 +326,12 @@ jobs:
               # not by an agent or a person), and only if all five required checks passed on
               # it in GitHub Actions.
               head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha)
-              [[ "$head" == "$SHA" ]] || { echo "::error::PR changed after QA ($SHA -> $head)"; exit 1; }
+              [[ "$head" == "$SHA" ]] || {
+                echo "::error::PR changed after QA ($SHA -> $head)"
+                echo wait-review > "$RUNNER_TEMP/stop.txt"
+                echo "QA passed, but the PR got a newer commit in the meantime, so it wasn't merged." > "$RUNNER_TEMP/summary.txt"
+                exit 1
+              }
               # The list is newest first.
               security=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/statuses?per_page=100" --jq \
                 '[.[] | select(.context == "agent/security")][0] // {} | "\(.state // "none") \(.creator.login // "nobody")"')
@@ -340,7 +346,12 @@ jobs:
                 exit 1
               fi
               GH_TOKEN="$MERGE_TOKEN" gh api -X PUT "repos/$GITHUB_REPOSITORY/pulls/$PR/merge" \
-                -f sha="$SHA" -f merge_method=squash >/dev/null
+                -f sha="$SHA" -f merge_method=squash >/dev/null || {
+                echo "::error::GitHub refused the merge"
+                echo merge-failed > "$RUNNER_TEMP/stop.txt"
+                echo "The PR passed review, security and QA, but GitHub refused the automatic merge." > "$RUNNER_TEMP/summary.txt"
+                exit 1
+              }
               # Safety net: if GitHub didn't close the ticket from "Closes #N" (missing from
               # the PR body, or merged with the fallback token), close it here. The board's
               # "Item closed" workflow then moves the card to Done.
@@ -355,7 +366,7 @@ jobs:
             gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" \
               -f body="$(printf 'QA found bugs in #%s (round %s):\n\n%s' "$PR" "$round" "${bugs:-The scripted e2e suite failed. See the QA comment on the PR.}")" >/dev/null
             if [[ "$round" -ge 2 ]]; then
-              "$S/stuck.sh" "$ISSUE" "$PR" "QA still fails after $round rounds."
+              "$S/stuck.sh" "$ISSUE" "$PR" "QA still fails after $round rounds." findings
             else
               "$S/board.sh" "$ISSUE" "In Progress"
               gh workflow run agent-dev.yml --repo "$GITHUB_REPOSITORY" -f issue="$ISSUE" -f reason=qa
@@ -372,4 +383,5 @@ jobs:
           # A failed merge gate after a QA pass keeps agent/qa at success; the stop comment says why.
           [[ "$STATUS_SET" == "set" || ! "$SHA" =~ ^[0-9a-f]{40}$ ]] \
             || "$S/set-status.sh" "$SHA" agent/qa failure "The QA run failed before finishing."
-          "$S/stuck.sh" "$ISSUE" "$PR" "The QA run failed before finishing (build, app start or agent)."
+          summary=$(cat "$RUNNER_TEMP/summary.txt" 2>/dev/null || echo "The QA run failed before finishing (build, app start or agent).")
+          "$S/stuck.sh" "$ISSUE" "$PR" "$summary" "$(cat "$RUNNER_TEMP/stop.txt" 2>/dev/null || echo review)"

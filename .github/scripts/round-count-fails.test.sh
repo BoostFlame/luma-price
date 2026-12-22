@@ -82,7 +82,7 @@ mkdir "$tmp/noisy"
 printf '#!/usr/bin/env bash\necho "{\\"message\\":\\"Server Error\\"}"; exit 1\n' > "$tmp/noisy/rounds.sh"
 cp "$dir/dev-stopped.sh" "$tmp/noisy/"
 # real: the scripts as they are, except the ones that write the board and the status comment.
-cp "$dir/"{rounds,stuck,set-status,clean-text,dev-stopped}.sh "$tmp/real/"
+cp "$dir/"{rounds,stuck,to-continue,set-status,clean-text,dev-stopped}.sh "$tmp/real/"
 cp "$tmp/fake/"{board,status}.sh "$tmp/real/"
 chmod +x "$tmp/fake/"*.sh "$tmp/noisy/"*.sh "$tmp/real/"*.sh
 

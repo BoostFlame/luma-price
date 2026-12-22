@@ -324,7 +324,7 @@ jobs:
             gh workflow run agent-security.yml -f pr="$PR" -f issue="$ISSUE" -f sha="$HEAD_SHA"
             "$S/status.sh" "$ISSUE" Review done "Approved PR #$PR (round $round). The security check starts next."
           elif [[ "$round" -ge 3 ]]; then
-            "$S/stuck.sh" "$ISSUE" "$PR" "Review still has findings or open threads after $round rounds."
+            "$S/stuck.sh" "$ISSUE" "$PR" "Review still has findings or open threads after $round rounds." findings
           else
             "$S/board.sh" "$ISSUE" "In Progress"
             gh workflow run agent-dev.yml -f issue="$ISSUE" -f reason=review
@@ -339,4 +339,4 @@ jobs:
         run: |
           [[ "$STATUS_SET" == "set" ]] \
             || "$S/set-status.sh" "$HEAD_SHA" agent/review failure "The review run failed before finishing."
-          "$S/stuck.sh" "$ISSUE" "$PR" "The review run failed before finishing."
+          "$S/stuck.sh" "$ISSUE" "$PR" "The review run failed before finishing." review
