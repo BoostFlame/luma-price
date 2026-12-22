@@ -7,6 +7,7 @@
 #   if there is none (stuck.sh uses this).
 #   The section is what to-continue.sh wrote. It ends the comment, whole and never cut off,
 #   until the next update of this run, so old instructions don't stay.
+#   A "done" without one gets the steps ci-patch.sh left for a CI file still to apply.
 # Needs GH_TOKEN with issues: write. Never fails the job: a status comment is a nicety.
 set -uo pipefail
 issue="$1" agent="$2" state="$3" line="${4:-}" section="${5:-}"
@@ -22,6 +23,8 @@ run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
 run_key="run=$GITHUB_RUN_ID attempt=${GITHUB_RUN_ATTEMPT:-1} -->"
 # One line, no comment markers, at most 300 characters.
 line=$(tr '\r\n' '  ' <<<"$line" | sed 's/<!--//g; s/-->//g' | cut -c1-300 | sed 's/ *$//')
+left="${RUNNER_TEMP:-}/ci-change-next.txt"
+[[ -n "$section" || "$state" != done || ! -f "$left" ]] || section=$(cat "$left")
 section=$("$(dirname "$0")/clean-text.sh" <<<"$section")
 stamp=$(date -u +%H:%M)
 

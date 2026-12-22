@@ -216,13 +216,26 @@ CHANGE_PR="**To continue**, do one of these:
 - **If something still has to change:** write it in a comment on PR #41. $GO
 - **If nothing has to change:** $REVIEW"
 case_ "nothing changed after QA bugs"; REASON=qa; publish '{"status":"done","summary":"s"}'; stuck_ends 41 "$CHANGE_PR"
-case_ "nothing changed and no PR"; OPEN_PR="" PREPARE_PR="" BRANCH_THERE=0; publish '{"status":"done","summary":"s"}'
+case_ "nothing changed, protected PR file"; REASON=qa PR_FILES=.github/a; publish '{"status":"done","summary":"s"}'
+stuck_ends 41 "**To continue**, do one of these:
+- **If something still has to change:** write it in a comment on PR #41.
+  1. $ALLOW
+  2. $GO
+- **If nothing has to change:** $REVIEW"
+case_ "nothing changed and no PR";OPEN_PR="" PREPARE_PR="" BRANCH_THERE=0; publish '{"status":"done","summary":"s"}'
 stuck_ends 7 "**To continue**, do one of these:
 - **If something still has to change:** write it in a comment on ticket #7. $GO
 - **If nothing has to change:** close ticket #7."
 case_ "work saved but no PR opened"; OPEN_PR="" PREPARE_PR=""; publish '{"status":"done","summary":"s"}'; stuck_ends 7 "$(list "$GO")"
+APPLY='Find the comment **CI change to apply by hand** on PR #41 and follow its steps. The checks and the review then start by themselves. No label is needed.'
 case_ "only a workflow file to apply by hand"; CI_CHANGE=true REASON=qa; publish '{"status":"done","summary":"s"}'
-stuck_ends 41 "$(list 'Find the comment **CI change to apply by hand** on PR #41 and follow its steps. The checks and the review then start by themselves. No label is needed.')"
+stuck_ends 41 "$(list "$APPLY")"
+case_ "PR ready with a workflow file to apply by hand"; cp "$dir/ci-patch.sh" "$S/ci-patch.sh"
+mkdir -p "$W/rt/out/ci-patch"; echo 'name: CI' > "$W/rt/out/ci-patch/ci.yml"
+step dev publish ci_change; step dev publish "Hand off to review"
+printf '#!/usr/bin/env bash\nexit 0\n' > "$S/ci-patch.sh"
+status_comment | grep -q '^### Dev agent: ✅ Done$' || bad "status isn't Done: $(status_comment)"
+[[ "$(status_comment | section)" == "$(list "$APPLY")" ]] || bad "status comment: $(status_comment)"
 case_ "threads still open"; echo '{}' > "$RUNNER_TEMP/result.json"; OPEN="- https://x/discussion_r2" PUSHED=$SHA; step dev publish threads; FINISHED=true THREADS=failure; step dev publish "Stop the loop"
 stuck_ends 41 "$(list "$GO")"; says 41 discussion_r2
 case_ "threads can't be read"; echo '{}' > "$RUNNER_TEMP/result.json"; THREADS_DOWN=1 PUSHED=$SHA; step dev publish threads; FINISHED=true THREADS=failure; step dev publish "Stop the loop"; stuck_ends 41 "$(list "$REVIEW")"

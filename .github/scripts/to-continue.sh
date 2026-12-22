@@ -80,6 +80,13 @@ print_steps() {
   for s in "${steps[@]}"; do n=$((n + 1)); printf '%s. %s\n' "$n" "$s"; done
 }
 choices() { printf '**To continue**, do one of these:\n'; printf -- '- %s\n' "$@"; exit 0; }
+# One choice and its steps: a single step stays on its line, several are numbered below it.
+choice() { # <sentence>
+  local n=0 s
+  printf '%s' "$1"
+  if (( ${#steps[@]} == 1 )); then printf ' %s' "${steps[0]}"; return; fi
+  for s in "${steps[@]}"; do n=$((n + 1)); printf '\n  %s. %s' "$n" "$s"; done
+}
 
 case "$situation" in
   answer)
@@ -87,13 +94,12 @@ case "$situation" in
     labels "" ;;
   nothing-new)
     labels ""
-    # One choice, one line: the labels follow each other in it.
-    again=$(printf ' %s' "${steps[@]}") steps=()
-    if [[ -n "$pr" ]]; then
-      review_by_hand; other=$(printf ' %s' "${steps[@]}")
-      choices "**If something still has to change:** write it in a comment on PR #$pr.$again" "**If nothing has to change:**$other"
-    fi
-    choices "**If something still has to change:** write it in a comment on ticket #$issue.$again" "**If nothing has to change:** close ticket #$issue." ;;
+    where="ticket #$issue"
+    [[ -z "$pr" ]] || where="PR #$pr"
+    again=$(choice "**If something still has to change:** write it in a comment on $where.")
+    steps=()
+    if [[ -n "$pr" ]]; then review_by_hand; else step "close ticket #$issue."; fi
+    choices "$again" "$(choice "**If nothing has to change:**")" ;;
   findings)
     step "Read the open findings on PR #$pr. If you want something done differently, say so in a comment there."
     labels "" ;;
@@ -115,7 +121,7 @@ case "$situation" in
     change="write the changes in a comment on ticket #$issue."
     if (( rounds == 0 )); then
       # Before the first round, or after a stop, a comment alone starts nothing.
-      labels ""; change+=$(printf ' %s' "${steps[@]}")
+      labels ""; change=$(choice "$change")
     elif (( rounds < 3 )); then
       change+=" A new round starts by itself."
     else

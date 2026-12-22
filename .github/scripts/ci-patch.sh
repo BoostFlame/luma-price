@@ -101,3 +101,6 @@ gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$pr/comments" -f body="$body" >/
   exit 1
 }
 echo "Posted the CI change on PR #$pr."
+# The run isn't really done while the file waits: status.sh ends a "Done" comment with these.
+[[ -z "${RUNNER_TEMP:-}" ]] \
+  || "$(dirname "$0")/to-continue.sh" 0 ci-change "$pr" > "$RUNNER_TEMP/ci-change-next.txt"
