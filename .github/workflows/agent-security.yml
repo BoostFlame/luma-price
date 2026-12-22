@@ -352,7 +352,7 @@ jobs:
             gh workflow run agent-qa.yml --repo "$GITHUB_REPOSITORY" -f pr="$PR" -f issue="$ISSUE" -f sha="$SHA"
             "$S/status.sh" "$ISSUE" Security done "No security problems in PR #$PR (round $round). QA starts next."
           elif [[ "$round" -ge 2 ]]; then
-            "$S/stuck.sh" "$ISSUE" "$PR" "The security check still has findings or open threads after $round rounds."
+            "$S/stuck.sh" "$ISSUE" "$PR" "The security check still has findings or open threads after $round rounds." findings
           else
             "$S/board.sh" "$ISSUE" "In Progress"
             gh workflow run agent-dev.yml --repo "$GITHUB_REPOSITORY" -f issue="$ISSUE" -f reason=security
@@ -367,4 +367,4 @@ jobs:
           [[ "$PR" =~ ^[0-9]+$ && "$ISSUE" =~ ^[0-9]+$ ]] || exit 1
           [[ "$STATUS_SET" == "set" ]] \
             || "$S/set-status.sh" "$SHA" agent/security failure "The security run failed before finishing."
-          "$S/stuck.sh" "$ISSUE" "$PR" "The security run failed before finishing."
+          "$S/stuck.sh" "$ISSUE" "$PR" "The security run failed before finishing." review

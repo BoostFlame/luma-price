@@ -49,6 +49,8 @@ check "plain file: posts and exits 0" "$code"
 [[ $(outside fences | tr '\n' ' ') == "4 4 " ]]; check "plain file: both fences are 4 backticks" $?
 grep -qx 'name: CI' <<<"$body"; check "plain file: shows the file" $?
 grep -qxF '### `.github/workflows/ci.yml`' <<<"$body"; check "plain file: names the target" $?
+[[ "$(grep -v '^$' <<<"$body" | tail -3 | head -1)" == "**To continue:**" ]] && tail -1 <<<"$body" | grep -qF 'No label is needed'; check "plain file: ends with the steps to continue" $?
+text=$(outside); grep -qxF '**To continue:**' <<<"$text"; check "plain file: the steps aren't inside a block" $?
 
 # Runs of backticks: the fence is one longer, and nothing after them leaves the block.
 for n in 3 4 10 254; do

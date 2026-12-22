@@ -33,7 +33,7 @@ chmod +x "$tmp/bin/gh"
 export PATH="$tmp/bin:$PATH" COMMENTS="$tmp/comments.json" GITHUB_REPOSITORY=o/repo GITHUB_REPOSITORY_OWNER=o \
   GITHUB_SERVER_URL=https://github.com GITHUB_RUN_ID=1
 # stuck.sh as it is, next to a board and a status script that do nothing.
-cp "$dir/stuck.sh" "$dir/clean-text.sh" "$tmp/scripts/"
+cp "$dir/"{stuck,to-continue,approval-note,allow-pipeline,plan-files,plan-approval,clean-text}.sh "$tmp/scripts/"
 printf '#!/usr/bin/env bash\n' | tee "$tmp/scripts/board.sh" > "$tmp/scripts/status.sh"
 chmod +x "$tmp/scripts/"*.sh
 cd "$tmp/repo" || exit 1

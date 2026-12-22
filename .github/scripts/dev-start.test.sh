@@ -219,8 +219,8 @@ ticket "agent:go on an unapproved plan" risk:high; plan src/a.ts
 at 02:00; add-label agent:go; : > "$LOG"; prepare 2 agent:go; want wait
 grep -q 'board Needs Human' "$LOG" || bad "card isn't in Needs Human"
 grep -q 'board In Progress' "$LOG" && bad "card moved to In Progress"
-grep -q 'Waiting for you' <<<"$(newest)" && grep -q 'Add only plan:approved' <<<"$(newest)" || bad "doesn't say what is missing: $(newest)"
-grep -q 'allow:pipeline' <<<"$(newest)" && bad "asks for allow:pipeline"
+grep -q 'Waiting for you' <<<"$(newest)" && grep -qx '1. Add the label `plan:approved` to ticket #7.' <<<"$(newest)" || bad "doesn't say what is missing: $(newest)"
+grep -q 'allow:pipeline\|label `agent:go`' <<<"$(newest)" && bad "asks for a label that doesn't help"
 at 03:00; add-label plan:approved; prepare 3 plan:approved; want build; one_build
 ticket "agent:go on an unapproved plan with protected files" risk:high; plan src/a.ts .github/scripts/x.sh
 add-label agent:go; prepare 2 agent:go; want wait; grep -q 'allow:pipeline' <<<"$(newest)" || bad "doesn't ask for allow:pipeline"
@@ -252,8 +252,10 @@ note() { # <files...> : the "plan ready" comment and status line, from the workf
   grep -q '^wait=true' "$GITHUB_OUTPUT" || bad "the plan doesn't wait"
   ready=$(jq -r '[.[].body | select(contains("has a plan ready"))] | last' "$W/comments.json")
   status=$(jq -r '[.[].body | select(startswith("<!-- agent:status"))] | last' "$W/comments.json")
-  grep -q 'only the `plan:approved`\|`plan:approved`, to start' <<<"$ready" && grep -q "Don't add \`agent:go\`" <<<"$ready" || bad "doesn't say to add only plan:approved: $ready"
-  grep -q 'plan:approved' <<<"$status" || bad "status line doesn't ask for plan:approved"
+  for c in "$ready" "$status"; do
+    [[ "$(tail -1 <<<"$c")" == [12]". Add the label \`plan:approved\` to ticket #7." ]] || bad "doesn't end by asking for plan:approved: $c"
+    grep -q 'agent:go' <<<"$c" && bad "mentions agent:go, which doesn't approve a plan: $c"
+  done
   grep -q 'POST issues/7/labels allow:pipeline' "$LOG" && bad "the workflow added allow:pipeline"
 }
 asks() { grep -q 'allow:pipeline' <<<"$ready" && grep -q 'allow:pipeline' <<<"$status" || bad "doesn't ask for allow:pipeline: $ready / $status"; }
@@ -268,7 +270,7 @@ for p in .github/human-review-paths.txt .claude/settings.json .github/ ./.github
 done
 ticket "the owner already added allow:pipeline" risk:high allow:pipeline; note .github/scripts/x.sh; silent
 ticket "a bot added allow:pipeline" risk:high; LOGIN="github-actions[bot]" TYPE=Bot add-label allow:pipeline; note .github/scripts/x.sh; asks
-grep -q 'remove it and add it again' <<<"$ready" || bad "doesn't say to add it again"
+grep -q '^1. Remove the label `allow:pipeline` from ticket #7, then add it again' <<<"$ready" || bad "doesn't say to add it again"
 
 # --- The workflow around those steps ---
 name="agent-dev.yml"

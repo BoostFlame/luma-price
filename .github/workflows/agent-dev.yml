@@ -107,13 +107,14 @@ jobs:
             fi
           fi
           approval=$("$S/plan-approval.sh" "$ISSUE" "$REASON") || {
-            echo "GitHub didn't say whether this ticket's plan is approved, so nothing was built. Start it again." > "$RUNNER_TEMP/summary.txt"
+            echo "GitHub didn't say whether this ticket's plan is approved, so nothing was built." > "$RUNNER_TEMP/summary.txt"
             exit 1
           }
           if [[ "$(head -1 <<<"$approval")" == "wait" ]]; then
             gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$ISSUE/labels/agent-stuck" || true
             "$S/board.sh" "$ISSUE" "Needs Human"
-            "$S/status.sh" "$ISSUE" Dev waiting "Nothing was built: the high-risk plan isn't approved yet. $(tail -n +2 <<<"$approval" | "$S/approval-note.sh" "$ISSUE" status)"
+            "$S/status.sh" "$ISSUE" Dev waiting "Nothing was built: the high-risk plan isn't approved yet." \
+              "$(tail -n +2 <<<"$approval" | "$S/to-continue.sh" "$ISSUE" plan)"
             echo "wait=true" >> "$GITHUB_OUTPUT"
           fi
 
@@ -232,19 +233,22 @@ jobs:
 
           # Blocking questions: post them, wait for answers in Needs Human (max 2 rounds).
           if [[ "$(jq -r .status <<<"$OUT")" != "ready" ]]; then
-            if [[ "$ASKED" -ge 2 ]]; then
-              echo "The architect still has blocking questions after 2 rounds of answers." > "$RUNNER_TEMP/summary.txt"
-              exit 1
-            fi
             questions=$(jq -r '.questions | to_entries | map(
               "**\(.key + 1). \(.value.question)**\n"
               + "Recommended: **\(.value.recommendation)**. \(.value.why)\n"
               + (if (.value.options | length) > 0 then "Options: " + (.value.options | join(" · ")) else "" end)
             ) | join("\n\n")' <<<"$OUT")
-            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" -f body="$(printf '<!-- agent:plan-questions -->\n**Before I plan this ticket, I need %s answer(s)** (round %s of 2)\n\n%s\n\n---\n@%s reply in this thread:\n- **OK to all** to accept every recommendation\n- or answer by number, for example **2: only Admins**\n- or **explain 2** if a question is unclear, and I will explain it with an example' \
-              "$(jq '.questions | length' <<<"$OUT")" "$((ASKED + 1))" "$questions" "$GITHUB_REPOSITORY_OWNER")" >/dev/null
+            if [[ "$ASKED" -ge 2 ]]; then
+              # A reply alone starts nothing after a stop, so the stop asks for the label too.
+              echo answer > "$RUNNER_TEMP/stop.txt"
+              printf 'The architect still has blocking questions after 2 rounds of answers.\n\n%s\n' "$questions" > "$RUNNER_TEMP/summary.txt"
+              exit 1
+            fi
+            next=$("$S/to-continue.sh" "$ISSUE" questions)
+            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" -f body="$(printf '<!-- agent:plan-questions -->\n@%s **before I plan this ticket, I need %s answer(s)** (round %s of 2)\n\n%s\n\n---\n%s' \
+              "$GITHUB_REPOSITORY_OWNER" "$(jq '.questions | length' <<<"$OUT")" "$((ASKED + 1))" "$questions" "$next")" >/dev/null
             "$S/board.sh" "$ISSUE" "Needs Human"
-            "$S/status.sh" "$ISSUE" Dev waiting "The architect has questions for you below."
+            "$S/status.sh" "$ISSUE" Dev waiting "The architect has questions for you below." "$next"
             echo "wait=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -268,11 +272,11 @@ jobs:
           # High-risk plans wait for a person; medium goes straight to the dev agent.
           if [[ "$RISK" == "high" ]]; then
             gh label create plan:approved --color 0E8A16 --description "Architect plan approved; dev agent builds it" --force >/dev/null
-            files=$(jq -r '.files[].path' <<<"$OUT")
+            next=$(jq -r '.files[].path' <<<"$OUT" | "$S/to-continue.sh" "$ISSUE" plan)
             gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" \
-              -f body="@$GITHUB_REPOSITORY_OWNER this high-risk ticket has a plan ready. $("$S/approval-note.sh" "$ISSUE" comment <<<"$files")" >/dev/null
+              -f body="$(printf '@%s this high-risk ticket has a plan ready. If you want something changed, write it in a comment here before you add the last label.\n\n%s' "$GITHUB_REPOSITORY_OWNER" "$next")" >/dev/null
             "$S/board.sh" "$ISSUE" "Needs Human"
-            "$S/status.sh" "$ISSUE" Dev waiting "The plan is posted below. $("$S/approval-note.sh" "$ISSUE" status <<<"$files")"
+            "$S/status.sh" "$ISSUE" Dev waiting "The plan is posted below and waits for your approval." "$next"
             echo "wait=true" >> "$GITHUB_OUTPUT"
           else
             "$S/status.sh" "$ISSUE" Dev working "The plan is posted below; the dev agent is building it."
@@ -287,7 +291,7 @@ jobs:
         run: |
           summary=$(cat "$RUNNER_TEMP/summary.txt" 2>/dev/null \
             || echo "The dev run failed before the agent started (see the run log).")
-          "$S/stuck.sh" "$ISSUE" "$PR" "Dev agent: $summary"
+          "$S/stuck.sh" "$ISSUE" "$PR" "Dev agent: $summary" "$(cat "$RUNNER_TEMP/stop.txt" 2>/dev/null || echo restart)"
 
   # The dev agent. Its token can only read, and it holds no secret but the Claude key.
   dev:
@@ -520,6 +524,9 @@ jobs:
             | tr '\r\n' '  ' | sed 's/[[:space:]]*$//' | cut -c1-1500 > "$RUNNER_TEMP/summary.txt"
           finished=false
           [[ "$AGENT" == "success" && "$(jq -r '.status // ""' <<<"$result")" == "done" ]] && finished=true
+          # Every stop below says in stop.txt what the project owner must do (to-continue.sh).
+          stop() { echo "$1" > "$RUNNER_TEMP/stop.txt"; }
+          [[ "$AGENT" == "success" && "$(jq -r '.status // ""' <<<"$result")" == "blocked" ]] && stop answer
 
           pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=$GITHUB_REPOSITORY_OWNER:$BRANCH" --jq '.[0].number // empty')
           # allow:pipeline counts only when the repository owner added it (an agent's token
@@ -545,9 +552,10 @@ jobs:
           pushed="" recheck=""
           if [[ "$push" == true ]]; then
             set +e
-            pushed=$("$S/agent-push.sh" "$out/agent.bundle" "$BRANCH" "$ISSUE" "$allow")
+            pushed=$("$S/agent-push.sh" "$out/agent.bundle" "$BRANCH" "$ISSUE" "$allow" 2>"$RUNNER_TEMP/push.txt")
             code=$?
             set -e
+            cat "$RUNNER_TEMP/push.txt" >&2
             case "$code" in
               0)
                 echo "Pushed $pushed to $BRANCH."
@@ -562,7 +570,12 @@ jobs:
               3) pushed="" ;;
               *)
                 pushed="" finished=false
-                echo "The workflow refused or couldn't push the agent's commits, so nothing was pushed (the push step's log says why).${allow_note:+ Note: $allow_note.}" > "$RUNNER_TEMP/summary.txt"
+                # A blocked agent's own question stays the reason to stop.
+                if [[ ! -s "$RUNNER_TEMP/stop.txt" ]]; then
+                  refusal=$("$S/push-refusal.sh" "$RUNNER_TEMP/push.txt")
+                  stop "$(head -1 <<<"$refusal")"
+                  tail -n +2 <<<"$refusal" > "$RUNNER_TEMP/summary.txt"
+                fi
                 note="The commits are kept for 7 days in this run's artifact: $run_url"
                 ;;
             esac
@@ -582,7 +595,12 @@ jobs:
                 echo "Opened PR #$pr."
               else
                 pr="" finished=false
-                echo "The agent reported done, but the workflow couldn't open a PR for $BRANCH (it may have no new commits)." > "$RUNNER_TEMP/summary.txt"
+                if [[ -n "$pushed" ]] || gh api "repos/$GITHUB_REPOSITORY/branches/$BRANCH" >/dev/null 2>&1; then
+                  echo "The work is saved on $BRANCH, but the workflow couldn't open a PR for it." > "$RUNNER_TEMP/summary.txt"
+                else
+                  stop nothing-new
+                  echo "The agent reported done but changed nothing, so there is no PR." > "$RUNNER_TEMP/summary.txt"
+                fi
               fi
             elif [[ -z "$pushed" ]]; then
               # No new commits, so CI and review don't start by themselves. The agent's
@@ -595,7 +613,8 @@ jobs:
                 recheck=review
                 [[ "$REASON" == "security" ]] && recheck=security
               fi
-              echo "The agent reported done but made no new commits, so there is nothing new for review to check. Any replies to review threads are on PR #$pr: decide whether they hold, then restart the ticket or fix it yourself." > "$RUNNER_TEMP/summary.txt"
+              stop nothing-new
+              echo "The agent reported done but made no new commits, so there is nothing new for review to check. Any replies to review threads are on PR #$pr." > "$RUNNER_TEMP/summary.txt"
             elif [[ -n "$body" ]]; then
               gh api -X PATCH "repos/$GITHUB_REPOSITORY/pulls/$pr" -f body="$body" >/dev/null
             fi
@@ -607,6 +626,7 @@ jobs:
 
       # Runs even when the agent didn't finish: a PR that is already open still gets the CI change.
       - name: Post the CI change on the PR
+        id: ci_change
         if: always() && steps.push.outputs.pr != ''
         env:
           PR: ${{ steps.push.outputs.pr }}
@@ -614,6 +634,7 @@ jobs:
           if bash "$S/ci-patch.sh" "$PR" "$BRANCH" "$RUNNER_TEMP/out/ci-patch"; then
             gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/labels" -f "labels[]=needs-human-review" >/dev/null
             "$S/status.sh" "$ISSUE" Dev working "The PR needs a CI file change the agent can't push: it is posted on PR #$PR for you to apply."
+            echo "posted=true" >> "$GITHUB_OUTPUT"
           fi
 
       # A finished run, or a round where the agent changed nothing. Every open thread must be
@@ -635,7 +656,7 @@ jobs:
           # agent's runner, so the agent can only reply to threads that are really open.
           echo "The review threads on PR #$PR couldn't be read, so the agent's answers may not be posted." > "$RUNNER_TEMP/threads-summary.txt"
           "$S/review-threads.sh" "$PR" "$RUNNER_TEMP/threads.json" \
-            || { mv "$RUNNER_TEMP/threads-summary.txt" "$RUNNER_TEMP/summary.txt"; exit 1; }
+            || { mv "$RUNNER_TEMP/threads-summary.txt" "$RUNNER_TEMP/summary.txt"; echo review > "$RUNNER_TEMP/stop.txt"; exit 1; }
           jq '.thread_replies // []' "$RUNNER_TEMP/result.json" > "$RUNNER_TEMP/thread-replies.json"
           "$S/reply-threads.sh" "$PR" "$RUNNER_TEMP/threads.json" "$RUNNER_TEMP/thread-replies.json" "$RUNNER_TEMP/commits.txt"
 
@@ -650,13 +671,13 @@ jobs:
           # show a thread as resolved.
           for try in 1 2 3; do
             open=$("$S/open-threads.sh" "$PR") \
-              || { mv "$RUNNER_TEMP/threads-summary.txt" "$RUNNER_TEMP/summary.txt"; exit 1; }
+              || { mv "$RUNNER_TEMP/threads-summary.txt" "$RUNNER_TEMP/summary.txt"; echo review > "$RUNNER_TEMP/stop.txt"; exit 1; }
             [[ -n "$open" && "$try" -lt 3 ]] || break
             sleep 5
           done
           if [[ -n "$open" ]]; then
-            printf 'These review threads are still open after the dev round (not answered, or GitHub refused the reply):\n%s\n\nAdd agent:go to let the dev agent try again. Or answer and resolve them yourself, then run Agent · Review by hand (Actions tab, Run workflow) with the branch %s.\n' \
-              "$open" "$BRANCH" > "$RUNNER_TEMP/summary.txt"
+            printf 'These review threads are still open after the dev round (not answered, or GitHub refused the reply):\n%s\n' "$open" > "$RUNNER_TEMP/summary.txt"
+            echo restart > "$RUNNER_TEMP/stop.txt"
             exit 1
           fi
           "$S/set-status.sh" "$sha" agent/dev success "Every review thread is answered and resolved."
@@ -677,7 +698,8 @@ jobs:
           read -r sha draft < <(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '"\(.head.sha) \(.draft)"')
           [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Couldn't read the PR's head commit"; exit 1; }
           if [[ "$draft" == "true" ]]; then
-            echo "The PR is still a draft, so review won't start. Mark it ready to continue." > "$RUNNER_TEMP/summary.txt"
+            echo "The PR is still a draft, so review won't start." > "$RUNNER_TEMP/summary.txt"
+            echo review > "$RUNNER_TEMP/stop.txt"
             exit 1
           fi
           # Security only checks a commit that Review approved. If someone pushed since, start
@@ -704,7 +726,8 @@ jobs:
         run: |
           [[ "$PR" =~ ^[0-9]+$ ]] || { echo "::error::Bad PR number"; exit 1; }
           if [[ "$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .draft)" == "true" ]]; then
-            echo "The PR is still a draft, so review won't start. Mark it ready to continue." > "$RUNNER_TEMP/summary.txt"
+            echo "The PR is still a draft, so review won't start." > "$RUNNER_TEMP/summary.txt"
+            echo review > "$RUNNER_TEMP/stop.txt"
             exit 1
           fi
           for l in $(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" \
@@ -721,12 +744,25 @@ jobs:
           PR: ${{ steps.push.outputs.pr }}
           PREPARE_PR: ${{ needs.prepare.outputs.pr }}
           PUSHED: ${{ steps.push.outputs.pushed }}
+          FINISHED: ${{ steps.push.outputs.finished }}
+          CI_CHANGE: ${{ steps.ci_change.outputs.posted }}
+          THREADS: ${{ steps.threads.outcome }}
         run: |
           # The PR found by prepare, when the push step didn't get far enough to look it up.
           PR="${PR:-$PREPARE_PR}"
           [[ "$ISSUE" =~ ^[0-9]+$ && ( -z "$PR" || "$PR" =~ ^[0-9]+$ ) ]] || exit 1
           summary=$(cat "$RUNNER_TEMP/summary.txt" 2>/dev/null \
             || echo "The dev run failed before finishing (see the run log).")
+          stop=$(cat "$RUNNER_TEMP/stop.txt" 2>/dev/null || true)
+          # No new commits because the change is in a workflow file, which only a person can apply.
+          [[ "$stop" == "nothing-new" && "$CI_CHANGE" == "true" ]] && stop=ci-change
+          if [[ -z "$stop" && "$FINISHED" == "true" ]]; then
+            # The work is on the PR, so agent:go would find nothing to do. Review starts by
+            # itself after CI, unless the threads step failed (dev-stopped.sh).
+            summary="The work is on PR #$PR, but the workflow failed after saving it (see the run log)."
+            stop=wait-review
+            [[ "$THREADS" == "failure" ]] && stop=review
+          fi
           if [[ -z "$AGENT" || "$AGENT" == "skipped" ]]; then
             summary="The dev job failed before the agent started (see the run log)."
           elif [[ "$AGENT" != "success" ]]; then
@@ -734,4 +770,4 @@ jobs:
           fi
           note=$(cat "$RUNNER_TEMP/note.txt" 2>/dev/null || true)
           [[ -n "$PUSHED" ]] && note="What it committed was pushed to $BRANCH. $note"
-          "$S/stuck.sh" "$ISSUE" "$PR" "Dev agent: $summary${note:+ $note}"
+          "$S/stuck.sh" "$ISSUE" "$PR" "Dev agent: $summary${note:+ $note}" "${stop:-restart}"
