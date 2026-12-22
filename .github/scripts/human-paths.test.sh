@@ -18,10 +18,13 @@ check 0 ".github/workflows/ci.yml" "$real" ".github/workflows/ci.yml"
 check 0 $'package.json\npnpm-lock.yaml' "$real" $'package.json\npnpm-lock.yaml\nsrc/app/page.tsx'
 check 0 "src/lib/supabase/server.ts" "$real" "src/lib/supabase/server.ts"
 check 0 "src/proxy.ts" "$real" $'src/proxy.ts\r'
+check 0 "supabase/rollbacks/20261222120000_profiles_and_roles.sql" "$real" $'src/lib/money.ts\nsupabase/rollbacks/20261222120000_profiles_and_roles.sql'
+check 0 "src/lib/roles.ts" "$real" $'src/lib/roles.ts\nmessages/es.json'
+check 0 "scripts/first-admin.mjs" "$real" "scripts/first-admin.mjs"
 # A folder pattern doesn't match a file that only starts with the same name.
-check 1 "" "$real" $'src/lib/supabase-helpers.ts\nsupabase/migrations-notes.md\n.githubignore'
+check 1 "" "$real" $'src/lib/supabase-helpers.ts\nsupabase/migrations-notes.md\nsupabase/rollbacks-notes.md\n.githubignore'
 # An exact file pattern doesn't match a longer name or the same name in another folder.
-check 1 "" "$real" $'src/lib/env.test.ts\ndocs/CLAUDE.md\npackage.json.bak'
+check 1 "" "$real" $'src/lib/env.test.ts\nsrc/lib/roles.test.ts\nscripts/first-admin.test.ts\ndocs/CLAUDE.md\npackage.json.bak'
 # Too many files to list always needs a person.
 check 0 ".github/TOO-MANY-FILES" "$real" ".github/TOO-MANY-FILES"
 # No changed files: nothing to approve.

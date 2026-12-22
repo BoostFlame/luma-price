@@ -4,8 +4,9 @@
 # One pattern per line. A line ending in "/" means the whole folder; any other line is
 # one exact file. "#" starts a comment. Changing this file needs approval too (.github/).
 
-# Database: schema, row-level security and seed data
+# Database: schema, row-level security, rollbacks and seed data
 supabase/migrations/
+supabase/rollbacks/
 supabase/config.jsonc
 supabase/seed.sql
 
@@ -20,13 +21,15 @@ package.json
 pnpm-lock.yaml
 pnpm-workspace.yaml
 
-# App and hosting config, login and secrets handling
+# App and hosting config, login, roles and secrets handling
 next.config.ts
 vercel.json
 .env.example
 src/proxy.ts
 src/lib/supabase/
 src/lib/env.ts
+src/lib/roles.ts
+scripts/first-admin.mjs
 
 # Checks: the client-bundle secret check, lint, tests and TypeScript settings
 scripts/check-client-bundle.mjs
