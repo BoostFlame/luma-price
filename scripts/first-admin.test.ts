@@ -80,6 +80,38 @@ describe("createFirstAdmin when the promotion fails", () => {
   });
 });
 
+describe("createFirstAdmin when the login email has changed", () => {
+  it("promotes nobody and throws", async () => {
+    const update = vi.fn();
+    const createUser = vi.fn();
+    const client = {
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            maybeSingle: async () => ({ data: { id: "old-id" }, error: null }),
+          }),
+        }),
+        update,
+      }),
+      auth: {
+        admin: {
+          getUserById: async () => ({
+            data: { user: { id: "old-id", email: "new@example.com" } },
+            error: null,
+          }),
+          createUser,
+        },
+      },
+    } as unknown as Parameters<typeof createFirstAdmin>[0];
+
+    await expect(createFirstAdmin(client, "old@example.com")).rejects.toThrow(
+      "Nothing was changed",
+    );
+    expect(update).not.toHaveBeenCalled();
+    expect(createUser).not.toHaveBeenCalled();
+  });
+});
+
 describe("the command with a bad settings file", () => {
   it("names the missing variable, prints no value and exits with 1", () => {
     const file = envFile(

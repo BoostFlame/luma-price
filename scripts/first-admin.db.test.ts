@@ -91,6 +91,30 @@ describe.skipIf(process.env.SUPABASE_DB_TESTS !== "1")(
       });
     });
 
+    it("refuses an old email after the login email changed", async () => {
+      const email = newEmail();
+      const created = await service().auth.admin.createUser({
+        email,
+        email_confirm: true,
+      });
+      const id = created.data.user?.id ?? "";
+      const changed = await service().auth.admin.updateUserById(id, {
+        email: `changed-${email}`,
+        email_confirm: true,
+      });
+      expect(changed.error).toBeNull();
+
+      await expect(createFirstAdmin(service(), email)).rejects.toThrow(
+        "Nothing was changed",
+      );
+      const { data } = await service()
+        .from("profiles")
+        .select("role")
+        .eq("id", id)
+        .single();
+      expect(data).toEqual({ role: "helper" });
+    });
+
     it("works as a command and never prints the key", () => {
       const email = newEmail();
       const dir = mkdtempSync(path.join(tmpdir(), "first-admin-db-"));

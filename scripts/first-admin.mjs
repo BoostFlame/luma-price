@@ -45,6 +45,8 @@ export function parseArgs(argv) {
 /**
  * Makes `email` an active Admin. An existing account is promoted and keeps its
  * password; otherwise the account is created with a new strong password.
+ * Throws, changing nothing, when the account found by `email` now signs in with
+ * another address.
  * @param {AdminClient} client a client with the service-role key
  * @param {string} email lowercase, as Supabase Auth stores it
  * @returns {Promise<{ status: "promoted" } | { status: "created", password: string }>}
@@ -71,6 +73,18 @@ export async function createFirstAdmin(client, email) {
     throw new Error(`Could not read the profiles: ${existing.error.message}`);
   }
   if (existing.data) {
+    // The profile keeps the email from when the account was created, so check
+    // that the account still signs in with it.
+    const account = await client.auth.admin.getUserById(existing.data.id);
+    if (account.error) {
+      throw new Error(`Could not read the account: ${account.error.message}`);
+    }
+    const loginEmail = account.data.user.email?.toLowerCase();
+    if (loginEmail !== email) {
+      throw new Error(
+        `Nothing was changed: the account created as ${email} (User UID ${existing.data.id}) now signs in with another email. See docs/operations/first-admin.md.`,
+      );
+    }
     await promote(existing.data.id);
     return { status: "promoted" };
   }
