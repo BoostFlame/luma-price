@@ -9,7 +9,7 @@ The theme lives in code at `src/app/globals.css` (colors, radius, glass) and `sr
 - Quiet and clear first: large bold prices, high contrast, readable in bright store light.
 - Glass is a surface style, not decoration. Use it on the top bar, search bar, cards, floating tab bar and bottom sheets.
 - Same look in light and dark. Every screen is designed and checked in both.
-- The theme follows the phone or computer's light/dark setting automatically. There is no toggle and it never depends on the user's role. In code, the dark tokens sit in a `@media (prefers-color-scheme: dark)` block in `globals.css` (so there is no flash and it changes live), and `color-scheme` is set so native controls match.
+- The theme follows the phone or computer's light/dark setting unless the user picks Light or Dark. It never depends on the user's role. The choice (Light, Dark or System, in the account menu, remembered on that device) isn't built yet: it comes with ticket #18. Today the app only follows the device. In code, the dark tokens sit in a `@media (prefers-color-scheme: dark)` block in `globals.css` (so there is no flash and it changes live), and `color-scheme` is set so native controls match.
 - Phone first (max content width about 412 px), usable on desktop.
 
 ## Colors

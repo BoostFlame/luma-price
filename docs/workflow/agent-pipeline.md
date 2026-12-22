@@ -28,17 +28,27 @@ Only labels, comments and CI start the agents. Dragging a card on the board star
 | A new ticket | `agent:go` |
 | A high-risk plan is waiting | only `plan:approved`. If the comment under the plan asks for `allow:pipeline`, add that one first, from your own account |
 | A stopped ticket (`agent-stuck`) | what the comment says under **To continue** ([next section](#how-to-continue-after-a-stop-or-a-wait)). Often `agent:go`, but not always |
+| The architect asked questions | no label: reply on the ticket |
 
 **Two labels, one build.** Each start label starts its own `Agent · Dev` run. If you add `agent:go` and `plan:approved` together, or add another start label while a build is going, one run builds and the other ends by itself: it only removes `agent:go`, and leaves the comments, the card and `agent-stuck` as they are. Its log says why. To start again, wait until the build finishes or stops.
 
 How it knows (`extra-start.sh`): the first steps of two runs on one ticket never happen at the same time (they wait in the `agent-prepare-<number>` queue). Each run looks for another dev run's status comment and only then posts its own, so the second always finds the first. A label added after the other run stopped or finished is a new start, even seconds later. Runs started by Review, Security, QA, Answers or by hand (**Run workflow**) are never treated as extra.
 
-**`agent:go` doesn't approve a plan.** On a high-risk ticket whose plan is posted but not approved, `agent:go` builds nothing: the card goes to Needs Human and the status comment lists the labels to add (`plan-approval.sh`). The exception is a ticket whose PR is already open and ready, because that plan was built before (for example, Review raised a medium-risk ticket to high).
+**Only a label added after the plan approves it.** On a high-risk ticket, `plan:approved` counts only when it was added after the newest plan was posted, because nobody can approve a plan they couldn't read yet (`plan-approval.sh`).
+
+- **To approve**: read the plan, then add `plan:approved`. If the label is already on the ticket from earlier, remove it first, then add it.
+- **Added too early**: on a new ticket, adding `plan:approved` (alone or together with `agent:go`) only gets you a plan. Nothing is built, and the ticket waits in Needs Human.
+- **`agent:go` doesn't approve a plan.** Without a valid approval it builds nothing: the card goes to Needs Human and the status comment lists the labels to add.
+- **A new plan needs a new approval.** Removing `plan:approved` also withdraws the approval.
+- **After a valid approval**, restarting a stopped ticket needs only `agent:go`.
+- **Unanswered questions**: while the architect waits for your answers, no label starts anything. Reply on the ticket instead.
+
+The exception is a ticket whose PR is already open and ready, because that plan was built before (for example, Review raised a medium-risk ticket to high).
 
 **If GitHub can't be read**, no start is lost in silence:
 
 - Duplicate check: it tries three times, then lets the start go ahead. The worst case is a second build. A dropped start would leave the ticket waiting with nobody told.
-- Approval check: it builds nothing, marks the ticket `agent-stuck` and says so. Add the label again.
+- Approval check: it builds nothing, marks the ticket `agent-stuck` and says so. Follow the steps under **To continue** to try again.
 
 ## How to continue after a stop or a wait
 
@@ -52,7 +62,8 @@ Follow the steps in order. A label already on the ticket is listed only when you
 
 | Why it stopped or waits | What it asks for |
 |---|---|
-| A high-risk plan is ready, or `agent:go` was added before the plan was approved | `plan:approved`, after `allow:pipeline` when the plan needs it |
+| A high-risk plan is ready, or `agent:go` was added before the plan was approved | `plan:approved`, after `allow:pipeline` when the plan needs it. If `plan:approved` was added before the plan: remove it and add it again |
+| The ticket was started before the architect's questions were answered | A reply on the ticket. Planning then starts by itself; if it doesn't, `agent:go` |
 | The architect has questions | A reply on the ticket, no label. After 2 rounds: a reply, then `agent:go` |
 | An agent is blocked by a question | A reply on the ticket, then `agent:go` |
 | The push was refused because `allow:pipeline` is missing | `allow:pipeline`, then `agent:go` |
@@ -101,7 +112,7 @@ Agents only read, write code or report. They never move cards, post the verdict 
 |---|---|---|---|---|
 | `ci.yml` (name `CI`) | A PR is opened or updated, or a push to `master` | none | Checks `lint`, `typecheck`, `unit`, `e2e`, `build` | When green on an agent branch, `agent-review.yml` starts (it listens for `CI` finishing) |
 | `agent-design.yml` | `agent:go` on a `design` ticket, or a person's comment on it before approval (a short comment that only approves, like "Approved, looks good", doesn't start a round: the status comment asks for the `design:approved` label instead) | `design.md` | `status`, `summary`, `screens`, and in round 1 `pr_title`, `pr_body` (the prototype is committed, not pushed) | `publish` job: checks and pushes the commit (`agent-push.sh`), opens the draft PR in round 1, posts screenshots on the ticket, card to Needs Human. `design:approved` hands it to Dev |
-| `agent-dev.yml` | `agent:go` (non-design), `design:approved`, `plan:approved`, or started by Review, Security, QA or Answers. Labels added together start one build ([Which label starts a build](#which-label-starts-a-build)) | `architect.md` first for medium and high risk, then `dev.md` | Architect: a plan or blocking `questions`. Dev: `status`, `summary`, `thread_replies` (an answer to each open review thread, with the commit that fixed it), `pr_title`, `pr_body`, `handoff` (the code is committed, not pushed) | Posts the plan (a plan that changes `.github/workflows/` gets a CI change warning and `needs-human-review`); high risk or questions wait in Needs Human. The comment under a high-risk plan ends with the labels to add, `allow:pipeline` included when the plan needs it. After Dev, the `publish` job: checks and pushes the commits (`agent-push.sh`), opens the PR or updates its body (after a design it marks the draft ready first), posts the handoff note, posts any CI file change on the PR for the project owner (`ci-patch.sh`), replies under each open review thread and resolves it (`reply-threads.sh`), stops if one is still open, copies `risk:` labels to the PR, card to Code Review. With no new commits after review or security findings, it starts that agent again on the same commit |
+| `agent-dev.yml` | `agent:go` (non-design), `design:approved`, `plan:approved`, or started by Review, Security, QA or Answers. Labels added together start one build ([Which label starts a build](#which-label-starts-a-build)) | `architect.md` first for medium and high risk, then `dev.md` | Architect: a plan or blocking `questions`. Dev: `status`, `summary`, `thread_replies` (an answer to each open review thread, with the commit that fixed it), `pr_title`, `pr_body`, `handoff` (the code is committed, not pushed) | Posts the plan (a plan that changes `.github/workflows/` gets a CI change warning and `needs-human-review`); high risk or questions wait in Needs Human, and a high-risk plan is approved only by `plan:approved` added after it. The comment under a high-risk plan ends with the labels to add, `allow:pipeline` included when the plan needs it. After Dev, the `publish` job: checks and pushes the commits (`agent-push.sh`), opens the PR or updates its body (after a design it marks the draft ready first), posts the handoff note, posts any CI file change on the PR for the project owner (`ci-patch.sh`), replies under each open review thread and resolves it (`reply-threads.sh`), stops if one is still open, copies `risk:` labels to the PR, card to Code Review. With no new commits after review or security findings, it starts that agent again on the same commit |
 | `agent-answers.yml` | A person comments on a ticket whose newest agent comment is the architect's questions | `architect.md` in explain mode, only for "explain N" | `explanations` | "explain N": posts the explanation. Any other reply: restarts `agent-dev.yml` with `reason=answers` |
 | `agent-review.yml` | `CI` passes on a PR branch whose name starts with a ticket type and number (see [Branches and commits](sdlc.md)). Also started for a branch, on its newest commit: by Dev when it changed nothing, or by hand (Actions > Agent · Review > Run workflow, with the branch name). Then it checks first that the 5 CI checks passed | `review.md` | `verdict`, `risk`, `findings`, `follow_ups`, `summary` | Posts a main comment with the list of findings and a thread for each on its code line. Sends `follow_ups` to `agent-requirements.yml`. No findings and no open threads: starts `agent-security.yml` on the same commit (card stays in Code Review). Otherwise: restarts `agent-dev.yml` with `reason=review` |
 | `agent-security.yml` | Started by Review on approve, with the approved commit, or by Dev on the same commit when it changed nothing after security findings | `security.md` | `verdict`, `risk`, `findings` (`vuln` or `suggestion`), `dismissed`, `follow_ups`, `summary` | First a `scan` job with no secrets runs gitleaks, `pnpm audit` and Semgrep and saves their reports. Then the agent triages them and checks the diff. Posts findings as Review does, and a round comment, and sends `follow_ups` to `agent-requirements.yml`. No findings and no open threads: card to QA, starts `agent-qa.yml` on that commit. Otherwise: restarts `agent-dev.yml` with `reason=security`. Stops quietly if the PR got a newer push (that push gets its own run) |
@@ -148,7 +159,7 @@ When it's unclear, anything touching the ticket's acceptance criteria or the PR'
 | `.github/scripts/changed-files.sh` | Lists the files a commit changes compared with `master`. If GitHub can't list them all (an error, or 300 files or more), it prints `.github/TOO-MANY-FILES`, which counts as needing a person. | Review, QA |
 | `.github/scripts/human-paths.sh` | Prints the changed files that are on the human-review list (see [Which PRs need a person](#which-prs-need-a-person)). Checked by `human-paths.test.sh`. | Review, QA |
 | `.github/scripts/extra-start.sh` | Tells whether a start label is an extra one, because another dev run already took the same go-ahead (see [Which label starts a build](#which-label-starts-a-build)). Checked by `dev-start.test.sh`. | Dev (`prepare`) |
-| `.github/scripts/plan-approval.sh` | Tells whether a start must wait because the ticket's high-risk plan isn't approved yet. Checked by `dev-start.test.sh`. | Dev (`prepare`) |
+| `.github/scripts/plan-approval.sh` | Decides, for every start, whether to build, plan first, wait for answers to the architect's questions, or wait for approval of the high-risk plan. A plan is approved only by `plan:approved` added after it (see [Which label starts a build](#which-label-starts-a-build)). It fails, so nothing is built, when GitHub can't be read. Checked by `dev-start.test.sh`. | Dev (`prepare`) |
 | `.github/scripts/to-continue.sh` | Writes the **To continue** steps for a situation (see [How to continue after a stop or a wait](#how-to-continue-after-a-stop-or-a-wait)). Checked by `to-continue.test.sh`. | `stuck.sh`, Dev, Design, QA, Answers |
 | `.github/scripts/push-refusal.sh` | Tells from `agent-push.sh`'s messages why a push was refused, for the stuck comment. If you reword those messages, update it too. Checked by `to-continue.test.sh`. | The `publish` jobs of Dev and Design |
 | `.github/scripts/plan-files.sh` | Lists the files of the ticket's newest plan. Checked by `dev-start.test.sh`. | `plan-approval.sh`, `to-continue.sh` |
@@ -264,14 +275,15 @@ Ticket #12, "Search finds 'azúcar' when I type 'azucar'", labelled `risk:medium
 7. The QA agent runs the app with seed data on a phone-size browser and walks each acceptance criterion in Spanish and English, as Admin and Helper. Verdict: pass.
 8. The QA workflow confirms Security passed that commit and the 5 checks did too, then squash-merges. The ticket closes.
 
-With `risk:high` it would stop twice for the project owner: to add `plan:approved` (and only that label) after step 2, and to merge the PR themselves after step 7.
+With `risk:high` it would stop twice for the project owner: to add `plan:approved` (and only that label) once the plan of step 2 is posted, and to merge the PR themselves after step 7.
 
 ## When something goes wrong
 
 | What you see | Where to look | Usual fix |
 |---|---|---|
 | Added `agent:go`, nothing happens | Actions tab: did `Agent · Dev` run? A `design` ticket starts `Agent · Design` instead | Check the label name, and that the ticket isn't already running (one run per ticket): an extra start ends by itself, and the log of its step **Check whether this start may build** says why |
-| Added `agent:go`, and the status comment says "Nothing was built: the high-risk plan isn't approved yet" | The plan on the ticket | Add the labels it names, `plan:approved` last. Not `agent:go` |
+| Added `agent:go`, and the status comment says "Nothing was built: the high-risk plan isn't approved yet" | The plan on the ticket | Add the labels it names, `plan:approved` last. If `plan:approved` is already there, remove it first. Not `agent:go` |
+| The status comment says "Nothing was built: answer the architect's questions first" | The architect's questions on the ticket | Reply on the ticket. If planning doesn't start by itself, add `agent:go` |
 | Card stuck in Code Review, no review | Did `CI` pass on the PR? Is the PR a draft? Does the branch name start with a ticket type and number? | Fix CI, or mark the PR ready |
 | Review approved but the card is still in Code Review | Actions tab: `Agent · Security`. Did it stop because a newer push arrived? | Wait for the newer push's run, or look at the security round comment on the PR |
 | Security comment says a scanner "FAILED to run" | The `scan` job log in that run | Usually a download or network blip; the agent still reviewed the code. Re-run the workflow if you want the scanner's result |

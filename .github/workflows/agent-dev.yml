@@ -1,7 +1,8 @@
 # Dev agent: implements a ticket and commits it. A separate `publish` job pushes the
 # commits, opens or updates the PR and moves the card to Code Review.
 # On medium and high-risk tickets an architect agent first posts an implementation plan on
-# the ticket; high-risk plans wait in Needs Human until a person adds `plan:approved`.
+# the ticket; high-risk plans wait in Needs Human until a person adds `plan:approved`. Only a
+# label added after the plan approves it, whatever started the run (plan-approval.sh).
 # If the architect has blocking questions, it posts them and waits; agent-answers.yml
 # restarts this workflow (reason: answers) when a person replies. Max 2 question rounds.
 # Starts when a person adds the `agent:go` label (or `design:approved` on a design ticket),
@@ -66,8 +67,8 @@ jobs:
       pr: ${{ steps.branch.outputs.pr }}
       reason: ${{ steps.branch.outputs.reason }}
       risk: ${{ steps.plan.outputs.risk }}
-      # Nothing to build: an extra start, a plan that isn't approved, or a plan or questions
-      # just posted. The dev and publish jobs are then skipped.
+      # Nothing to build: an extra start, a plan that isn't approved, questions that aren't
+      # answered, or a plan or questions just posted. The dev and publish jobs are then skipped.
       wait: ${{ steps.start.outputs.wait || steps.post_plan.outputs.wait }}
     env:
       ISSUE: ${{ inputs.issue || github.event.issue.number }}
@@ -106,15 +107,26 @@ jobs:
               exit 0
             fi
           fi
-          approval=$("$S/plan-approval.sh" "$ISSUE" "$REASON") || {
-            echo "GitHub didn't say whether this ticket's plan is approved, so nothing was built." > "$RUNNER_TEMP/summary.txt"
-            exit 1
-          }
-          if [[ "$(head -1 <<<"$approval")" == "wait" ]]; then
+          approval=$("$S/plan-approval.sh" "$ISSUE") || approval=""
+          why="" next=""
+          case "$(head -1 <<<"$approval")" in
+            go) ;;
+            plan) echo "need=true" >> "$GITHUB_OUTPUT" ;;
+            questions)
+              why="Nothing was built: answer the architect's questions first."
+              next=$("$S/to-continue.sh" "$ISSUE" wait-questions) ;;
+            wait)
+              why="Nothing was built: the high-risk plan isn't approved yet."
+              next=$(tail -n +2 <<<"$approval" | "$S/to-continue.sh" "$ISSUE" plan) ;;
+            *)
+              echo "GitHub didn't say whether this ticket's plan is approved, so nothing was built." > "$RUNNER_TEMP/summary.txt"
+              exit 1
+              ;;
+          esac
+          if [[ -n "$why" ]]; then
             gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$ISSUE/labels/agent-stuck" || true
             "$S/board.sh" "$ISSUE" "Needs Human"
-            "$S/status.sh" "$ISSUE" Dev waiting "Nothing was built: the high-risk plan isn't approved yet." \
-              "$(tail -n +2 <<<"$approval" | "$S/to-continue.sh" "$ISSUE" plan)"
+            "$S/status.sh" "$ISSUE" Dev waiting "$why" "$next"
             echo "wait=true" >> "$GITHUB_OUTPUT"
           fi
 
@@ -165,16 +177,16 @@ jobs:
       - name: Decide whether the architect plans first
         id: plan
         if: steps.start.outputs.wait != 'true'
+        env:
+          # From plan-approval.sh: a medium or high-risk ticket with no plan yet.
+          NEED: ${{ steps.start.outputs.need }}
         run: |
           # No risk label counts as high.
           risk=$(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" \
             --jq '[.labels[].name | select(startswith("risk:")) | ltrimstr("risk:")][0] // "high"')
-          plans=$(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments?per_page=100" \
-            --jq '[.[] | select(.user.type == "Bot" and (.body | contains("<!-- agent:plan -->")))] | length')
           asked=$(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments?per_page=100" \
             --jq '[.[] | select(.user.type == "Bot" and (.body | contains("<!-- agent:plan-questions -->")))] | length')
-          need=false
-          [[ "$risk" != "low" && "$plans" -eq 0 && "$REASON" =~ ^(new|design|answers)$ ]] && need=true
+          need="${NEED:-false}"
           { echo "risk=$risk"; echo "asked=$asked"; echo "need=$need"; } >> "$GITHUB_OUTPUT"
           if [[ "$need" == "true" ]]; then
             "$S/status.sh" "$ISSUE" Dev working "The architect is planning first (risk: $risk)."

@@ -53,8 +53,8 @@ fi
 case "$path" in
   issues/7/comments*) json=$(cat "$W/comments.json")
     for f in "$W"/7.*.md; do [[ -e "$f" ]] || continue; id="${f%.md}"
-      json=$(jq --rawfile b "$f" --argjson i "${id##*.}" '. + [{id: $i, user: {type: "Bot", login: "github-actions[bot]"}, body: $b}]' <<<"$json"); done ;;
-  issues/7/events*) json=$(jq -n --arg a "$ADDER" '[{event: "labeled", label: {name: "allow:pipeline"}, actor: {login: ($a | split(" ")[0]), type: ($a | split(" ")[1])}}]') ;;
+      json=$(jq --rawfile b "$f" --argjson i "${id##*.}" '. + [{id: $i, user: {type: "Bot", login: "github-actions[bot]"}, body: $b, created_at: "2026-01-02T00:00:00Z"}]' <<<"$json"); done ;;
+  issues/7/events*) json=$(jq -n --arg a "$ADDER" --arg t "$APPROVED" '[{id: 1, event: "labeled", label: {name: "plan:approved"}, created_at: $t}, {id: 2, event: "labeled", label: {name: "allow:pipeline"}, actor: {login: ($a | split(" ")[0]), type: ($a | split(" ")[1])}}]') ;;
   issues/7 | issues/41) json=$(jq -Rn --arg l "$LABELS" '{title: "A ticket", state: "open", labels: ($l | split(" ") | map(select(. != "") | {name: .}))}') ;;
   pulls/41/files*) json=$(jq -Rn --arg f "$PR_FILES" '$f | split(" ") | map(select(. != "") | {filename: .})') ;;
   pulls/41) json=$(jq -n --arg s "$HEAD" --argjson d "$DRAFT" '{number: 41, draft: $d, state: "open", head: {sha: $s, ref: "bug/7-x"}}') ;;
@@ -86,15 +86,16 @@ export S="$tmp/s" W="$tmp/w" PATH="$tmp/bin:$PATH" GITHUB_OUTPUT="$tmp/output" G
 export HEAD_SHA=$SHA INPUT_SHA=$SHA
 
 # case_ <name> : a ticket with an approved plan, the labels its owner added, and PR 41 open.
+# $APPROVED is when plan:approved was added. The plan is from 1 January, new comments from the 2nd.
 case_() {
   name="$1"; rm -rf "$W"; mkdir -p "$W/rt/out"; echo '[]' > "$W/comments.json"; : > "$W/push.err"
-  export RUNNER_TEMP="$W/rt" LABELS="risk:high plan:approved" ADDER="o User" DOWN="" DRAFT=false OPEN_PR=41 PR_FILES="src/a.ts" HEAD="$SHA" BRANCH_THERE=1 \
+  export RUNNER_TEMP="$W/rt" LABELS="risk:high plan:approved" ADDER="o User" APPROVED=2026-01-03T00:00:00Z DOWN="" DRAFT=false OPEN_PR=41 PR_FILES="src/a.ts" HEAD="$SHA" BRANCH_THERE=1 \
     PUSH=1 MERGE=0 OPEN="" THREADS_DOWN=0 HUMAN="" REASON=review AGENT=success RISK=high ROUNDS=0 E2E=success SHOTS="" STATUS_SET="" ROUND=1 ASKED=0 \
     PR=41 PREPARE_PR=41 PUSHED="" FINISHED="" CI_CHANGE="" THREADS="" OUT="" LABEL="" COMMENT_BODY="" RECHECK=review
   "$S/status.sh" 7 Agent working "Started."
 }
 plan() { # <path...> : the architect's plan is on the ticket
-  jq -n --arg f "$(printf '| `%s` | change |\n' "$@")" '[{id: 1, user: {type: "Bot"}, body: "<!-- agent:plan -->\n### Files\n| File | Change |\n|---|---|\n\($f)\n\n### Steps\n1. Do it"}]' > "$W/comments.json"
+  jq -n --arg f "$(printf '| `%s` | change |\n' "$@")" '[{id: 1, created_at: "2026-01-01T00:00:00Z", user: {type: "Bot"}, body: "<!-- agent:plan -->\n### Files\n| File | Change |\n|---|---|\n\($f)\n\n### Steps\n1. Do it"}]' > "$W/comments.json"
 }
 step() { # <workflow> <job> <id or start of the name> : runs it the way GitHub does
   : > "$GITHUB_OUTPUT"
@@ -120,6 +121,8 @@ says() { newest "$1" | grep -qF -- "$2" || bad "doesn't say '$2'"; }
 T='**To continue:**'
 GO='Add the label `agent:go` to ticket #7.'
 OK='Add the label `plan:approved` to ticket #7.'
+GO_AGAIN='Remove the label `agent:go` from ticket #7, then add it again.'
+OK_AGAIN="Remove the label \`plan:approved\` from ticket #7, then add it again. It counts only when it's added after the plan."
 ALLOW="Add the label \`allow:pipeline\` to ticket #7, from your own account. Without it, the agents can't save their changes to this ticket's protected files."
 AGAIN="Remove the label \`allow:pipeline\` from ticket #7, then add it again from your own account. Someone else added it, so it doesn't count yet."
 RUN='Open [Agent · Review](https://github.com/o/repo/actions/workflows/agent-review.yml), click **Run workflow**, type `bug/7-x` as the branch and start it.'
@@ -142,15 +145,25 @@ case_ "plan without protected files"; LABELS=risk:high; architect ready src/a.ts
 case_ "plan with protected files"; LABELS=risk:high; architect ready src/a.ts .github/scripts/x.sh; step dev prepare post_plan; ends 7 "$(list "$ALLOW" "$OK")"
 case_ "plan, allow:pipeline already added"; LABELS="risk:high allow:pipeline"; architect ready .github/scripts/x.sh; step dev prepare post_plan; ends 7 "$(list "$OK")"
 case_ "plan, allow:pipeline added by a bot"; LABELS="risk:high allow:pipeline" ADDER="github-actions[bot] Bot"; architect ready .claude/a; step dev prepare post_plan; ends 7 "$(list "$AGAIN" "$OK")"
-case_ "plan, plan:approved already there"; architect ready src/a.ts; step dev prepare post_plan; ends 7 "$(list 'Remove the label `plan:approved` from ticket #7, then add it again.')"
 case_ "plan, GitHub can't confirm allow:pipeline"; LABELS="risk:high allow:pipeline" DOWN=events; architect ready .claude/a; step dev prepare post_plan
 ends 7 "$(list "Check that ticket #7 has the label \`allow:pipeline\` and that you added it yourself. GitHub couldn't confirm it just now." "$OK")"
 case_ "agent:go on an unapproved plan"; LABELS=risk:high GITHUB_EVENT_NAME=workflow_dispatch REASON=new OPEN_PR=""; plan src/a.ts .github/scripts/x.sh; step dev prepare start
 [[ "$(status_comment | section)" == "$(list "$ALLOW" "$OK")" ]] || bad "status comment: $(status_comment)"
+case_ "plan, plan:approved already there"; architect ready src/a.ts; step dev prepare post_plan; ends 7 "$(list "$OK_AGAIN")"
+case_ "the same, with protected files"; architect ready .github/scripts/x.sh; step dev prepare post_plan; ends 7 "$(list "$ALLOW" "$OK_AGAIN")"
+case_ "a start with plan:approved added before the plan"; GITHUB_EVENT_NAME=workflow_dispatch REASON=new OPEN_PR="" APPROVED=2025-12-31T00:00:00Z; plan src/a.ts; step dev prepare start
+[[ "$(status_comment | section)" == "$(list "$OK_AGAIN")" ]] || bad "status comment: $(status_comment)"
+GITHUB_EVENT_NAME=issues
 
 # --- The architect asks ---
+asked() { jq -n '[{id: 1, created_at: "2026-01-01T00:00:00Z", user: {type: "Bot"}, body: "<!-- agent:plan-questions -->"}]' > "$W/comments.json"; }
+case_ "a start while the questions wait"; LABELS=risk:high GITHUB_EVENT_NAME=workflow_dispatch REASON=new OPEN_PR=""; asked; step dev prepare start
+[[ "$(status_comment | section)" == "${QUESTIONS%No label is needed.}Planning then starts by itself, and you are done. Only if it doesn't: $GO" ]] || bad "status comment: $(status_comment)"
+GITHUB_EVENT_NAME=issues
+case_ "a crash while the questions wait"; LABELS=risk:high PR="" OPEN_PR=""; asked; step dev prepare "Stop the loop"
+stuck_ends 7 "$(list "Answer the architect's questions in a comment on ticket #7." "$GO")"
 case_ "architect questions"; architect blocked a; step dev prepare post_plan; ends 7 "$QUESTIONS"; says 7 '<!-- agent:plan-questions -->'
-case_ "architect still blocked after 2 rounds"; LABELS=risk:high PR="" ASKED=2 OPEN_PR=""; architect blocked a; step dev prepare post_plan; step dev prepare "Stop the loop"
+case_ "architect still blocked after 2 rounds"; LABELS=risk:high PR="" ASKED=2 OPEN_PR=""; asked; architect blocked a; step dev prepare post_plan; step dev prepare "Stop the loop"
 stuck_ends 7 "$(list "$ANSWER" "$GO")"; says 7 "Which currency?"
 case_ "questions explained again"; OUT='{"explanations":[{"number":1,"text":"<!-- agent:plan --> like this"}]}'; step answers post "Post the explanation"
 [[ "$(newest 7 | section)" == "$QUESTIONS" ]] || bad "ends with: $(newest 7)"; newest 7 | grep -q 'agent:plan -->' && bad "keeps the agent's marker"
@@ -194,7 +207,8 @@ case_ "dev run crashed"; AGENT=failure; publish '{}'; stuck_ends 41 "$(list "$GO
 case_ "dev job never started the agent"; AGENT="" PR=""; step dev publish "Stop the loop"; stuck_ends 41 "$(list "$GO")"
 case_ "crash, protected files, label missing"; plan .github/a; AGENT=failure; publish '{}'; stuck_ends 41 "$(list "$ALLOW" "$GO")"
 case_ "crash with a plan nobody approved"; LABELS=risk:high OPEN_PR="" PREPARE_PR="" AGENT=failure; plan src/a.ts; publish '{}'; stuck_ends 7 "$(list "$OK")"
-case_ "crash while agent:go is still on the ticket"; LABELS+=" agent:go" AGENT=failure; publish '{}'; stuck_ends 41 "$(list 'Remove the label `agent:go` from ticket #7, then add it again.')"
+case_ "crash while agent:go is still on the ticket"; LABELS+=" agent:go" AGENT=failure; publish '{}'; stuck_ends 41 "$(list "$GO_AGAIN")"
+case_ "crash, plan:approved added before the plan"; OPEN_PR="" PREPARE_PR="" AGENT=failure APPROVED=2025-12-31T00:00:00Z; plan src/a.ts; publish '{}'; stuck_ends 7 "$(list "$OK_AGAIN")"
 case_ "crash and GitHub can't be read"; DOWN='^issues/7($|/events|/comments\?)|files'; echo x > "$W/rt/out/none"; got=$("$S/to-continue.sh" 7 restart 41); [[ "$got" == "$(list "$GO")" ]] || bad "$got"
 case_ "prepare failed"; PR=""; step dev prepare "Stop the loop"; stuck_ends 7 "$(list "$GO")"
 case_ "dev agent blocked"; publish '{"status":"blocked","summary":"Which one?"}'; stuck_ends 41 "$(list "$ANSWER" "$GO")"

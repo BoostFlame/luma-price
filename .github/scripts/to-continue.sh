@@ -6,7 +6,9 @@
 # It names only labels that do something now: the missing ones, and one already there only
 # when it has to be removed and added again to start something. Keep in mind:
 #   - A label starts something only on the ticket, never on the PR, so each step names the ticket.
-#   - `agent:go` doesn't approve a high-risk plan: plan:approved does (plan-approval.sh).
+#   - `agent:go` doesn't approve a high-risk plan: plan:approved does, and only when it was
+#     added after the plan (plan-approval.sh).
+#   - While the architect's questions have no answer, no label starts anything.
 #   - `agent:go` with an open PR starts the dev agent, not the agent that stopped. With no
 #     finding left to fix it changes nothing and the ticket stops again, so after a crash of
 #     Review, Security or QA a person starts Review by hand. Its result starts the rest.
@@ -22,6 +24,7 @@
 #   push-label | push-workflow | push-both | push-token    from push-refusal.sh
 #   plan           a high-risk plan waits for approval; its files come on stdin
 #   questions      the architect asked questions
+#   wait-questions the same, but someone started the ticket without answering them
 #   design         a design waits for approval, or its rounds ran out
 #   ci-change      a workflow file must be applied by hand
 #   merge          the PR passed everything and waits for the merge
@@ -39,8 +42,10 @@ steps=()
 step() { [[ -z "$1" ]] || steps+=("$1"); }
 # Adding a label that is already there does nothing, so it has to come off first.
 ask() { # <label>
+  local why=""
   if gh api "$repo/issues/$issue" --jq '.labels[].name' 2>/dev/null | grep -qx "$1"; then
-    echo "Remove the label \`$1\` from ticket #$issue, then add it again."
+    [[ "$1" != plan:approved ]] || why=" It counts only when it's added after the plan."
+    echo "Remove the label \`$1\` from ticket #$issue, then add it again.$why"
   else
     echo "Add the label \`$1\` to ticket #$issue."
   fi
@@ -54,7 +59,10 @@ labels() { # <files the last push was refused for> [the label, when it's known]
     # Findings are fixed in the files the PR already changes.
     [[ -z "$pr" ]] || files+=$'\n'$(gh api --paginate "$repo/pulls/$pr/files?per_page=100" --jq '.[].filename' 2>/dev/null)
     label=agent:go
-    [[ "$("$here/plan-approval.sh" "$issue" new 2>/dev/null | head -1)" != wait ]] || label=plan:approved
+    case "$("$here/plan-approval.sh" "$issue" 2>/dev/null | head -1)" in
+      wait) label=plan:approved ;;
+      questions) [[ "$situation" == answer ]] || step "Answer the architect's questions in a comment on ticket #$issue." ;;
+    esac
   fi
   step "$("$here/approval-note.sh" "$issue" <<<"$files")"
   step "$(ask "$label")"
@@ -99,8 +107,10 @@ case "$situation" in
     step "Make a new push key and save it as the secret \`AGENT_PUSH_TOKEN\` ([how to do it]($web/blob/master/docs/agent-workflow.md))."
     labels "" ;;
   plan) labels "$(cat)" plan:approved ;;
-  questions)
-    step "Answer in a comment on ticket #$issue: **OK to all** to accept every recommendation, or by number, for example **2: only Admins**. If a question isn't clear, write **explain 2**. No label is needed." ;;
+  questions | wait-questions)
+    after="No label is needed."
+    [[ "$situation" == questions ]] || after="Planning then starts by itself, and you are done. Only if it doesn't: $(ask agent:go)"
+    step "Answer in a comment on ticket #$issue: **OK to all** to accept every recommendation, or by number, for example **2: only Admins**. If a question isn't clear, write **explain 2**. $after" ;;
   design)
     change="write the changes in a comment on ticket #$issue."
     if (( rounds == 0 )); then
