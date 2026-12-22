@@ -11,6 +11,14 @@ inputs:
 runs:
   using: composite
   steps:
+    # Linux gives outgoing connections a temporary port from 32768-60999, so a download can
+    # be holding 54322 when the test database starts. Reserving Supabase's ports
+    # (supabase/config.jsonc) stops that. Must run before anything is downloaded.
+    - name: Reserve Supabase's ports
+      shell: bash
+      run: |
+        reserved=$(cat /proc/sys/net/ipv4/ip_local_reserved_ports)
+        sudo sysctl -w "net.ipv4.ip_local_reserved_ports=${reserved:+$reserved,}54320-54329"
     - uses: pnpm/action-setup@v6
     - uses: actions/setup-node@v7
       with:
