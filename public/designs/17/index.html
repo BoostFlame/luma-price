@@ -128,12 +128,15 @@
       }
       #app {
         width: 100%;
-        max-width: 412px;
         min-height: 100dvh;
-        margin: 0 auto;
         padding: 14px 18px 32px;
         display: flex;
         flex-direction: column;
+      }
+      /* Sign in, reset and new password: a centered card that grows with the screen. */
+      #app.narrow > * {
+        width: min(100%, max(412px, 240px + 22vw));
+        margin-inline: auto;
       }
       main {
         flex: 1;
@@ -427,6 +430,96 @@
       .mail hr {
         border: 0;
         border-top: 1px solid var(--border);
+      }
+      .lead {
+        font-size: 18px;
+      }
+      .summary {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+      /* Smallest phones: the app name and language switch share one line. */
+      @media (max-width: 379px) {
+        .wide .langs button {
+          padding: 0 10px;
+        }
+      }
+      /* Bigger screens: text one step smaller; home and product use columns. */
+      @media (min-width: 768px) {
+        body {
+          font-size: 16px;
+        }
+        h1 {
+          font-size: 20px;
+        }
+        .lead {
+          font-size: 17px;
+        }
+        #app.wide {
+          padding-inline: clamp(24px, 2.5vw, 32px);
+        }
+        .wide .bar {
+          margin: 0;
+        }
+        .wide main {
+          display: grid;
+          grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+          align-content: start;
+        }
+        /* The one phone card becomes two cards side by side. */
+        .wide .card {
+          display: contents;
+        }
+        .wide .summary,
+        .wide dl {
+          padding: 18px;
+          border-radius: 24px;
+          background: var(--glass);
+          -webkit-backdrop-filter: blur(22px) saturate(180%);
+          backdrop-filter: blur(22px) saturate(180%);
+          border: 1px solid var(--glass-border);
+          box-shadow: var(--glass-shadow);
+        }
+        .wide dl {
+          padding-block: 6px;
+        }
+        .wide dl div:first-child {
+          border-top: 0;
+        }
+        .wide .can-edit dl {
+          grid-area: 1 / 2 / span 2;
+        }
+      }
+      @media (min-width: 1280px) {
+        .wide main {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        /* Details in two columns, label above value, so rows don't stretch. */
+        .wide dl {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          column-gap: 24px;
+        }
+        .wide dl div {
+          flex-direction: column;
+          justify-content: center;
+          gap: 2px;
+        }
+        .wide dl div:nth-child(2) {
+          border-top: 0;
+        }
+        .wide dd {
+          text-align: left;
+        }
+      }
+      @media (min-width: 768px) and (prefers-reduced-transparency: reduce) {
+        .wide .summary,
+        .wide dl {
+          background: var(--glass-solid);
+          -webkit-backdrop-filter: none;
+          backdrop-filter: none;
+        }
       }
       /* Review panel: a tool for reviewers, not part of the app. */
       #review {
@@ -851,7 +944,7 @@
 
       function home(t) {
         return `<div class="topline"><h1 tabindex="-1">LumaPrice</h1>${langs(t)}</div>
-          <main class="top"><p style="font-size:18px">${t.tagline}</p><p class="muted">${t.soon}</p></main>`;
+          <main class="top"><p class="lead">${t.tagline}</p><p class="muted">${t.soon}</p></main>`;
       }
 
       // Look approved on #13; here only to show "back to the page they wanted".
@@ -860,9 +953,9 @@
           `<div><div class="price">${lang === "es" ? price : price.replace(",", ".")}</div><div class="muted" style="font-size:15px;font-weight:600">${cap}</div></div>`;
         const row = (k, v) =>
           `<div><dt class="muted">${k}</dt><dd>${v}</dd></div>`;
-        return `<div class="bar glass">${t.detail}</div><main class="top"><div class="card glass">
-          <h1 tabindex="-1" style="font-size:26px">Cerveza Paseña 620 ml</h1>
-          <div class="prices">${cell("Bs 108,00", t.box)}${cell("Bs 9,50", t.unit)}</div>
+        return `<div class="bar glass">${t.detail}</div><main class="top ${state === "product-admin" ? "can-edit" : ""}"><div class="card glass">
+          <div class="summary"><h1 tabindex="-1" style="font-size:26px">Cerveza Paseña 620 ml</h1>
+          <div class="prices">${cell("Bs 108,00", t.box)}${cell("Bs 9,50", t.unit)}</div></div>
           <dl>${row(t.cat, t.catV)}${row(t.brand, "Paseña")}${row(t.per, "12")}${row(t.upd, t.updV)}</dl></div>
           ${state === "product-admin" ? `<button class="btn primary" style="min-height:56px" aria-disabled="true">${t.edit}</button>` : ""}</main>`;
       }
@@ -895,6 +988,7 @@
             : { signin, reset, new: newPassword, home, product }[
                 state.split("-")[0]
               ];
+        app.className = /^(home|product)/.test(state) ? "wide" : "narrow";
         app.innerHTML = screen(t);
         drawReview(t);
       }
