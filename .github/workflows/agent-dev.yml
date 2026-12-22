@@ -124,7 +124,6 @@ jobs:
         run: |
           "$S/issue-context.sh" "$ISSUE" /tmp/issue/issue.md
 
-      # Rework rounds: the open review and security threads, so the agent can answer each one.
       - name: Decide whether the architect plans first
         id: plan
         run: |
@@ -319,14 +318,14 @@ jobs:
         run: |
           "$S/issue-context.sh" "$ISSUE" /tmp/issue/issue.md
 
-      # Rework rounds: the open review and security threads, so the agent can answer each one.
+      # The PR's review threads, so the agent can check and answer each open one. Fails when
+      # they can't be read: the publish job then stops the loop.
       - name: Save the PR's review threads for the agent
         if: needs.prepare.outputs.pr != ''
         env:
           PR: ${{ needs.prepare.outputs.pr }}
         run: |
-          mkdir -p /tmp/pr
-          "$S/review-threads.sh" "$PR" /tmp/pr/threads.json || echo '[]' > /tmp/pr/threads.json
+          "$S/review-threads.sh" "$PR" /tmp/pr/threads.json
 
       - name: Install Claude Code
         run: npm install --global --prefix "$RUNNER_TEMP/claude-code" --no-audit --no-fund @anthropic-ai/claude-code@2.1.354
@@ -352,7 +351,7 @@ jobs:
             Commit only. Don't push or open the PR: the workflow pushes your commits and opens or updates the PR from your structured output.
             The issue, with its labels and comments, is saved at /tmp/issue/issue.md: read it there.
             Issue: #${{ env.ISSUE }}. Reason for this run: ${{ env.REASON }}. Branch: ${{ env.BRANCH }}.
-            On a rework round, the PR's review threads (findings on code lines, with any replies) are saved at /tmp/pr/threads.json: answer each open one in `thread_replies`.
+            If the PR was already open, its review threads (findings on code lines, with any replies) are saved at /tmp/pr/threads.json: check every open one yourself, whatever its severity and whoever opened it, and answer it in `thread_replies`.
             When the code and tests are done, commit only through the /branch-and-commit skill.
           claude_args: >-
             --model sonnet
@@ -360,7 +359,7 @@ jobs:
             --permission-mode dontAsk
             --allowedTools "Read,Edit,Write,Glob,Grep,Skill,Bash(pnpm install:*),Bash(pnpm add:*),Bash(pnpm remove:*),Bash(pnpm lint:*),Bash(pnpm format:*),Bash(pnpm typecheck:*),Bash(pnpm test:*),Bash(pnpm build:*),Bash(pnpm start:*),Bash(pnpm check:bundle:*),Bash(pnpm db:start:*),Bash(pnpm db:stop:*),Bash(pnpm db:status:*),Bash(pnpm db:env:*),Bash(pnpm db:migrate:*),Bash(pnpm db:types:*),Bash(bash .claude/skills/branch-and-commit/scripts/branch-name.sh:*),Bash(bash .claude/skills/branch-and-commit/scripts/verify-commits.sh:*),Bash(git add:*),Bash(git restore --staged:*),Bash(git reset --soft:*),Bash(git rm -r public/designs/:*),Bash(git commit:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh issue view:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(ls:*),Bash(mkdir:*)"
             --disallowedTools "Edit(.github/workflows/**),Write(.github/workflows/**),Bash(git push:*),Bash(pnpm exec:*),Bash(pnpm dlx:*),Bash(npx:*),Bash(sudo:*),Bash(gh pr merge:*),Bash(gh pr create:*),Bash(gh pr ready:*),Bash(gh pr edit:*),Bash(gh pr comment:*),Bash(gh api:*),Bash(curl:*),Bash(wget:*)"
-            --json-schema '{"type":"object","required":["status","summary","thread_replies"],"properties":{"status":{"enum":["done","blocked"]},"summary":{"type":"string"},"thread_replies":{"type":"array","items":{"type":"object","required":["comment_id","fixed","reply"],"properties":{"comment_id":{"type":"integer"},"fixed":{"type":"boolean"},"reply":{"type":"string"}}}},"pr_title":{"type":"string"},"pr_body":{"type":"string"},"handoff":{"type":"string"}}}'
+            --json-schema '{"type":"object","required":["status","summary","thread_replies"],"properties":{"status":{"enum":["done","blocked"]},"summary":{"type":"string"},"thread_replies":{"type":"array","items":{"type":"object","required":["comment_id","fixed","reply"],"properties":{"comment_id":{"type":"integer"},"fixed":{"type":"boolean"},"commit":{"type":"string"},"reply":{"type":"string"}}}},"pr_title":{"type":"string"},"pr_body":{"type":"string"},"handoff":{"type":"string"}}}'
 
       - name: Show blocked tool calls
         if: always() && steps.claude.outputs.execution_file != ''
@@ -421,9 +420,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: read
+      # write: GitHub lets a token resolve review threads only with this permission. This job
+      # runs master's scripts only; it still pushes with PUSH_TOKEN, through agent-push.sh.
+      contents: write
       issues: write
       pull-requests: write
+      # write: starts Review or Security again when the agent changed nothing.
+      actions: write
+      # write: records on the commit, as agent/dev, whether every review thread was answered.
+      statuses: write
     env:
       ISSUE: ${{ inputs.issue || github.event.issue.number }}
       BRANCH: ${{ needs.prepare.outputs.branch }}
@@ -494,7 +499,10 @@ jobs:
             fi
           fi
 
-          pushed=""
+          # The commits that reach the branch, newest first: a reply can only name one of these.
+          export COMMITS_FILE="$RUNNER_TEMP/commits.txt"
+          : > "$COMMITS_FILE"
+          pushed="" recheck=""
           if [[ "$push" == true ]]; then
             set +e
             pushed=$("$S/agent-push.sh" "$out/agent.bundle" "$BRANCH" "$ISSUE" "$allow")
@@ -537,11 +545,17 @@ jobs:
                 echo "The agent reported done, but the workflow couldn't open a PR for $BRANCH (it may have no new commits)." > "$RUNNER_TEMP/summary.txt"
               fi
             elif [[ -z "$pushed" ]]; then
-              # Nothing new for review to check, so the ticket stops for a person. On a
-              # rework round the agent may disagree with every finding: its replies and
-              # handoff are still posted, so that person sees why.
+              # No new commits, so CI and review don't start by themselves. The agent's
+              # replies and handoff are still posted. If it judged every finding not valid,
+              # the agent that raised them checks its reasons on the same commit (below).
+              # Otherwise the ticket stops for a person: QA's bugs still need a change, and
+              # a CI file change waits for the project owner to apply it.
               finished=false replies=true
-              echo "The agent reported done but made no new commits, so there is nothing new for review to check. Its replies to the review threads are on PR #$pr: decide whether they hold, then restart the ticket or fix it yourself." > "$RUNNER_TEMP/summary.txt"
+              if [[ "$REASON" =~ ^(review|security|resume)$ && -z "$(ls -A "$out/ci-patch" 2>/dev/null)" ]]; then
+                recheck=review
+                [[ "$REASON" == "security" ]] && recheck=security
+              fi
+              echo "The agent reported done but made no new commits, so there is nothing new for review to check. Any replies to review threads are on PR #$pr: decide whether they hold, then restart the ticket or fix it yourself." > "$RUNNER_TEMP/summary.txt"
             elif [[ -n "$body" ]]; then
               gh api -X PATCH "repos/$GITHUB_REPOSITORY/pulls/$pr" -f body="$body" >/dev/null
             fi
@@ -549,7 +563,7 @@ jobs:
 
           printf '%s' "$note" > "$RUNNER_TEMP/note.txt"
           [[ "$finished" == true ]] && replies=true
-          { echo "pr=$pr"; echo "pushed=$pushed"; echo "finished=$finished"; echo "replies=${replies:-false}"; } >> "$GITHUB_OUTPUT"
+          { echo "pr=$pr"; echo "pushed=$pushed"; echo "finished=$finished"; echo "replies=${replies:-false}"; echo "recheck=$recheck"; } >> "$GITHUB_OUTPUT"
 
       # Runs even when the agent didn't finish: a PR that is already open still gets the CI change.
       - name: Post the CI change on the PR
@@ -562,35 +576,85 @@ jobs:
             "$S/status.sh" "$ISSUE" Dev working "The PR needs a CI file change the agent can't push: it is posted on PR #$PR for you to apply."
           fi
 
-      # A finished run, or a rework round where the agent changed nothing (it then gets stuck
-      # below, with its reasons already on the PR).
+      # A finished run, or a round where the agent changed nothing. Every open thread must be
+      # answered and resolved here: if one is left, this step fails and the ticket stops.
       - name: Post the agent's handoff and thread replies
+        id: threads
         if: steps.push.outputs.replies == 'true' && steps.push.outputs.pr != ''
         env:
           PR: ${{ steps.push.outputs.pr }}
           PUSHED: ${{ steps.push.outputs.pushed }}
         run: |
           [[ "$PR" =~ ^[0-9]+$ ]] || { echo "::error::Bad PR number"; exit 1; }
-          result=$(cat "$RUNNER_TEMP/result.json")
+          sha="${PUSHED:-$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha)}"
+          # If this step fails, the ticket stops, but CI still runs on the pushed commit: a
+          # failed agent/dev status keeps it from starting Review (dev-stopped.sh).
+          trap 'code=$?; [[ "$code" -eq 0 ]] || "$S/set-status.sh" "$sha" agent/dev failure "Stopped: not every review thread was answered and resolved."' EXIT
+
+          # Answer the review threads: the open ones are read again here, not taken from the
+          # agent's runner, so the agent can only reply to threads that are really open.
+          echo "The review threads on PR #$PR couldn't be read, so the agent's answers may not be posted." > "$RUNNER_TEMP/threads-summary.txt"
+          "$S/review-threads.sh" "$PR" "$RUNNER_TEMP/threads.json" \
+            || { mv "$RUNNER_TEMP/threads-summary.txt" "$RUNNER_TEMP/summary.txt"; exit 1; }
+          jq '.thread_replies // []' "$RUNNER_TEMP/result.json" > "$RUNNER_TEMP/thread-replies.json"
+          "$S/reply-threads.sh" "$PR" "$RUNNER_TEMP/threads.json" "$RUNNER_TEMP/thread-replies.json" "$RUNNER_TEMP/commits.txt"
+
           # The agent's QA handoff note (already cleaned of comment markers).
-          handoff=$(jq -r '.handoff // ""' <<<"$result")
+          handoff=$(jq -r '.handoff // ""' "$RUNNER_TEMP/result.json")
           if [[ -n "$handoff" ]]; then
             gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" \
               -f body="$(printf '<!-- agent:dev-handoff -->\n%s' "$handoff")" >/dev/null
           fi
-          # Answer the review threads: the open ones are read again here, not taken from the
-          # agent's runner, so the agent can only reply to threads that are really open.
-          # With nothing pushed, no reply can say "fixed" or resolve a thread.
-          if [[ -n "$PUSHED" ]]; then
-            jq '.thread_replies // []' <<<"$result" > "$RUNNER_TEMP/thread-replies.json"
+
+          # No thread may stay open. Look again after a moment: GitHub can take a second to
+          # show a thread as resolved.
+          for try in 1 2 3; do
+            open=$("$S/open-threads.sh" "$PR") \
+              || { mv "$RUNNER_TEMP/threads-summary.txt" "$RUNNER_TEMP/summary.txt"; exit 1; }
+            [[ -n "$open" && "$try" -lt 3 ]] || break
+            sleep 5
+          done
+          if [[ -n "$open" ]]; then
+            printf 'These review threads are still open after the dev round (not answered, or GitHub refused the reply):\n%s\n\nAdd agent:go to let the dev agent try again. Or answer and resolve them yourself, then run Agent · Review by hand (Actions tab, Run workflow) with the branch %s.\n' \
+              "$open" "$BRANCH" > "$RUNNER_TEMP/summary.txt"
+            exit 1
+          fi
+          "$S/set-status.sh" "$sha" agent/dev success "Every review thread is answered and resolved."
+          echo "answered=$(jq '[.[] | select(.resolved | not)] | length' "$RUNNER_TEMP/threads.json")" >> "$GITHUB_OUTPUT"
+
+      # The agent answered every open finding and changed nothing: the agent that raised them
+      # reads the reasons and checks the same commit again. Its round cap still applies, so
+      # the two can't disagree forever.
+      - name: Have the findings checked again on the same commit
+        id: recheck
+        if: steps.push.outputs.recheck != '' && steps.threads.outputs.answered > 0
+        env:
+          PR: ${{ steps.push.outputs.pr }}
+          RECHECK: ${{ steps.push.outputs.recheck }}
+          PROJECTS_TOKEN: ${{ secrets.PROJECTS_TOKEN }}
+        run: |
+          [[ "$PR" =~ ^[0-9]+$ ]] || { echo "::error::Bad PR number"; exit 1; }
+          read -r sha draft < <(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '"\(.head.sha) \(.draft)"')
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Couldn't read the PR's head commit"; exit 1; }
+          if [[ "$draft" == "true" ]]; then
+            echo "The PR is still a draft, so review won't start. Mark it ready to continue." > "$RUNNER_TEMP/summary.txt"
+            exit 1
+          fi
+          # Security only checks a commit that Review approved. If someone pushed since, start
+          # with Review.
+          if [[ "$RECHECK" == "security" ]]; then
+            review=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/statuses?per_page=100" --jq \
+              '[.[] | select(.context == "agent/review")][0] // {} | "\(.state // "none") \(.creator.login // "nobody")"')
+            [[ "$review" == "success github-actions[bot]" ]] || RECHECK=review
+          fi
+          "$S/board.sh" "$ISSUE" "Code Review"
+          if [[ "$RECHECK" == "security" ]]; then
+            gh workflow run agent-security.yml --repo "$GITHUB_REPOSITORY" -f pr="$PR" -f issue="$ISSUE" -f sha="$sha"
           else
-            jq '[.thread_replies // [] | .[] | .fixed = false]' <<<"$result" > "$RUNNER_TEMP/thread-replies.json"
+            gh workflow run agent-review.yml --repo "$GITHUB_REPOSITORY" -f branch="$BRANCH"
           fi
-          if [[ "$(jq length "$RUNNER_TEMP/thread-replies.json")" -gt 0 ]]; then
-            "$S/review-threads.sh" "$PR" "$RUNNER_TEMP/threads.json" || echo '[]' > "$RUNNER_TEMP/threads.json"
-            "$S/reply-threads.sh" "$PR" "$RUNNER_TEMP/threads.json" "$RUNNER_TEMP/thread-replies.json" \
-              "${PUSHED:-$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha)}"
-          fi
+          echo "started=true" >> "$GITHUB_OUTPUT"
+          "$S/status.sh" "$ISSUE" Dev done "Answered every finding on PR #$PR without changing code. The $RECHECK agent checks the reasons next."
 
       - name: Hand off to review
         if: steps.push.outputs.finished == 'true'
@@ -611,7 +675,7 @@ jobs:
           "$S/status.sh" "$ISSUE" Dev done "PR #$PR is ready; moved to Code Review. Review starts when CI passes."
 
       - name: Stop the loop if the agent is blocked or the run failed
-        if: failure() || cancelled() || steps.push.outputs.finished != 'true'
+        if: failure() || cancelled() || (steps.push.outputs.finished != 'true' && steps.recheck.outputs.started != 'true')
         env:
           PROJECTS_TOKEN: ${{ secrets.PROJECTS_TOKEN }}
           PR: ${{ steps.push.outputs.pr }}

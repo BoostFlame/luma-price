@@ -40,6 +40,11 @@ work ff feature/7-existing; commit ff src/a.ts; bundle ff origin/feature/7-exist
 check 0 "fast-forward push" "$tmp/ff.bundle" feature/7-existing 7 false
 [[ "$(tip feature/7-existing)" == "$(cat "$tmp/out")" ]] || { echo "FAIL: printed commit isn't the branch tip"; fail=1; }
 
+# With COMMITS_FILE, every pushed commit is listed, newest first, and only those.
+work list feature/7-existing; commit list src/l1.ts; commit list src/l2.ts; bundle list origin/feature/7-existing
+COMMITS_FILE="$tmp/commits" check 0 "push that lists its commits" "$tmp/list.bundle" feature/7-existing 7 false
+[[ "$(cat "$tmp/commits")" == "$(git -C "$tmp/list" rev-list -2 HEAD)" ]] || { echo "FAIL: COMMITS_FILE isn't the two pushed commits"; fail=1; }
+
 # Non-fast-forward: the branch moved on (the ff push above) since this workspace started.
 work stale feature/7-existing
 (cd "$tmp/stale" && q reset --hard origin/feature/7-existing~1); commit stale src/b.ts

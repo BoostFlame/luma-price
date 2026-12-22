@@ -17,7 +17,7 @@ It runs in `.github/workflows/agent-security.yml` (shown as `Agent · Security` 
 2. **Then the agent.** Claude reads the diff, the ticket and the scanner reports. Scanners miss things that depend on how LumaPrice works, so it also checks: that every action that changes data checks the user is an Admin on the server, that every table has Row Level Security so a Helper can only read, that the service-role key never reaches the browser, that product names, CSV cells and AI output are never shown as raw HTML, that input is validated, that the offline cache holds only the catalog, and that AI never sets a price. It throws out scanner false positives (for example, Supabase's public demo keys in the local seed) and lists each one in its comment, so you can see what it ignored.
 3. **Then the workflow acts.**
    - **Clean**: the card moves to QA and QA starts on the same commit.
-   - **Vulnerabilities**: the findings go on the code lines of the PR, and the ticket goes back to the dev agent to fix them. After 2 rounds with findings left, it stops with `agent-stuck` and waits for you.
+   - **Findings** (vulnerabilities and smaller suggestions alike): they go on the code lines of the PR, and the ticket goes back to the dev agent, which fixes each one or explains in its thread why it doesn't apply. The security agent then checks those answers. After 2 rounds with findings left, it stops with `agent-stuck` and waits for you.
    - A PR that touches login, roles, database rules, secrets, CI, the offline cache or AI calls is marked high risk (`needs-human-review`), so you merge it yourself.
    - The result is recorded on the commit as the `agent/security` status (success or failure), linked to the run.
 
