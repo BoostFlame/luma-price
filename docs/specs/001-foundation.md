@@ -2,6 +2,7 @@
 
 Status: Approved
 Changed 2026-12-20 (the project owner): production deploys are started by hand, with pre-deploy checks (#15).
+Changed 2026-12-22 (the project owner): people stay signed in after closing the app, with no "remember me" option (#17).
 Brief section: Constraints and technical direction (stack); Users and roles; Decisions (Login, Merging PRs)
 Risk: high (adds the database, auth, secrets and new GitHub Actions workflows)
 
@@ -59,6 +60,7 @@ The app today is a scaffold: a home page in Spanish and English, with lint, test
 - **AC-5.4** Given a deactivated account, when it tries to sign in or use an existing session, then it is refused with a message in the current language.
 - **AC-5.5** Given a user who forgot their password, when they request a reset, then they get an email link to set a new one.
 - **AC-5.6** Given the sign-in and reset pages, then every text is in `messages/es.json` and `messages/en.json`.
+- **AC-5.7** Given a signed-in user, when they close the app and open it again days later, then they are still signed in, until they sign out or their account is deactivated.
 
 ### US-6 App shell
 - **AC-6.1** Given a signed-in user on a phone, then every page shows a header with the app name, the language switch, and an account menu with their email and Sign out.
@@ -92,7 +94,7 @@ The app today is a scaffold: a home page in Spanish and English, with lint, test
 ## Test plan
 - Unit (Vitest): Zod schemas for the sign-in form, the role/guard helpers, and a check that no client bundle imports the service-role key.
 - DB tests (local Supabase in CI): profile trigger, RLS on `profiles` for Admin, Helper and anonymous, `is_admin()` for active and deactivated users.
-- E2E (Playwright, mobile viewport): dark and light mode follow the phone setting and the user's choice, sign in, wrong password, redirect back after sign in, sign out, deactivated account refused, language switch on the sign-in page, shell nav for Admin vs Helper.
+- E2E (Playwright, mobile viewport): dark and light mode follow the phone setting and the user's choice, sign in, wrong password, redirect back after sign in, still signed in after closing and reopening the app, sign out, deactivated account refused, language switch on the sign-in page, shell nav for Admin vs Helper.
 - Role test: a Helper is refused an admin page URL and a profile update.
 - Workflows: keep-alive and backup each run once by hand on the PR branch against production with secrets, and the run links go in the PR.
 
