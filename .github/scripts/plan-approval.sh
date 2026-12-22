@@ -21,8 +21,7 @@ waiting=$(gh api "repos/$GITHUB_REPOSITORY/issues/$issue" --jq '[.labels[].name]
     and (any(.[]; . == "plan:approved") | not)')
 [[ "$waiting" == true ]] || { echo go; exit 0; }
 
-pages=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues/$issue/comments?per_page=100")
-plan=$(jq -r '[.[][] | select(.user.type == "Bot" and (.body | contains("<!-- agent:plan -->"))) | .body] | last // empty' <<<"$pages")
+plan=$("$(dirname "$0")/plan-files.sh" "$issue")
 [[ -n "$plan" ]] || { echo go; exit 0; }
 
 built=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" | jq --arg i "$issue" '
@@ -30,5 +29,4 @@ built=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls?state=open&per
 [[ "$built" == 0 ]] || { echo go; exit 0; }
 
 echo wait
-# The Files table of the plan comment: "| `path` | change |".
-sed -n '/^### Files/,/^### Steps/s/^| `\(.*\)` | .*/\1/p' <<<"$plan"
+tail -n +2 <<<"$plan"
