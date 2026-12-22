@@ -229,8 +229,9 @@ stuck_ends 7 "**To continue**, do one of these:
 case_ "only a workflow file and no PR"; OPEN_PR="" PREPARE_PR="" BRANCH_THERE=0; mkdir -p "$W/rt/out/ci-patch"; echo 'name: CI' > "$W/rt/out/ci-patch/ci.yml"
 publish '{"status":"done","summary":"s"}'; says 7 "the only change is in a workflow file"
 stuck_ends 7 "$(list 'Open [this run](https://github.com/o/repo/actions/runs/1) and download `agent-out-1` under **Artifacts** (kept 7 days).' \
-  'On a new branch, save each file from its `ci-patch` folder into `.github/workflows/`.' \
-  'Open a pull request with `Closes #7` in its description, and merge it once the checks pass. No label is needed.')"
+  "Read each file in its \`ci-patch\` folder before you use it: an agent wrote it, and a workflow can use the repository's secrets as soon as you push it." \
+  'On a new branch named exactly `enhancement/7-workflow-file`, save those files into `.github/workflows/`. With another name, the agents don'\''t check the change.' \
+  'Open a pull request with `Closes #7` in its description. Merge it only after QA passes. No label is needed.')"
 case_ "work saved but no PR opened"; OPEN_PR="" PREPARE_PR=""; publish '{"status":"done","summary":"s"}'; stuck_ends 7 "$(list "$GO")"
 APPLY='Find the comment **CI change to apply by hand** on PR #41 and follow its steps. The checks and the review then start by themselves. No label is needed.'
 case_ "only a workflow file to apply by hand"; CI_CHANGE=true REASON=qa; publish '{"status":"done","summary":"s"}'

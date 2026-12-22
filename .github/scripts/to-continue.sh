@@ -133,8 +133,10 @@ case "$situation" in
     choices "**If you like the design:** $(sed 's/^A/a/;s/^R/r/' <<<"$(ask design:approved)")" "**If you want changes:** $change" ;;
   ci-artifact)
     step "Open [this run]($web/actions/runs/$GITHUB_RUN_ID) and download \`agent-out-$GITHUB_RUN_ID\` under **Artifacts** (kept 7 days)."
-    step "On a new branch, save each file from its \`ci-patch\` folder into \`.github/workflows/\`."
-    step "Open a pull request with \`Closes #$issue\` in its description, and merge it once the checks pass. No label is needed." ;;
+    step "Read each file in its \`ci-patch\` folder before you use it: an agent wrote it, and a workflow can use the repository's secrets as soon as you push it."
+    # Review, Security and QA only start on a branch named <type>/<ticket>-...
+    step "On a new branch named exactly \`enhancement/$issue-workflow-file\`, save those files into \`.github/workflows/\`. With another name, the agents don't check the change."
+    step "Open a pull request with \`Closes #$issue\` in its description. Merge it only after QA passes. No label is needed." ;;
   ci-change)
     step "Find the comment **CI change to apply by hand** on PR #$pr and follow its steps. The checks and the review then start by themselves. No label is needed." ;;
   merge) step "Look at PR #$pr, then click **Squash and merge**. No label is needed." ;;

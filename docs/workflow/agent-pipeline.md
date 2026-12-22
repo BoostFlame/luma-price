@@ -77,7 +77,7 @@ Follow the steps in order. A label already on the ticket is listed only when you
 | The work reached the PR but the dev run failed after that, or the PR got a newer commit during QA | Usually nothing: Review starts by itself after the checks. If it doesn't, start it by hand |
 | The dev agent changed nothing | Either a comment with what is missing, then `agent:go`, or **Agent · Review** by hand (with no PR: close the ticket) |
 | A workflow file must be applied by hand | The steps in the "CI change to apply by hand" comment on the PR, no label |
-| The only change is a workflow file, so there is no PR | Download the file from the run's artifact (kept 7 days), then add it through your own pull request, no label |
+| The only change is a workflow file, so there is no PR | Download the file from the run's artifact (kept 7 days) and read it before you push it: a workflow can use the repository's secrets. Add it on a branch named `enhancement/<ticket>-workflow-file` and open a pull request with `Closes #<ticket>`, so Review, Security and QA check it. Merge only after QA passes. No label |
 | A design is ready, or its 3 rounds are used up | `design:approved`, or a comment with the changes (after the 3 rounds, also `agent:go`) |
 | QA passed a high-risk PR, or the automatic merge failed | Merge the PR, no label. Resolve conflicts first if there are any |
 
