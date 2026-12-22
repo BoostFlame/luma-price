@@ -222,7 +222,7 @@ stuck_ends 41 "**To continue**, do one of these:
   1. $ALLOW
   2. $GO
 - **If nothing has to change:** $REVIEW"
-case_ "nothing changed and no PR";OPEN_PR="" PREPARE_PR="" BRANCH_THERE=0; publish '{"status":"done","summary":"s"}'
+case_ "nothing changed and no PR"; OPEN_PR="" PREPARE_PR="" BRANCH_THERE=0; publish '{"status":"done","summary":"s"}'
 stuck_ends 7 "**To continue**, do one of these:
 - **If something still has to change:** write it in a comment on ticket #7. $GO
 - **If nothing has to change:** close ticket #7."
@@ -231,7 +231,7 @@ publish '{"status":"done","summary":"s"}'; says 7 "the only change is in a workf
 stuck_ends 7 "$(list 'Open [this run](https://github.com/o/repo/actions/runs/1) and download `agent-out-1` under **Artifacts** (kept 7 days).' \
   'On a new branch, save each file from its `ci-patch` folder into `.github/workflows/`.' \
   'Open a pull request with `Closes #7` in its description, and merge it once the checks pass. No label is needed.')"
-case_ "work saved but no PR opened";OPEN_PR="" PREPARE_PR=""; publish '{"status":"done","summary":"s"}'; stuck_ends 7 "$(list "$GO")"
+case_ "work saved but no PR opened"; OPEN_PR="" PREPARE_PR=""; publish '{"status":"done","summary":"s"}'; stuck_ends 7 "$(list "$GO")"
 APPLY='Find the comment **CI change to apply by hand** on PR #41 and follow its steps. The checks and the review then start by themselves. No label is needed.'
 case_ "only a workflow file to apply by hand"; CI_CHANGE=true REASON=qa; publish '{"status":"done","summary":"s"}'
 stuck_ends 41 "$(list "$APPLY")"

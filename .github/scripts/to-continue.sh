@@ -136,7 +136,7 @@ case "$situation" in
     step "On a new branch, save each file from its \`ci-patch\` folder into \`.github/workflows/\`."
     step "Open a pull request with \`Closes #$issue\` in its description, and merge it once the checks pass. No label is needed." ;;
   ci-change)
-    step"Find the comment **CI change to apply by hand** on PR #$pr and follow its steps. The checks and the review then start by themselves. No label is needed." ;;
+    step "Find the comment **CI change to apply by hand** on PR #$pr and follow its steps. The checks and the review then start by themselves. No label is needed." ;;
   merge) step "Look at PR #$pr, then click **Squash and merge**. No label is needed." ;;
   merge-failed)
     step "Open PR #$pr. If GitHub shows conflicts, resolve them there: the agents then check the PR again by themselves. If it shows none, click **Squash and merge**. No label is needed." ;;
