@@ -6,7 +6,7 @@ All five are required. The repo has no GitHub branch protection (free private pl
 
 | Check | What it does | What it catches | Run it locally |
 |---|---|---|---|
-| `lint` | ESLint reads the code for mistakes and risky patterns; Prettier checks formatting. | Bugs like unused variables, misused React hooks, plain `<a>` links where Next.js `Link` belongs, inconsistent formatting. | `pnpm lint` (fix formatting with `pnpm format`) |
+| `lint` | ESLint reads the code for mistakes and risky patterns; Prettier checks formatting. Then the step **Test the pipeline scripts** runs every `.github/scripts/*.test.sh` file. | Bugs like unused variables, misused React hooks, plain `<a>` links where Next.js `Link` belongs, inconsistent formatting; a change that breaks one of the scripts behind the board agents ([what to do](../workflow/agent-pipeline.md#when-the-script-tests-fail)). | `pnpm lint` (fix formatting with `pnpm format`), then `bash .github/scripts/run-tests.sh` |
 | `typecheck` | Generates Next.js route types, then runs the TypeScript compiler without building. | Wrong data shapes: passing a number where text is expected, a missing field, a translation key that doesn't exist. | `pnpm typecheck` |
 | `unit` | Starts a local Supabase, applies the migrations, then runs Vitest unit tests (`*.test.ts(x)` next to the code), including the database tests (`*.db.test.ts`). | Logic errors in small pieces: price math, search text, permissions, Spanish and English messages out of sync; app code that can't reach the database. | `pnpm db:start`, then `pnpm test` with `SUPABASE_DB_TESTS=1` in `.env.local` |
 | `e2e` | Starts a local Supabase, builds the app with it configured, checks the build for the secret key, starts the app, and drives a real browser with Playwright on a phone and a desktop screen. | Broken user flows: a page that won't load, a button that does nothing, the wrong language showing. Uploads a report you can download from the run. | `pnpm build && pnpm test:e2e` |
@@ -29,6 +29,6 @@ The shared setup also reserves Supabase's network ports (54320 to 54329) on GitH
 CI passing on `master` publishes nothing: the project owner starts the Deploy workflow by hand (see [Deploys](deploy.md)).
 
 ## Rules
-- Don't rename the workflow or its jobs: the QA workflow and the board agents match them by name. The [Deploy workflow](deploy.md) also looks up CI runs by the file `ci.yml`, to refuse a `master` commit whose checks didn't pass, and it repeats the `lint`, `typecheck` and `unit` steps: copy any change to those jobs into `deploy.yml`.
+- Don't rename the workflow or its jobs: the QA workflow and the board agents match them by name. The [Deploy workflow](deploy.md) also looks up CI runs by the file `ci.yml`, to refuse a `master` commit whose checks didn't pass, and it repeats the `lint`, `typecheck` and `unit` steps: copy any change to those jobs into `deploy.yml`. The one exception is the step **Test the pipeline scripts** in `lint`: Deploy doesn't use those scripts, so it doesn't test them.
 - Never skip, disable or weaken a check to get green. Fix the cause.
 - Changing CI is a `needs-human-review` change: the project owner approves it, and it doesn't auto-merge.

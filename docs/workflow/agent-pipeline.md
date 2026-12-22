@@ -84,6 +84,7 @@ When it's unclear, anything touching the ticket's acceptance criteria or the PR'
 | `.github/scripts/allow-pipeline.sh` | Tells the `publish` jobs whether the ticket's `allow:pipeline` label counts: only when it's on the ticket and the newest time it was added, the repository owner added it from their own account. Checked by `allow-pipeline.test.sh`. | The `publish` jobs of Dev and Design |
 | `.github/scripts/agent-push.sh` | Checks the git bundle a dev or design agent left and pushes it, in a fresh git repository so nothing the agent wrote runs with the token. Refuses a branch that isn't the ticket's, a push that isn't a fast-forward, and changes under `.github/` or `.claude/` unless the ticket has `allow:pipeline` added by the project owner. Checked by `agent-push.test.sh`. | The `publish` jobs of Dev and Design |
 | `.github/scripts/show-denials.sh` | After each agent run, lists any command the agent's allowlist blocked, as a warning on the run and in its summary. | Every agent workflow |
+| `.github/scripts/run-tests.sh` | Runs every `.github/scripts/*.test.sh` file and fails if one of them fails or if there are none (see [When the script tests fail](#when-the-script-tests-fail)). Checked by `run-tests.test.sh`. | CI (`lint`) |
 | `.github/actions/setup/action.yml` | Reserves the test database's ports, then installs Node 22, pnpm and the project's packages. Dev and QA pass `cache: none`: they run agent or PR code, so they mustn't save the shared pnpm cache that Deploy restores. | CI, Deploy, Dev, QA |
 
 Design and Dev share one queue per ticket for their agent jobs (`agent-dev-<number>`), so a ticket never has two agents on it at once. Their `prepare` jobs share a second queue (`agent-prepare-<number>`), so two starts can't post two plans or count the same design round. The queue is set on the job, not the whole workflow: a run that has nothing to do (an unrelated label or comment) is skipped without joining the queue. GitHub keeps only one waiting run per queue, so a skipped run that joined it would push out a real one waiting behind it. The `publish` jobs aren't in the queue (a waiting publish job could be pushed out the same way); `agent-push.sh` pushes only a fast-forward, so a later run can never overwrite an earlier one's commits.
@@ -217,6 +218,19 @@ With `risk:high` it would stop twice for the project owner: to add `plan:approve
 | Card didn't move but the run passed | `board.sh` step in the run log | Check `PROJECTS_TOKEN` and that the board has the column names listed in [agent-workflow.md](../agent-workflow.md) |
 | Agent step fails at the start | Run log of the Claude step | `CLAUDE_CODE_OAUTH_TOKEN` expired or missing: run `claude setup-token` again and update the secret |
 
+### When the script tests fail
+
+Many of the scripts in `.github/scripts/` have a test next to them, a file ending in `.test.sh`. CI runs all of them on every pull request and on every push to `master`, in the step **Test the pipeline scripts** of the `lint` check. A new test file is picked up by its name: nothing else to edit. The tests use no secrets and never write to GitHub.
+
+If that step is red, the pull request broke a script the agents depend on, or changed what it does without updating its test. Don't merge it. What to do:
+
+1. Open the `lint` check on the pull request and look at the end of the step **Test the pipeline scripts**. It lists each test file that failed.
+2. Scroll up to the line `== <that file>`. The lines starting with `FAIL` below it say what went wrong.
+3. Fix the script, or the test if the new behavior is what you want. On an agent's pull request, tell the agent which file failed. Never delete or skip a test to get green.
+4. To check on a computer, run `bash .github/scripts/run-tests.sh` in the project folder. It takes less than a minute.
+
+If it says "nothing was checked", no test files were found: they were moved, renamed or deleted. Put them back.
+
 ### Pause all agents
 
 One switch stops every agent workflow (Dev, Design, Review, Security, QA, Requirements and Answers), for example when agents are looping, spending too much, or you need to change something by hand without them reacting. Every job in those seven workflows checks the `AGENTS_PAUSED` repository variable first and skips itself while it is `true`.
@@ -234,7 +248,7 @@ Good to know:
 - Runs already going keep running. To stop one now, open it in the **Actions** tab and click **Cancel workflow**.
 - While paused, events are skipped, not queued: a label added, a comment written or a CI run finished in that time starts nothing, now or later. After resuming, restart what you need: add `agent:go` to the ticket again, re-run the skipped run from the Actions tab, or start the workflow by hand (**Run workflow**).
 - CI, Deploy and Backup don't read the variable and keep working, so PR checks, deploys and the nightly backup go on as usual.
-- `.github/scripts/check-pause.test.sh` fails if a job in one of the seven workflows is missing the check. Run it after adding a job.
+- `.github/scripts/check-pause.test.sh` fails if a job in one of the seven workflows is missing the check. CI runs it on every pull request with the other script tests, and the log names the workflow file and the job: add `vars.AGENTS_PAUSED != 'true'` to that job's `if:`.
 
 ## Agent commands
 Agents run in "don't ask" mode: a command not on their list in the workflow (`--allowedTools`) is blocked. Each prompt repeats that list as "Commands you can run", and every agent follows [`.github/agents/shell-rules.md`](../../.github/agents/shell-rules.md): values come from the prompt, one plain command per call, file tools first, and one blocked command is no reason to stop. When you change an agent's `--allowedTools`, update the "Commands you can run" line in the same prompt.
