@@ -6,6 +6,8 @@
 # restarts this workflow (reason: answers) when a person replies. Max 2 question rounds.
 # Starts when a person adds the `agent:go` label (or `design:approved` on a design ticket),
 # or when review, security or QA send the ticket back. Unapproved design tickets go to agent-design.yml.
+# One go-ahead starts one build: when `agent:go` and `plan:approved` are added together, the
+# second run ends quietly (extra-start.sh).
 #
 # Trust: GitHub-hosted runners give a job passwordless sudo, and the dev agent can run
 # package scripts, so its job gets nothing worth stealing. Three jobs:
@@ -57,12 +59,16 @@ jobs:
       contents: read
       issues: write
       pull-requests: read
+      # read: tells whether another dev run on this ticket is still going (extra-start.sh).
+      actions: read
     outputs:
       branch: ${{ steps.branch.outputs.name }}
       pr: ${{ steps.branch.outputs.pr }}
       reason: ${{ steps.branch.outputs.reason }}
       risk: ${{ steps.plan.outputs.risk }}
-      wait: ${{ steps.post_plan.outputs.wait }}
+      # Nothing to build: an extra start, a plan that isn't approved, or a plan or questions
+      # just posted. The dev and publish jobs are then skipped.
+      wait: ${{ steps.start.outputs.wait || steps.post_plan.outputs.wait }}
     env:
       ISSUE: ${{ inputs.issue || github.event.issue.number }}
       REASON: ${{ inputs.reason || (github.event.label.name == 'design:approved' && 'design') || (github.event.label.name == 'plan:approved' && 'plan') || 'new' }}
@@ -81,22 +87,52 @@ jobs:
           cp -R .github/agents "$S/agents"
           cp -R .claude/skills "$S/skills"
 
-      - name: Start the ticket
+      # Before anything on the ticket changes. Every later step needs `wait` to be empty.
+      - name: Check whether this start may build
+        id: start
         env:
+          LABEL: ${{ github.event.label.name }}
           PROJECTS_TOKEN: ${{ secrets.PROJECTS_TOKEN }}
         run: |
           [[ "$ISSUE" =~ ^[0-9]+$ ]] || { echo "::error::Bad issue number"; exit 1; }
           [[ "$REASON" =~ ^(new|design|plan|answers|review|security|qa)$ ]] || { echo "::error::Bad reason"; exit 1; }
           if [[ "$GITHUB_EVENT_NAME" == "issues" ]]; then
-            # Clear the start label so it can be used again, and any earlier stop.
+            # Clear the start label so it can be used again.
             [[ "$REASON" == "new" ]] && gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$ISSUE/labels/agent:go" || true
+            # Another run already took this go-ahead: end without a trace on the ticket.
+            if [[ "$("$S/extra-start.sh" "$ISSUE" "$LABEL")" == "extra" ]]; then
+              echo "::notice::Nothing to do: another dev run already took this go-ahead ($LABEL)."
+              { echo "extra=true"; echo "wait=true"; } >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          approval=$("$S/plan-approval.sh" "$ISSUE" "$REASON") || {
+            echo "GitHub didn't say whether this ticket's plan is approved, so nothing was built. Start it again." > "$RUNNER_TEMP/summary.txt"
+            exit 1
+          }
+          if [[ "$(head -1 <<<"$approval")" == "wait" ]]; then
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$ISSUE/labels/agent-stuck" || true
+            "$S/board.sh" "$ISSUE" "Needs Human"
+            "$S/status.sh" "$ISSUE" Dev waiting "Nothing was built: the high-risk plan isn't approved yet. $(tail -n +2 <<<"$approval" | "$S/approval-note.sh" "$ISSUE" status)"
+            echo "wait=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Start the ticket
+        if: steps.start.outputs.wait != 'true'
+        env:
+          PROJECTS_TOKEN: ${{ secrets.PROJECTS_TOKEN }}
+        run: |
+          # Clear any earlier stop.
+          if [[ "$GITHUB_EVENT_NAME" == "issues" ]]; then
             gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$ISSUE/labels/agent-stuck" || true
           fi
           "$S/board.sh" "$ISSUE" "In Progress"
+          # extra-start.sh finds this comment: it tells a second start that this run has the ticket.
           "$S/status.sh" "$ISSUE" Dev working "Started (reason: $REASON)."
 
       - name: Pick the branch
         id: branch
+        if: steps.start.outputs.wait != 'true'
         run: |
           pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" \
             --jq "[.[] | select(.head.ref | test(\"^(feature|enhancement|bug|hotfix|feat|fix)/${ISSUE}-\"))][0].number // empty")
@@ -121,11 +157,13 @@ jobs:
           { echo "name=$branch"; echo "pr=$pr"; echo "reason=$reason"; } >> "$GITHUB_OUTPUT"
 
       - name: Save the issue for the agent
+        if: steps.start.outputs.wait != 'true'
         run: |
           "$S/issue-context.sh" "$ISSUE" /tmp/issue/issue.md
 
       - name: Decide whether the architect plans first
         id: plan
+        if: steps.start.outputs.wait != 'true'
         run: |
           # No risk label counts as high.
           risk=$(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" \
@@ -230,17 +268,19 @@ jobs:
           # High-risk plans wait for a person; medium goes straight to the dev agent.
           if [[ "$RISK" == "high" ]]; then
             gh label create plan:approved --color 0E8A16 --description "Architect plan approved; dev agent builds it" --force >/dev/null
+            files=$(jq -r '.files[].path' <<<"$OUT")
             gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" \
-              -f body="@$GITHUB_REPOSITORY_OWNER this high-risk ticket has a plan ready. Comment with changes, then add the \`plan:approved\` label to start the build." >/dev/null
+              -f body="@$GITHUB_REPOSITORY_OWNER this high-risk ticket has a plan ready. $("$S/approval-note.sh" "$ISSUE" comment <<<"$files")" >/dev/null
             "$S/board.sh" "$ISSUE" "Needs Human"
-            "$S/status.sh" "$ISSUE" Dev waiting "The plan is posted below. Add plan:approved to start the build."
+            "$S/status.sh" "$ISSUE" Dev waiting "The plan is posted below. $("$S/approval-note.sh" "$ISSUE" status <<<"$files")"
             echo "wait=true" >> "$GITHUB_OUTPUT"
           else
             "$S/status.sh" "$ISSUE" Dev working "The plan is posted below; the dev agent is building it."
           fi
 
       - name: Stop the loop if preparing failed
-        if: failure() || cancelled()
+        # Never for an extra start: the ticket belongs to the other run.
+        if: (failure() || cancelled()) && steps.start.outputs.extra != 'true'
         env:
           PROJECTS_TOKEN: ${{ secrets.PROJECTS_TOKEN }}
           PR: ${{ steps.branch.outputs.pr }}
