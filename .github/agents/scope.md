@@ -2,7 +2,7 @@
 
 Review, security and QA agents use this rule to sort what they find. The project owner approved it on 2026-12-20.
 
-**In scope** (a normal finding or bug; it goes back to the dev agent and can block the PR):
+**In scope** (a normal finding or bug; whatever its severity, it goes back to the dev agent and blocks the PR until it's fixed or answered):
 - It breaks one of this ticket's acceptance criteria, or
 - It's a problem in code this PR added or changed, including a security problem the change introduced or an old problem the change makes reachable.
 
