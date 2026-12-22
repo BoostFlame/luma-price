@@ -98,7 +98,10 @@ jobs:
           [[ -z "$sha" || "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Bad sha"; exit 1; }
           # Test the exact commit review and security passed; the merge gate re-checks it.
           echo "sha=${sha:-$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha)}" >> "$GITHUB_OUTPUT"
-          echo "rounds=$("$S/rounds.sh" "$PR" qa)" >> "$GITHUB_OUTPUT"
+          # Count last, on its own line: bash ignores a failure inside echo's arguments. If the
+          # count fails, this step fails, and the act job has the sha it needs to stop the loop.
+          rounds=$("$S/rounds.sh" "$PR" qa)
+          echo "rounds=$rounds" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v7
         with:
@@ -248,6 +251,8 @@ jobs:
         run: |
           [[ "$PR" =~ ^[0-9]+$ && "$ISSUE" =~ ^[0-9]+$ && "$SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
           [[ -n "$OUT" ]] || { echo "::error::QA agent returned no verdict"; exit 1; }
+          # Without a round count the cap can't work: stop before posting anything.
+          [[ "$ROUNDS" =~ ^[0-9]+$ ]] || { echo "::error::No valid round count"; exit 1; }
           # The agent's text is posted below: strip comment markers so it can't fake ours.
           OUT=$(jq -c . <<<"$OUT" | "$S/clean-text.sh")
           round=$((ROUNDS + 1))
