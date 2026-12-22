@@ -14,6 +14,8 @@
 # Env:   PUSH_TOKEN  the token to fetch and push with (never printed)
 #        ORIGIN_URL  optional: where to push (a local path in tests);
 #                    default https://github.com/$GITHUB_REPOSITORY.git
+#        COMMITS_FILE  optional: after a push, the pushed commits are written here, newest
+#                    first, so a reply can name the commit that fixed a finding
 # Prints the pushed commit on stdout; everything else goes to stderr.
 # Exit:  0 pushed, 3 nothing new to push, 1 refused or failed.
 set -uo pipefail
@@ -99,5 +101,6 @@ fi
 [[ -n "$pipeline" ]] && say "allow:pipeline is set; pushing changes to: $(tr '\n' ' ' <<<"$pipeline")"
 
 og push -q "$origin" "refs/agent/head:refs/heads/$branch" || refuse "GitHub refused the push to $branch"
+[[ -z "${COMMITS_FILE:-}" ]] || g rev-list "$base..$head" > "$COMMITS_FILE"
 say "pushed $(g rev-list --count "$base..$head") commit(s) to $branch"
 echo "$head"
