@@ -65,7 +65,7 @@ When it's unclear, anything touching the ticket's acceptance criteria or the PR'
 | File | What it does | Called by |
 |---|---|---|
 | `.github/scripts/board.sh` | Moves a ticket's card to a board column (needs `PROJECTS_TOKEN`). | Design, Dev, Security, QA, and `stuck.sh` |
-| `.github/scripts/rounds.sh` | Counts review, security, QA or design rounds since the ticket last got stuck, using the round markers below. | Design, Review, Security, QA |
+| `.github/scripts/rounds.sh` | Counts review, security, QA or design rounds since the ticket last got stuck, using the round markers below. A marker counts only at the very start of a bot comment. Checked by `rounds.test.sh`. | Design, Review, Security, QA |
 | `.github/scripts/stuck.sh` | Stops the loop: adds `agent-stuck`, comments why with a link to the run, moves the card to Needs Human. | Any workflow on a cap or failure |
 | `.github/scripts/post-findings.sh` | Posts the review or security agent's findings as one PR review with comments on the lines. | Review, Security |
 | `.github/scripts/review-threads.sh` | Saves the PR's review threads (each finding on a code line, whether it's resolved, and the replies under it) to `/tmp/pr/threads.json` before an agent starts. `gh pr view` doesn't show them, and the agents can't call the API. | Dev (rework rounds), Review, Security |
@@ -117,6 +117,8 @@ To change the list, edit the file in a PR. That PR touches `.github/`, so it nee
 ## Markers the workflows read
 
 Workflows find their place on a ticket by hidden HTML comments at the top of bot comments. Don't edit or delete these comments. Every `<!--` and `-->` is stripped from agent-written text before it's posted (`clean-text.sh`), so only a workflow can post a marker.
+
+For round counts, the stuck marker and the round markers count only at the very start of a bot comment. The CI patch comment shows workflow files exactly as written, and some of them contain these markers: that quoted text doesn't add a round or restart the counts. If you change a workflow or script that posts one of these comments, keep its marker first.
 
 | Marker | Posted by | Means |
 |---|---|---|
