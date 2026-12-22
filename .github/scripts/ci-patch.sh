@@ -22,6 +22,16 @@ body="<!-- agent:ci-patch -->
 CI then runs again on the PR. This PR has \`needs-human-review\`, so it waits for you to merge it."
 found=0
 
+# Length of the longest run of backticks in <text>.
+longest_run() {
+  printf '%s' "$1" | LC_ALL=C tr -cs '`' '\n' | LC_ALL=C awk '{ if (length($0) > n) n = length($0) } END { print n + 0 }'
+}
+# A code fence longer than a run of <n> backticks (at least 4), so the text can't close its own block.
+fence() {
+  printf '%*s' "$(( $1 < 3 ? 4 : $1 + 1 ))" '' | tr ' ' '`'
+}
+max_run=254 # GitHub counts a fence up to 255 backticks, so a longer run closes any block.
+
 for f in "$dir"/*; do
   [[ -f "$f" ]] || continue
   name=$(basename "$f")
@@ -40,21 +50,32 @@ for f in "$dir"/*; do
   fi
   [[ -z "$diff" ]] && continue
   found=1
+  new=$(cat "$f")
+  diff_run=$(longest_run "$diff") new_run=$(longest_run "$new")
+  if (( diff_run > max_run || new_run > max_run )); then
+    echo "::warning::Didn't show $name: it has more than $max_run backticks in a row."
+    body+="
+
+### \`$target\`
+**Not shown, don't apply it.** The file has more than $max_run backticks in a row, so it can't be shown safely here. A normal workflow file never needs that."
+    continue
+  fi
+  diff_fence=$(fence "$diff_run") new_fence=$(fence "$new_run")
   section="
 
 ### \`$target\`
 [Edit on this branch]($link)
 
 **What changes**
-\`\`\`\`diff
+${diff_fence}diff
 $diff
-\`\`\`\`
+$diff_fence
 
 <details><summary><b>New version</b> (copy all of it)</summary>
 
-\`\`\`\`yaml
-$(cat "$f")
-\`\`\`\`
+${new_fence}yaml
+$new
+$new_fence
 </details>"
   if (( ${#body} + ${#section} > max )); then
     # Too long for one comment: skip the diff, keep the file to paste.
@@ -65,9 +86,9 @@ $(cat "$f")
 
 <details><summary><b>New version</b> (copy all of it)</summary>
 
-\`\`\`\`yaml
-$(cat "$f")
-\`\`\`\`
+${new_fence}yaml
+$new
+$new_fence
 </details>"
   fi
   body+="$section"
