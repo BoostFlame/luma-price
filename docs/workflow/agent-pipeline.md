@@ -178,6 +178,10 @@ A design's PR stays a draft until its build is finished and pushed, and then it'
 
 The agent workflows copy `.github/scripts` and `.github/agents` from `master` to `/tmp/trusted` before anything else, so a PR branch can't change the instructions or scripts that run with secrets. The Review and QA act jobs also copy `.github/human-review-paths.txt` from `master`, so a PR can't take itself off the list.
 
+### When the dev agent follows a design
+
+The ticket's `design:approved` label decides, not what started the run. While the prototype is still in `public/designs/<issue>/` on the branch, or no PR is open, the run builds the design, deletes the prototype and rewrites the PR description. Once the prototype is gone from an open PR, the design counts as built, and later runs only fix what was found. A ticket sent back by Review, Security or QA always gets a fix round. Don't delete the prototype folder by hand before the build: the agent would think the design is already built. The rule is written in [`.github/agents/dev.md`](../../.github/agents/dev.md).
+
 ## Commit statuses
 
 Dev, Review, Security and QA each record their result on the exact commit they checked, as a commit status. You see them on the PR next to the CI checks, each linked to its run.
