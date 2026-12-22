@@ -76,7 +76,7 @@ Every PR still gets a Vercel preview link (`vercel.json` turns off Vercel's own 
 ## Rollback
 
 - **The app**: Vercel > Deployments > pick the previous production deployment > **Instant Rollback**.
-- **The database**: changes are never undone automatically. Write a new migration that reverses the change, merge it, and deploy.
+- **The database**: changes are never undone automatically. Write a new migration that reverses the change, merge it, and deploy. Each migration has a written rollback with the same file name in `supabase/rollbacks/`: to use one, copy it into a new migration, merge and deploy. If a later version of the app reads what the rollback removes (for example `profiles`), roll the app back first.
 
 Migrations must keep working with the previous app version, because the database can be ahead of the live app (for example when the publish step fails).
 
