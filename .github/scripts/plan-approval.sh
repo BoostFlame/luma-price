@@ -5,8 +5,8 @@
 #
 # Usage: plan-approval.sh <issue>
 # Prints one of these on the first line:
-#   go         build (or, for a medium-risk ticket with no plan, let the workflow plan first)
-#   plan       no plan yet: the architect writes one first
+#   go         build now, without planning
+#   plan       no plan yet (medium or high risk): the architect writes one first
 #   questions  no plan yet, and the architect's questions aren't answered
 #   wait       the high-risk plan isn't approved; the plan's files follow, one per line
 # A PR that is already open and ready counts as approved: that plan was built before, for
