@@ -172,6 +172,9 @@ jobs:
         run: |
           "$S/issue-context.sh" "$ISSUE" /tmp/issue/issue.md
 
+      - name: Install Claude Code
+        run: npm install --global --prefix "$RUNNER_TEMP/claude-code" --no-audit --no-fund @anthropic-ai/claude-code@2.1.354
+
       - name: Design agent
         id: claude
         uses: anthropics/claude-code-action@v1
@@ -179,6 +182,7 @@ jobs:
           AGENT_NAME: Design
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          path_to_claude_code_executable: ${{ runner.temp }}/claude-code/bin/claude
           # This job's read-only token: it can't push, comment, label or edit. No Claude
           # app token, no id-token.
           github_token: ${{ github.token }}
@@ -190,6 +194,7 @@ jobs:
             The issue, with its labels and comments, is saved at /tmp/issue/issue.md: read it there.
             Issue: #${{ github.event.issue.number }}. Round: ${{ env.ROUND }}. Branch: ${{ env.BRANCH }}.
           claude_args: >-
+            --model opus
             --max-turns 200
             --permission-mode dontAsk
             --mcp-config '{"mcpServers":{"playwright":{"command":"npx","args":["--yes","@playwright/mcp@${{ env.MCP_VERSION }}","--headless","--isolated","--device","Pixel 7","--allow-unrestricted-file-access","--output-dir","docs/designs/${{ github.event.issue.number }}/screens"]}}}'

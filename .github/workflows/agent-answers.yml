@@ -74,11 +74,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash .github/scripts/issue-context.sh "${{ github.event.issue.number }}" /tmp/issue/issue.md
+      - name: Install Claude Code
+        run: npm install --global --prefix "$RUNNER_TEMP/claude-code" --no-audit --no-fund @anthropic-ai/claude-code@2.1.354
+
       - name: Architect explains
         id: claude
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          path_to_claude_code_executable: ${{ runner.temp }}/claude-code/bin/claude
           # Read-only token: it can read the ticket but not comment or push.
           github_token: ${{ github.token }}
           prompt: |
@@ -88,6 +92,7 @@ jobs:
             The issue, with its labels and comments, is saved at /tmp/issue/issue.md: read it there.
             MODE=explain. Issue: #${{ github.event.issue.number }}. Questions to explain: ${{ needs.route.outputs.explain }}.
           claude_args: >-
+            --model sonnet
             --max-turns 30
             --permission-mode dontAsk
             --allowedTools "Read,Glob,Grep,Bash(gh issue view:*)"

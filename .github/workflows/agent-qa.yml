@@ -148,11 +148,15 @@ jobs:
         run: |
           "$S/issue-context.sh" "$ISSUE" /tmp/issue/issue.md
 
+      - name: Install Claude Code
+        run: npm install --global --prefix "$RUNNER_TEMP/claude-code" --no-audit --no-fund @anthropic-ai/claude-code@2.1.354
+
       - name: QA agent
         id: claude
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          path_to_claude_code_executable: ${{ runner.temp }}/claude-code/bin/claude
           # Read-only token: the QA agent can't push, comment or merge.
           github_token: ${{ github.token }}
           # Started by the review workflow through workflow_dispatch.
@@ -164,6 +168,7 @@ jobs:
             The issue, with its labels and comments, is saved at /tmp/issue/issue.md: read it there.
             Issue: #${{ inputs.issue }}. PR: #${{ inputs.pr }}. App: ${{ env.APP_URL }}. Scripted e2e suite: ${{ steps.e2e.outcome }}.
           claude_args: >-
+            --model opus
             --max-turns 100
             --permission-mode dontAsk
             --mcp-config '{"mcpServers":{"playwright":{"command":"npx","args":["--yes","@playwright/mcp@${{ env.MCP_VERSION }}","--headless","--isolated","--device","Pixel 7","--output-dir","qa-artifacts"]}}}'

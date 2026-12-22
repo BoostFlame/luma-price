@@ -144,6 +144,10 @@ jobs:
             "$S/status.sh" "$ISSUE" Dev working "The dev agent is starting (risk: $risk)."
           fi
 
+      - name: Install Claude Code
+        if: steps.plan.outputs.need == 'true'
+        run: npm install --global --prefix "$RUNNER_TEMP/claude-code" --no-audit --no-fund @anthropic-ai/claude-code@2.1.354
+
       - name: Architect agent
         id: architect
         if: steps.plan.outputs.need == 'true'
@@ -152,6 +156,7 @@ jobs:
           AGENT_NAME: Dev
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          path_to_claude_code_executable: ${{ runner.temp }}/claude-code/bin/claude
           # Read-only token: the architect can't push, comment or merge.
           github_token: ${{ github.token }}
           allowed_bots: github-actions
@@ -163,7 +168,6 @@ jobs:
             Issue: #${{ env.ISSUE }}. Risk: ${{ steps.plan.outputs.risk }}. Question rounds answered so far: ${{ steps.plan.outputs.asked }} (ROUND is that plus 1).
           claude_args: >-
             --model opus
-            --effort high
             --max-turns 60
             --permission-mode dontAsk
             --allowedTools "Read,Glob,Grep,Bash(gh issue view:*),Bash(git log:*),Bash(git show:*),Bash(bash /tmp/trusted/progress.sh:*)"
@@ -324,6 +328,9 @@ jobs:
           mkdir -p /tmp/pr
           "$S/review-threads.sh" "$PR" /tmp/pr/threads.json || echo '[]' > /tmp/pr/threads.json
 
+      - name: Install Claude Code
+        run: npm install --global --prefix "$RUNNER_TEMP/claude-code" --no-audit --no-fund @anthropic-ai/claude-code@2.1.354
+
       - name: Dev agent
         id: claude
         uses: anthropics/claude-code-action@v1
@@ -331,6 +338,7 @@ jobs:
           AGENT_NAME: Dev
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          path_to_claude_code_executable: ${{ runner.temp }}/claude-code/bin/claude
           # This job's read-only token: it can't push, comment, label or edit. No Claude
           # app token, no id-token.
           github_token: ${{ github.token }}
@@ -347,7 +355,7 @@ jobs:
             On a rework round, the PR's review threads (findings on code lines, with any replies) are saved at /tmp/pr/threads.json: answer each open one in `thread_replies`.
             When the code and tests are done, commit only through the /branch-and-commit skill.
           claude_args: >-
-            --model opus
+            --model sonnet
             --max-turns 250
             --permission-mode dontAsk
             --allowedTools "Read,Edit,Write,Glob,Grep,Skill,Bash(pnpm install:*),Bash(pnpm add:*),Bash(pnpm remove:*),Bash(pnpm lint:*),Bash(pnpm format:*),Bash(pnpm typecheck:*),Bash(pnpm test:*),Bash(pnpm build:*),Bash(pnpm start:*),Bash(pnpm check:bundle:*),Bash(pnpm db:start:*),Bash(pnpm db:stop:*),Bash(pnpm db:status:*),Bash(pnpm db:env:*),Bash(pnpm db:migrate:*),Bash(pnpm db:types:*),Bash(bash .claude/skills/branch-and-commit/scripts/branch-name.sh:*),Bash(bash .claude/skills/branch-and-commit/scripts/verify-commits.sh:*),Bash(git add:*),Bash(git restore --staged:*),Bash(git reset --soft:*),Bash(git rm -r public/designs/:*),Bash(git commit:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh issue view:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(ls:*),Bash(mkdir:*)"
