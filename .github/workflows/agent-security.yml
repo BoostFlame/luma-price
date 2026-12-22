@@ -191,7 +191,11 @@ jobs:
           # No risk label counts as high.
           risk=$(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" \
             --jq '[.labels[].name | select(startswith("risk:")) | ltrimstr("risk:")][0] // "high"')
-          { echo "risk=$risk"; echo "rounds=$("$S/rounds.sh" "$PR" security)"; } >> "$GITHUB_OUTPUT"
+          echo "risk=$risk" >> "$GITHUB_OUTPUT"
+          # On its own line: bash ignores a failure inside echo's arguments. If the count
+          # fails, this step fails and the act job stops the loop.
+          rounds=$("$S/rounds.sh" "$PR" security)
+          echo "rounds=$rounds" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v7
         with:
@@ -294,6 +298,8 @@ jobs:
         run: |
           [[ "$PR" =~ ^[0-9]+$ && "$ISSUE" =~ ^[0-9]+$ && "$SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
           [[ -n "$OUT" ]] || { echo "::error::Security agent returned no verdict"; exit 1; }
+          # Without a round count the cap can't work: stop before posting anything.
+          [[ "$ROUNDS" =~ ^[0-9]+$ ]] || { echo "::error::No valid round count"; exit 1; }
           # The agent's text is posted below: strip comment markers so it can't fake ours.
           OUT=$(jq -c . <<<"$OUT" | "$S/clean-text.sh")
           round=$((ROUNDS + 1))

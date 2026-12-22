@@ -106,8 +106,11 @@ jobs:
             --jq '[.labels[].name | select(startswith("risk:")) | ltrimstr("risk:")][0] // "high"')
           {
             echo "skip=false"; echo "issue=$issue"; echo "pr=$pr"; echo "risk=$risk"
-            echo "rounds=$("$S/rounds.sh" "$pr" review)"
           } >> "$GITHUB_OUTPUT"
+          # Count last, on its own line: bash ignores a failure inside echo's arguments. If the
+          # count fails, this step fails, and the act job has what it needs to stop the loop.
+          rounds=$("$S/rounds.sh" "$pr" review)
+          echo "rounds=$rounds" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v7
         if: steps.ticket.outputs.skip == 'false'
@@ -218,6 +221,8 @@ jobs:
         if: needs.review.result == 'success' && steps.open.outputs.closed != 'true'
         run: |
           [[ -n "$OUT" ]] || { echo "::error::Review agent returned no verdict"; exit 1; }
+          # Without a round count the cap can't work: stop before posting anything.
+          [[ "$ROUNDS" =~ ^[0-9]+$ ]] || { echo "::error::No valid round count"; exit 1; }
           # The agent's text is posted below: strip comment markers so it can't fake ours.
           OUT=$(jq -c . <<<"$OUT" | "$S/clean-text.sh")
           verdict=$(jq -r .verdict <<<"$OUT")
