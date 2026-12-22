@@ -1,6 +1,7 @@
 # Replies to the architect's questions on a ticket.
 # - "explain 2" (or "explain 1, 3"): the architect explains those questions again with a
 #   concrete example. This doesn't use up a question round.
+#   If the explanation fails, a comment on the ticket says so and the questions keep waiting.
 # - Any other reply ("OK to all", "2: only Admins"): planning restarts with the answers.
 # Every job checks the AGENTS_PAUSED repository variable: set it to true to pause all agents
 # (docs/workflow/agent-pipeline.md#pause-all-agents).
@@ -106,8 +107,11 @@ jobs:
         run: bash .github/scripts/show-denials.sh "$EXECUTION_FILE"
 
   post:
-    if: vars.AGENTS_PAUSED != 'true'
-    needs: explain
+    # Also runs after a failed, timed-out or cancelled explain job: only this job can comment.
+    if: >-
+      always() && vars.AGENTS_PAUSED != 'true' &&
+      needs.route.outputs.explain != '' && needs.explain.result != 'skipped'
+    needs: [route, explain]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -117,17 +121,33 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       ISSUE: ${{ github.event.issue.number }}
       OUT: ${{ needs.explain.outputs.result }}
+      NUMBERS: ${{ needs.route.outputs.explain }}
+      EXPLAINED: ${{ needs.explain.result }}
     steps:
       - uses: actions/checkout@v7
         with:
           sparse-checkout: .github/scripts
           persist-credentials: false
       - name: Post the explanation
+        id: post
         run: |
-          [[ -n "$OUT" ]] || { echo "::error::No explanation returned"; exit 1; }
+          [[ "$EXPLAINED" == success ]] || { echo "::error::The explain job ended with: $EXPLAINED"; exit 1; }
+          [[ -n "$OUT" ]] && jq -e '(.explanations | length > 0) and all(.explanations[]; .text // "" | tostring | test("\\S"))' <<<"$OUT" >/dev/null \
+            || { echo "::error::No explanation returned"; exit 1; }
           # Strip comment markers from the agent's text, so it can't fake the workflows' own.
           text=$(jq -r '.explanations | map("**Question \(.number)**\n\n\(.text | tostring)") | join("\n\n")' <<<"$OUT" \
             | bash .github/scripts/clean-text.sh)
           footer=$(bash .github/scripts/to-continue.sh "$ISSUE" questions)
           gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" \
             -f body="$(printf '<!-- agent:plan-explain -->\n%s\n\n---\n%s' "$text" "$footer")" >/dev/null
+      - name: Say that the explanation failed
+        if: always() && steps.post.outcome != 'success'
+        run: |
+          what="question $NUMBERS"
+          [[ "$NUMBERS" != *,* ]] || what="questions ${NUMBERS//,/, }"
+          # The fallback is for when the checkout failed, so the script isn't there.
+          next=$(bash .github/scripts/to-continue.sh "$ISSUE" questions) \
+            || next=$(printf '**To continue:**\n1. Answer the questions in a comment on ticket #%s, or write **explain N** again with the question'\''s number. No label is needed.' "$ISSUE")
+          gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" \
+            -f body="$(printf '<!-- agent:plan-explain-failed -->\n**The explanation of %s failed.** The architect'\''s questions are still waiting for your answer.\n\n@%s [Run log](%s/%s/actions/runs/%s)\n\n%s' \
+              "$what" "$GITHUB_REPOSITORY_OWNER" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$next")" >/dev/null

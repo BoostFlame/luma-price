@@ -20,7 +20,7 @@ Agents never push at all: they commit, and a separate `publish` job checks their
 
 If a choice blocks the plan and the ticket, spec, `CLAUDE.md` and docs don't answer it, the architect posts one comment on the ticket with numbered questions, each with a recommended answer and why, and moves the card to Needs Human. Reply on the ticket:
 - **OK to all** accepts every recommendation; **2: only Admins** answers one by number (unanswered ones take the recommendation). Planning restarts with your answers.
-- **explain 2** (or *explica 2*) gets that question explained again in plain words with a concrete LumaPrice example. It doesn't use up a round.
+- **explain 2** (or *explica 2*) gets that question explained again in plain words with a concrete LumaPrice example. It doesn't use up a round. If the explanation fails, a comment on the ticket says so: answer the questions, or ask again.
 
 Adding `plan:approved` or `agent:go` doesn't answer the questions: nothing is built, and the status comment asks for your reply.
 
