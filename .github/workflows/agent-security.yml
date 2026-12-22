@@ -1,7 +1,10 @@
 # Security agent: runs after the review agent approves a PR, before QA. Free scanners
 # (gitleaks, pnpm audit, Semgrep) run first in a job with no secrets; the agent triages
 # their results and reviews the diff for security problems. Clean: starts QA on the same
-# commit. Vulnerabilities: back to the dev agent. Caps at 2 security rounds.
+# commit. Any finding of any severity, or any open review thread: back to the dev agent.
+# Caps at 2 security rounds.
+# The dev workflow also starts it again on the same commit when the dev agent answered
+# every finding and changed nothing.
 # Every job checks the AGENTS_PAUSED repository variable: set it to true to pause all agents
 # (docs/workflow/agent-pipeline.md#pause-all-agents).
 name: Agent · Security
@@ -216,10 +219,10 @@ jobs:
         run: |
           "$S/issue-context.sh" "$ISSUE" /tmp/issue/issue.md
 
+      # Fails when the threads can't be read, and the act job then stops the loop.
       - name: Save the PR's review threads for the agent
         run: |
-          mkdir -p /tmp/pr
-          "$S/review-threads.sh" "$PR" /tmp/pr/threads.json || echo '[]' > /tmp/pr/threads.json
+          "$S/review-threads.sh" "$PR" /tmp/pr/threads.json
 
       - name: Install Claude Code
         run: npm install --global --prefix "$RUNNER_TEMP/claude-code" --no-audit --no-fund @anthropic-ai/claude-code@2.1.354
@@ -234,7 +237,7 @@ jobs:
           path_to_claude_code_executable: ${{ runner.temp }}/claude-code/bin/claude
           # Read-only token: the security agent can't push, comment or merge.
           github_token: ${{ github.token }}
-          # Started by the review workflow through workflow_dispatch.
+          # Started by the review and dev workflows through workflow_dispatch.
           allowed_bots: github-actions
           prompt: |
             Follow /tmp/trusted/agents/security.md.
@@ -242,14 +245,14 @@ jobs:
             Workspace: ${{ github.workspace }}. Commands you can run: `git diff`, `git log`, `git show`, `gh issue view`, `gh pr view`.
             The issue, with its labels and comments, is saved at /tmp/issue/issue.md: read it there.
             Issue: #${{ inputs.issue }}. PR: #${{ inputs.pr }}. Risk label: ${{ steps.ticket.outputs.risk }}. Scanner reports: /tmp/scan/.
-            Earlier findings on this PR and the dev agent's replies are saved at /tmp/pr/threads.json.
+            Every review thread on this PR, open and resolved, with the dev agent's replies, is saved at /tmp/pr/threads.json.
           claude_args: >-
             --model opus
             --max-turns 60
             --permission-mode dontAsk
             --allowedTools "Read,Glob,Grep,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh issue view:*),Bash(gh pr view:*)"
             --disallowedTools "Edit,Write,Bash(git push:*)"
-            --json-schema '{"type":"object","required":["verdict","risk","findings","dismissed","follow_ups","summary"],"properties":{"verdict":{"enum":["approve","changes"]},"risk":{"enum":["low","medium","high"]},"summary":{"type":"string"},"dismissed":{"type":"array","items":{"type":"string"}},"findings":{"type":"array","items":{"type":"object","required":["path","line","severity","body"],"properties":{"path":{"type":"string"},"line":{"type":"integer"},"severity":{"enum":["vuln","suggestion"]},"body":{"type":"string"}}}},"follow_ups":{"type":"array","items":{"type":"object","required":["title","detail"],"properties":{"title":{"type":"string"},"detail":{"type":"string"}}}}}}'
+            --json-schema '{"type":"object","required":["verdict","risk","findings","dismissed","follow_ups","summary"],"properties":{"verdict":{"enum":["approve","changes"]},"risk":{"enum":["low","medium","high"]},"summary":{"type":"string"},"dismissed":{"type":"array","items":{"type":"string"}},"findings":{"type":"array","items":{"type":"object","required":["path","line","severity","title","body"],"properties":{"title":{"type":"string"},"path":{"type":"string"},"line":{"type":"integer"},"severity":{"enum":["vuln","suggestion"]},"body":{"type":"string"}}}},"follow_ups":{"type":"array","items":{"type":"object","required":["title","detail"],"properties":{"title":{"type":"string"},"detail":{"type":"string"}}}}}}'
 
       - name: Show blocked tool calls
         if: always() && steps.claude.outputs.execution_file != ''
@@ -305,10 +308,13 @@ jobs:
           round=$((ROUNDS + 1))
           verdict=$(jq -r .verdict <<<"$OUT")
           new_risk=$(jq -r .risk <<<"$OUT")
-          # Risk only goes up, and any vulnerability blocks whatever the verdict says.
+          # Risk only goes up.
           [[ "$RISK" == "high" ]] && new_risk=high
-          vulns=$(jq '[.findings[] | select(.severity == "vuln")] | length' <<<"$OUT")
-          [[ "$vulns" -eq 0 ]] || verdict=changes
+          # Every finding, whatever its severity, and every open thread goes back to the dev
+          # agent, whatever the agent's verdict. If the threads can't be read, stop here.
+          findings=$(jq '.findings | length' <<<"$OUT")
+          open=$("$S/open-threads.sh" "$PR")
+          [[ "$findings" -eq 0 && -z "$open" ]] || verdict=changes
 
           jq '.findings' <<<"$OUT" > "$RUNNER_TEMP/findings.json"
           "$S/post-findings.sh" "$PR" "$SHA" "$RUNNER_TEMP/findings.json" "Security agent"
@@ -330,12 +336,14 @@ jobs:
           if [[ "$verdict" == "approve" ]]; then
             "$S/set-status.sh" "$SHA" agent/security success "No security problems (round $round, risk: $new_risk)."
           else
-            "$S/set-status.sh" "$SHA" agent/security failure "Security findings to fix (round $round)."
+            "$S/set-status.sh" "$SHA" agent/security failure "Security findings or open threads to answer (round $round)."
           fi
           echo "status=set" >> "$GITHUB_OUTPUT"
           dismissed=$(jq -r 'if (.dismissed | length) > 0 then "Scanner results judged false positives:\n" + (.dismissed | map("- " + .) | join("\n")) else "" end' <<<"$OUT")
-          body=$(printf '<!-- agent:security-round -->\n**Security round %s (risk: %s): %s**\n\n%s\n\n%s\n\nScanner reports: %s/%s/actions/runs/%s' \
-            "$round" "$new_risk" "$verdict" "$(jq -r .summary <<<"$OUT")" "$dismissed" \
+          threads=""
+          [[ -z "$open" ]] || threads=$(printf '\n\nThese review threads were already open and need an answer:\n%s' "$open")
+          body=$(printf '<!-- agent:security-round -->\n**Security round %s (risk: %s): %s**\n\n%s%s\n\n%s\n\nScanner reports: %s/%s/actions/runs/%s' \
+            "$round" "$new_risk" "$verdict" "$(jq -r .summary <<<"$OUT")" "$threads" "$dismissed" \
             "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID")
           gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$body" >/dev/null
 
@@ -344,11 +352,11 @@ jobs:
             gh workflow run agent-qa.yml --repo "$GITHUB_REPOSITORY" -f pr="$PR" -f issue="$ISSUE" -f sha="$SHA"
             "$S/status.sh" "$ISSUE" Security done "No security problems in PR #$PR (round $round). QA starts next."
           elif [[ "$round" -ge 2 ]]; then
-            "$S/stuck.sh" "$ISSUE" "$PR" "The security check still has findings after $round rounds."
+            "$S/stuck.sh" "$ISSUE" "$PR" "The security check still has findings or open threads after $round rounds."
           else
             "$S/board.sh" "$ISSUE" "In Progress"
             gh workflow run agent-dev.yml --repo "$GITHUB_REPOSITORY" -f issue="$ISSUE" -f reason=security
-            "$S/status.sh" "$ISSUE" Security done "Security findings on PR #$PR (round $round); sent back to the dev agent."
+            "$S/status.sh" "$ISSUE" Security done "Security findings or open threads on PR #$PR (round $round); sent back to the dev agent."
           fi
 
       - name: Stop the loop if the security check failed

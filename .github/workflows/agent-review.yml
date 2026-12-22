@@ -1,6 +1,9 @@
 # Review agent: runs when CI passes on an agent branch. Posts findings and sends the
 # ticket back to the dev agent, or approves and starts the security agent on the same
 # commit (which starts QA if it's clean). Caps at 3 review rounds.
+# Any finding of any severity, and any open review thread, goes back to the dev agent.
+# The dev workflow also starts it on a branch, without a new commit, when the dev agent
+# answered every finding and changed nothing. It can be started by hand the same way.
 # Every job checks the AGENTS_PAUSED repository variable: set it to true to pause all agents
 # (docs/workflow/agent-pipeline.md#pause-all-agents).
 name: Agent · Review
@@ -9,9 +12,15 @@ on:
   workflow_run:
     workflows: [CI]
     types: [completed]
+  workflow_dispatch:
+    inputs:
+      # The only input: the PR, ticket and commit are looked up from it, as after CI.
+      branch:
+        description: "The ticket's branch, for example feature/1-csv-product-import"
+        required: true
 
 concurrency:
-  group: agent-review-${{ github.event.workflow_run.head_branch }}
+  group: agent-review-${{ github.event.workflow_run.head_branch || inputs.branch }}
   cancel-in-progress: true
 
 # Read-only by default; only the act job, which runs no PR code and no agent, can write.
@@ -24,9 +33,11 @@ jobs:
   announce:
     if: >-
       vars.AGENTS_PAUSED != 'true' && (
-        github.event.workflow_run.conclusion == 'success' &&
-        github.event.workflow_run.event == 'pull_request' &&
-        github.event.workflow_run.head_repository.full_name == github.repository
+        github.event_name == 'workflow_dispatch' || (
+          github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.event == 'pull_request' &&
+          github.event.workflow_run.head_repository.full_name == github.repository
+        )
       )
     runs-on: ubuntu-latest
     timeout-minutes: 3
@@ -38,7 +49,8 @@ jobs:
       statuses: write
     env:
       GH_TOKEN: ${{ github.token }}
-      HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+      HEAD_BRANCH: ${{ github.event.workflow_run.head_branch || inputs.branch }}
+      # Empty when started for a branch: the PR's newest commit is looked up.
       HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
     steps:
       - uses: actions/checkout@v7
@@ -51,15 +63,25 @@ jobs:
           pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=$GITHUB_REPOSITORY_OWNER:$HEAD_BRANCH" \
             --jq '[.[] | select(.draft | not)][0].number // empty')
           [[ -n "$pr" ]] || exit 0
+          if [[ -n "$HEAD_SHA" ]]; then
+            # The dev run stopped for a person on this commit: don't carry on by ourselves.
+            if bash .github/scripts/dev-stopped.sh "$HEAD_SHA"; then exit 0; fi
+            line="CI passed; reviewing PR #$pr."
+          else
+            HEAD_SHA=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq .head.sha)
+            line="Reviewing PR #$pr again, without a new commit."
+          fi
           bash .github/scripts/set-status.sh "$HEAD_SHA" agent/review pending "Reviewing PR #$pr."
-          bash .github/scripts/status.sh "$issue" Review working "CI passed; reviewing PR #$pr."
+          bash .github/scripts/status.sh "$issue" Review working "$line"
 
   review:
     if: >-
       vars.AGENTS_PAUSED != 'true' && (
-        github.event.workflow_run.conclusion == 'success' &&
-        github.event.workflow_run.event == 'pull_request' &&
-        github.event.workflow_run.head_repository.full_name == github.repository
+        github.event_name == 'workflow_dispatch' || (
+          github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.event == 'pull_request' &&
+          github.event.workflow_run.head_repository.full_name == github.repository
+        )
       )
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -67,17 +89,22 @@ jobs:
       contents: read
       issues: read
       pull-requests: read
+      # read: whether the dev run stopped on this commit, and whether CI passed on it.
+      statuses: read
+      checks: read
     outputs:
       skip: ${{ steps.ticket.outputs.skip }}
       issue: ${{ steps.ticket.outputs.issue }}
       pr: ${{ steps.ticket.outputs.pr }}
+      sha: ${{ steps.ticket.outputs.sha }}
       risk: ${{ steps.ticket.outputs.risk }}
       rounds: ${{ steps.ticket.outputs.rounds }}
       result: ${{ steps.claude.outputs.structured_output }}
     env:
       GH_TOKEN: ${{ github.token }}
       PROJECT_NUMBER: ${{ vars.PROJECT_NUMBER || '1' }}
-      HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+      HEAD_BRANCH: ${{ github.event.workflow_run.head_branch || inputs.branch }}
+      # Empty when started for a branch: the PR's newest commit is looked up.
       HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
       S: /tmp/trusted
     steps:
@@ -101,12 +128,26 @@ jobs:
           pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=$GITHUB_REPOSITORY_OWNER:$HEAD_BRANCH" \
             --jq '[.[] | select(.draft | not)][0].number // empty')
           [[ -n "$pr" ]] || { echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0; }
+          sha="$HEAD_SHA"
+          if [[ -z "$sha" ]]; then
+            sha=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq .head.sha)
+          elif "$S/dev-stopped.sh" "$sha"; then
+            echo "The dev run stopped on this commit with open review threads, so a person takes it from here."
+            echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Bad commit '$sha'"; exit 1; }
           # No risk label counts as high.
           risk=$(gh api "repos/$GITHUB_REPOSITORY/issues/$issue" \
             --jq '[.labels[].name | select(startswith("risk:")) | ltrimstr("risk:")][0] // "high"')
           {
-            echo "skip=false"; echo "issue=$issue"; echo "pr=$pr"; echo "risk=$risk"
+            echo "skip=false"; echo "issue=$issue"; echo "pr=$pr"; echo "sha=$sha"; echo "risk=$risk"
           } >> "$GITHUB_OUTPUT"
+          # Started for a branch: CI didn't start this run, so check that it passed.
+          if [[ -z "$HEAD_SHA" ]]; then
+            passed=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/check-runs?per_page=100" --jq \
+              '[.check_runs[] | select(.app.slug == "github-actions") | select(.name | IN("lint","typecheck","unit","e2e","build")) | select(.conclusion == "success") | .name] | unique | length')
+            [[ "$passed" == 5 ]] || { echo "::error::Only $passed of the 5 required checks passed on $sha"; exit 1; }
+          fi
           # Count last, on its own line: bash ignores a failure inside echo's arguments. If the
           # count fails, this step fails, and the act job has what it needs to stop the loop.
           rounds=$("$S/rounds.sh" "$pr" review)
@@ -115,7 +156,7 @@ jobs:
       - uses: actions/checkout@v7
         if: steps.ticket.outputs.skip == 'false'
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ steps.ticket.outputs.sha }}
           fetch-depth: 0
 
       - name: Use master's agent settings, not the branch's
@@ -129,13 +170,14 @@ jobs:
         run: |
           "$S/issue-context.sh" "${{ steps.ticket.outputs.issue }}" /tmp/issue/issue.md
 
+      # Fails when the threads can't be read, and the act job then stops the loop: the agent
+      # must not review as if there were none.
       - name: Save the PR's review threads for the agent
         if: steps.ticket.outputs.skip == 'false'
         env:
           PR: ${{ steps.ticket.outputs.pr }}
         run: |
-          mkdir -p /tmp/pr
-          "$S/review-threads.sh" "$PR" /tmp/pr/threads.json || echo '[]' > /tmp/pr/threads.json
+          "$S/review-threads.sh" "$PR" /tmp/pr/threads.json
 
       - name: Install Claude Code
         if: steps.ticket.outputs.skip == 'false'
@@ -153,22 +195,23 @@ jobs:
           path_to_claude_code_executable: ${{ runner.temp }}/claude-code/bin/claude
           # Read-only token: the review agent can't push, comment or merge.
           github_token: ${{ github.token }}
-          # CI on agent branches is started by the Claude app's pushes.
-          allowed_bots: claude
+          # CI on agent branches is started by the Claude app's pushes; the dev workflow
+          # starts this one through workflow_dispatch.
+          allowed_bots: claude,github-actions
           prompt: |
             Follow /tmp/trusted/agents/review.md.
             Also follow the shell rules in /tmp/trusted/agents/shell-rules.md.
             Workspace: ${{ github.workspace }}. Commands you can run: `git diff`, `git log`, `git show`, `gh issue view`, `gh pr view`.
             The issue, with its labels and comments, is saved at /tmp/issue/issue.md: read it there.
             Issue: #${{ steps.ticket.outputs.issue }}. PR: #${{ steps.ticket.outputs.pr }}. Risk label: ${{ steps.ticket.outputs.risk }}.
-            Earlier findings on this PR and the dev agent's replies are saved at /tmp/pr/threads.json.
+            Every review thread on this PR, open and resolved, with the dev agent's replies, is saved at /tmp/pr/threads.json.
           claude_args: >-
             --model opus
             --max-turns 60
             --permission-mode dontAsk
             --allowedTools "Read,Glob,Grep,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh issue view:*),Bash(gh pr view:*)"
             --disallowedTools "Edit,Write,Bash(git push:*)"
-            --json-schema '{"type":"object","required":["verdict","risk","findings","follow_ups","summary"],"properties":{"verdict":{"enum":["approve","changes"]},"risk":{"enum":["low","medium","high"]},"summary":{"type":"string"},"findings":{"type":"array","items":{"type":"object","required":["path","line","severity","body"],"properties":{"path":{"type":"string"},"line":{"type":"integer"},"severity":{"enum":["bug","rule","suggestion"]},"body":{"type":"string"}}}},"follow_ups":{"type":"array","items":{"type":"object","required":["title","detail"],"properties":{"title":{"type":"string"},"detail":{"type":"string"}}}}}}'
+            --json-schema '{"type":"object","required":["verdict","risk","findings","follow_ups","summary"],"properties":{"verdict":{"enum":["approve","changes"]},"risk":{"enum":["low","medium","high"]},"summary":{"type":"string"},"findings":{"type":"array","items":{"type":"object","required":["path","line","severity","title","body"],"properties":{"title":{"type":"string"},"path":{"type":"string"},"line":{"type":"integer"},"severity":{"enum":["bug","rule","suggestion"]},"body":{"type":"string"}}}},"follow_ups":{"type":"array","items":{"type":"object","required":["title","detail"],"properties":{"title":{"type":"string"},"detail":{"type":"string"}}}}}}'
 
       - name: Show blocked tool calls
         if: always() && steps.claude.outputs.execution_file != ''
@@ -192,7 +235,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       PROJECT_NUMBER: ${{ vars.PROJECT_NUMBER || '1' }}
       PROJECTS_TOKEN: ${{ secrets.PROJECTS_TOKEN }}
-      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      HEAD_SHA: ${{ needs.review.outputs.sha }}
       OUT: ${{ needs.review.outputs.result }}
       ISSUE: ${{ needs.review.outputs.issue }}
       PR: ${{ needs.review.outputs.pr }}
@@ -226,6 +269,11 @@ jobs:
           # The agent's text is posted below: strip comment markers so it can't fake ours.
           OUT=$(jq -c . <<<"$OUT" | "$S/clean-text.sh")
           verdict=$(jq -r .verdict <<<"$OUT")
+          # Every finding, whatever its severity, and every open thread goes back to the dev
+          # agent, whatever the agent's verdict. If the threads can't be read, stop here.
+          findings=$(jq '.findings | length' <<<"$OUT")
+          open=$("$S/open-threads.sh" "$PR")
+          [[ "$findings" -eq 0 && -z "$open" ]] || verdict=changes
           new_risk=$(jq -r .risk <<<"$OUT")
           # Risk only goes up.
           [[ "$RISK" == "high" ]] && new_risk=high
@@ -259,8 +307,10 @@ jobs:
           paths=""
           [[ -z "$human" ]] || paths=$(printf '\n\n**The project owner approves the merge**: this PR changes files on the human-review list (`.github/human-review-paths.txt`):\n%s' \
             "$(sed 's/.*/- `&`/' <<<"$human")")
-          gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$(printf '<!-- agent:review-round -->\n**Review round %s (risk: %s): %s**\n\n%s%s' \
-            "$round" "$new_risk" "$verdict" "$summary" "$paths")" >/dev/null
+          threads=""
+          [[ -z "$open" ]] || threads=$(printf '\n\nThese review threads were already open and need an answer:\n%s' "$open")
+          gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$(printf '<!-- agent:review-round -->\n**Review round %s (risk: %s): %s**\n\n%s%s%s' \
+            "$round" "$new_risk" "$verdict" "$summary" "$threads" "$paths")" >/dev/null
 
           if [[ "$verdict" == "approve" ]]; then
             "$S/set-status.sh" "$HEAD_SHA" agent/review success "Approved (round $round, risk: $new_risk)."
@@ -274,7 +324,7 @@ jobs:
             gh workflow run agent-security.yml -f pr="$PR" -f issue="$ISSUE" -f sha="$HEAD_SHA"
             "$S/status.sh" "$ISSUE" Review done "Approved PR #$PR (round $round). The security check starts next."
           elif [[ "$round" -ge 3 ]]; then
-            "$S/stuck.sh" "$ISSUE" "$PR" "Review still has findings after $round rounds."
+            "$S/stuck.sh" "$ISSUE" "$PR" "Review still has findings or open threads after $round rounds."
           else
             "$S/board.sh" "$ISSUE" "In Progress"
             gh workflow run agent-dev.yml -f issue="$ISSUE" -f reason=review

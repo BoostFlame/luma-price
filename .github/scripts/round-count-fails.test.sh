@@ -74,14 +74,15 @@ chmod +x "$tmp/bin/gh"
 for s in post-findings set-status follow-ups stuck board status; do
   printf '#!/usr/bin/env bash\necho "%s $*" >> "$LOG"\n' "$s" > "$tmp/fake/$s.sh"
 done
-printf '#!/usr/bin/env bash\n' > "$tmp/fake/changed-files.sh"
+printf '#!/usr/bin/env bash\n' | tee "$tmp/fake/open-threads.sh" > "$tmp/fake/changed-files.sh" # no open threads
 printf '#!/usr/bin/env bash\nexit 1\n' > "$tmp/fake/human-paths.sh" # nothing on the list
 cp "$dir/clean-text.sh" "$tmp/fake/"
 # A count script that prints GitHub's error as well as failing.
 mkdir "$tmp/noisy"
 printf '#!/usr/bin/env bash\necho "{\\"message\\":\\"Server Error\\"}"; exit 1\n' > "$tmp/noisy/rounds.sh"
+cp "$dir/dev-stopped.sh" "$tmp/noisy/"
 # real: the scripts as they are, except the ones that write the board and the status comment.
-cp "$dir/"{rounds,stuck,set-status,clean-text}.sh "$tmp/real/"
+cp "$dir/"{rounds,stuck,set-status,clean-text,dev-stopped}.sh "$tmp/real/"
 cp "$tmp/fake/"{board,status}.sh "$tmp/real/"
 chmod +x "$tmp/fake/"*.sh "$tmp/noisy/"*.sh "$tmp/real/"*.sh
 
@@ -100,7 +101,7 @@ logged() { grep -qF -- "$1" "$LOG"; }
 
 # 1. The ticket step fails when the count fails, after writing what the stop step needs.
 ticket_needs() { # <kind> : outputs that must be there before the count
-  case "$1" in review) echo "skip=false issue=7 pr=41" ;; qa) echo "sha=$SHA" ;; esac
+  case "$1" in review) echo "skip=false issue=7 pr=41 sha=$SHA" ;; qa) echo "sha=$SHA" ;; esac
 }
 for k in $kinds; do
   HEAD_BRANCH=bug/7-x OPEN_PR=41

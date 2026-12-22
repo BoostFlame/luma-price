@@ -1,6 +1,7 @@
 # QA agent: tests the PR build before merge with Playwright, on a local Supabase with
 # seed data (never production). Started by the security agent on the commit it passed.
-# Pass: merge (low/medium) or Needs Human (high). Bugs: back to the dev agent.
+# Pass: merge (low/medium) or Needs Human (high). Bugs: back to the dev agent. A pass with
+# a review thread still open isn't merged or announced: it goes back to the dev agent too.
 # Caps at 2 QA rounds.
 # Every job checks the AGENTS_PAUSED repository variable: set it to true to pause all agents
 # (docs/workflow/agent-pipeline.md#pause-all-agents).
@@ -281,7 +282,20 @@ jobs:
             <<<"$OUT" > "$RUNNER_TEMP/follow-ups.json"
           "$S/follow-ups.sh" qa "$ISSUE" "$PR" "$RUNNER_TEMP/follow-ups.json"
 
-          if [[ "$verdict" == "pass" ]]; then
+          # Never merge, or tell the project owner the PR is ready, while a review thread is
+          # open (a person can open one while QA runs). If they can't be read, stop here.
+          open=""
+          [[ "$verdict" != "pass" ]] || open=$("$S/open-threads.sh" "$PR")
+
+          if [[ -n "$open" ]]; then
+            if [[ "$round" -ge 2 ]]; then
+              "$S/stuck.sh" "$ISSUE" "$PR" "$(printf 'QA passed, but the PR is not ready: these review threads are still open after %s QA rounds.\n%s\n' "$round" "$open")"
+            else
+              "$S/board.sh" "$ISSUE" "In Progress"
+              gh workflow run agent-dev.yml --repo "$GITHUB_REPOSITORY" -f issue="$ISSUE" -f reason=review
+              "$S/status.sh" "$ISSUE" QA done "QA passed PR #$PR, but it has open review threads; sent back to the dev agent to answer them."
+            fi
+          elif [[ "$verdict" == "pass" ]]; then
             gh label create qa-passed --color 0E8A16 --description "QA agent passed this PR" --force >/dev/null
             gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/labels" -f "labels[]=qa-passed" >/dev/null
             labels=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR" --jq '.labels[].name')
