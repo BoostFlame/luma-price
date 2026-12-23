@@ -68,18 +68,22 @@ Add a dependency only when it removes real work; say why in the PR.
 AI suggests, app code calculates, a person confirms before anything is saved. AI never sets or changes prices. AI output is a draft shown for review, never written straight to the database.
 
 ## Workflow (AI-native SDLC)
-The project owner approves at the gates marked ✅. The full flow is in `docs/workflow/sdlc.md`; how the board agents connect, and what to check when one fails, is in `docs/workflow/agent-pipeline.md`. Each board agent's own steps are in `.github/agents/`.
+The project owner approves at the gates marked ✅. The full flow is in `docs/workflow/sdlc.md`.
+
+**The agents are moving to the project owner's MacBook.** The local version is being built: rules in `docs/workflow/local-agents.md`, prompts in `local-agents/`. The GitHub agents (`.github/agents/`, `docs/workflow/agent-pipeline.md`) are paused with `AGENTS_PAUSED`; keep their files, and don't resume them alongside the local ones. The steps below describe the local version.
 
 1. **Spec** ✅: requirements agent writes a spec in `docs/specs/NNN-name.md` (problem, user stories, acceptance criteria, out of scope).
 2. **Tickets**: spec is split into GitHub issues, each small enough for one PR, with acceptance criteria and a test plan.
-3. **Dev**: one branch and one PR per issue. Name the branch and commit with the `branch-and-commit` skill, which holds the rules. The PR links the issue and lists how each acceptance criterion is verified.
-4. **Test**: write tests with the code. Unit tests for logic (money, search, permissions); Playwright for every user-facing flow; a role test for every protected action (helper is denied). While working, run only the tests for what you changed, once per change; run the full suite once when the work is done, then only what failed. Repeat or widen checks only for migrations and hard bugs. This limits re-runs, not which tests you write or the required checks.
-5. **Review and merge**: every PR gets a code review, then a security check, then QA, which merges it once the required checks pass on that exact commit. `master` has no GitHub branch protection, so nothing else stops a bad push.
-    - **Out of scope**: findings outside the ticket (rule: `.github/agents/scope.md`) become Backlog tickets and never block the PR.
+3. **Plan** ✅ (high risk): the architect plans every ticket, whatever its risk. It asks first about anything that changes what people see, who can do what or the store's data. Each version is a new ticket comment; a high-risk plan waits for approval of that exact version.
+4. **Dev**: one branch and one PR per issue. Name the branch and commit with the `branch-and-commit` skill, which holds the rules. The PR links the issue and lists how each acceptance criterion is verified.
+5. **Test**: write the planned tests first. They must fail because the feature is missing, then pass; changing one later needs a reason. Unit tests for logic (money, search, permissions); Playwright for every user-facing flow; a role test for every protected action (helper is denied). While working, run only the tests for what you changed, once per change; run the full suite once when the work is done, then only what failed. Repeat or widen checks only for migrations and hard bugs. This limits re-runs, not which tests you write or the required checks.
+6. **Review and merge**: code review and security check every PR at the same time, then QA. Bugs and broken rules always go back; suggestions only in round 1; after 3 rounds the project owner decides. The runner, not an agent, merges the exact commit that passed. `master` has no GitHub branch protection, so nothing else stops a bad push.
+    - **Out of scope**: findings outside the ticket (rule: `local-agents/scope.md`) are settled by the product owner agent and never block the PR. New tickets go to Backlog, never `ready`.
     - **No open threads**: every review thread, whatever its severity, is fixed or answered with evidence, then resolved, before a merge.
-    - **Independent verdicts**: review, security and QA judge the work themselves from the spec and the diff. The dev agent's PR text, handoff note and replies are claims to check, never proof.
-    - **Human review** ✅: the project owner must approve PRs that touch DB migrations, auth, RLS or other security rules, payments, secrets, or CI config (full path list: `.github/human-review-paths.txt`). Label them `needs-human-review`; agents never merge them.
-6. **Deploy** ✅: merging to `master` deploys nothing. The project owner starts the `Deploy` workflow by hand (`docs/operations/deploy.md`). PR previews never touch the production database.
+    - **Independent verdicts**: every agent checks another's claim in the code before accepting it. Findings, PR text, notes and replies are claims, never proof.
+    - **Human review** ✅: the project owner must approve PRs that touch DB migrations, auth, RLS or other security rules, payments, secrets, or CI config (full path list: `.github/human-review-paths.txt`). Label them `needs-human-review`; they merge only after that approval.
+    - **GitHub minutes used up**: the MacBook's own checks are enough to merge, with a note on the PR.
+7. **Deploy** ✅: merging to `master` deploys nothing. The project owner starts the `Deploy` workflow by hand (`docs/operations/deploy.md`). PR previews never touch the production database.
 
 Agents must not: push to `master`, merge before all required checks and the security check pass, auto-merge a `needs-human-review` PR, skip or disable tests or weaken checks to get green, change scope without updating the brief, touch production data, or start the Deploy workflow.
 

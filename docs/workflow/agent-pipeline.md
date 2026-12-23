@@ -1,5 +1,7 @@
 # How the agent pipeline fits together
 
+> **Paused (December 23, 2026).** These GitHub agents are switched off with `AGENTS_PAUSED` while a local version is built for the project owner's MacBook. The files stay. See [Local agents](local-agents.md).
+
 A map of every file behind the board agents, what starts each one, and what it hands to the next. Read this first when a ticket is stuck or an agent does something odd. For the day-to-day rules (caps, safety, setup, labels), see [agent-workflow.md](../agent-workflow.md).
 
 ## The path of a ticket
@@ -197,7 +199,7 @@ Before QA merges, it reads the commit's statuses (newest first) and merges only 
 
 ## Which PRs need a person
 
-[`.github/human-review-paths.txt`](../../.github/human-review-paths.txt) lists the files and folders a PR may change only with the project owner's approval: database migrations, rollback files (`supabase/rollbacks/`) and seed data, `.github/`, `.claude/`, `CLAUDE.md`, `AGENTS.md`, package and lock files, app and hosting config, login code (`src/proxy.ts`, `src/lib/supabase/`, `src/lib/env.ts`), the role check (`src/lib/roles.ts`), the first-admin script (`scripts/first-admin.mjs`), and the test, lint and client-bundle check config. One pattern per line; a line ending in `/` means the whole folder.
+[`.github/human-review-paths.txt`](../../.github/human-review-paths.txt) lists the files and folders a PR may change only with the project owner's approval: database migrations, rollback files (`supabase/rollbacks/`) and seed data, `.github/`, `.claude/`, `local-agents/`, `CLAUDE.md`, `AGENTS.md`, package and lock files, app and hosting config, login code (`src/proxy.ts`, `src/lib/supabase/`, `src/lib/env.ts`), the role check (`src/lib/roles.ts`), the first-admin script (`scripts/first-admin.mjs`), and the test, lint and client-bundle check config. One pattern per line; a line ending in `/` means the whole folder.
 
 A script decides, not an agent and not a label:
 
