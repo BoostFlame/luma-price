@@ -71,8 +71,8 @@ const form = (
     ${Object.entries({ token: view.token, back: place, ...fields }).map(([name, value]) => html`<input type="hidden" name="${name}" value="${value}" />`)}${body}
   </form>`;
 
-const section = (title: string, body: Html[], empty: string, wide = false) =>
-  html`<section class="${wide ? "wide" : ""}">
+const section = (title: string, body: Html[], empty: string) =>
+  html`<section>
     <h2>
       ${title}${body.length > 1 && html` <span class="count">${body.length}</span>`}
     </h2>
@@ -518,7 +518,7 @@ function decision(view: View, ticket: Ticket, place: Place): Html {
         written by someone else.
       </p>
       <h4>${data.textToRead.title}</h4>
-      <div class="raw" tabindex="0">${data.textToRead.body || "(empty)"}</div>
+      <div class="raw">${data.textToRead.body || "(empty)"}</div>
       <div class="buttons">
         ${form(view, place, { type: "accept", ...about, code: data.textToAccept }, html`<button class="main">Let agents use this text</button>`)}
       </div>`;

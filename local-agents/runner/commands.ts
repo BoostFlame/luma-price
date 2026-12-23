@@ -112,7 +112,7 @@ export function notices(store: Store): string[] {
   const start = store.meta("start_problem");
   if (start)
     lines.push(
-      `The runner couldn't start: ${(JSON.parse(start) as { text: string }).text}`,
+      `The runner couldn't start, or stopped on a problem: ${(JSON.parse(start) as { text: string }).text}`,
     );
   const paused = store.meta("paused");
   if (paused) lines.push(`Paused: ${paused}`);

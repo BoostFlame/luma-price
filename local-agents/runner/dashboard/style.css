@@ -261,9 +261,8 @@ main a:not(.row, .shots a) {
   white-space: pre-wrap;
 }
 .raw {
+  /* Always the whole text, so nothing waits unseen below the button. */
   white-space: pre-wrap;
-  max-height: 60vh;
-  overflow: auto;
   background: var(--muted);
   border-radius: 16px;
   padding: 14px;
