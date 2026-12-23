@@ -22,9 +22,24 @@ export default defineConfig({
       : {},
   },
   projects: [
-    // Mobile-first: phones are the main target.
-    { name: "mobile", use: { ...devices["Pixel 7"] } },
-    { name: "desktop", use: { ...devices["Desktop Chrome"] } },
+    // Signs one Helper in for the others, and deletes the account afterwards.
+    { name: "setup", testMatch: /auth\.setup\.ts/, teardown: "teardown" },
+    { name: "teardown", testMatch: /auth\.teardown\.ts/ },
+    // Mobile-first: phones are the main target. Tests start signed in; the
+    // sign-in specs clear the session.
+    {
+      name: "mobile",
+      use: { ...devices["Pixel 7"], storageState: "e2e/.auth/helper.json" },
+      dependencies: ["setup"],
+    },
+    {
+      name: "desktop",
+      use: {
+        ...devices["Desktop Chrome"],
+        storageState: "e2e/.auth/helper.json",
+      },
+      dependencies: ["setup"],
+    },
   ],
   webServer: externalBaseURL
     ? undefined

@@ -1,0 +1,119 @@
+import { randomUUID } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { parseEnv } from "node:util";
+
+import { expect, type Page } from "@playwright/test";
+import { createClient } from "@supabase/supabase-js";
+
+import type { Database } from "../../src/lib/database.types";
+
+// Test accounts, made with the service-role key against a LOCAL database only.
+
+export const PASSWORD = "clave-de-prueba";
+export const HELPER_STATE = "e2e/.auth/helper.json";
+export const HELPER_ID = "e2e/.auth/helper-id.txt";
+
+function variable(name: string): string {
+  const file = path.resolve(".env.local");
+  const fromFile = existsSync(file) ? parseEnv(readFileSync(file, "utf8")) : {};
+  const value = process.env[name] ?? fromFile[name];
+  if (!value) {
+    throw new Error(
+      `${name} is missing. See docs/development/getting-started.md.`,
+    );
+  }
+  return value;
+}
+
+export function admin() {
+  const url = variable("NEXT_PUBLIC_SUPABASE_URL");
+  if (!["localhost", "127.0.0.1"].includes(new URL(url).hostname)) {
+    throw new Error("The browser tests only run against a local Supabase.");
+  }
+  return createClient<Database>(url, variable("SUPABASE_SERVICE_ROLE_KEY"), {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+
+export type Account = { id: string; email: string };
+
+export async function createAccount({
+  role = "helper",
+  active = true,
+}: { role?: "admin" | "helper"; active?: boolean } = {}): Promise<Account> {
+  const email = `e2e-${randomUUID()}@example.com`;
+  const service = admin();
+  const { data, error } = await service.auth.admin.createUser({
+    email,
+    password: PASSWORD,
+    email_confirm: true,
+  });
+  if (error) throw error;
+  const update = await service
+    .from("profiles")
+    .update({ role, active })
+    .eq("id", data.user.id);
+  if (update.error) throw update.error;
+  return { id: data.user.id, email };
+}
+
+export async function setActive(id: string, active: boolean) {
+  const { error } = await admin()
+    .from("profiles")
+    .update({ active })
+    .eq("id", id);
+  if (error) throw error;
+}
+
+export async function deleteAccount(id: string) {
+  const { error } = await admin().auth.admin.deleteUser(id);
+  if (error) throw error;
+}
+
+/** The one-time token that the reset email carries. */
+export async function recoveryTokenHash(email: string): Promise<string> {
+  const { data, error } = await admin().auth.admin.generateLink({
+    type: "recovery",
+    email,
+  });
+  if (error) throw error;
+  return data.properties.hashed_token;
+}
+
+/** Opens a page and waits until its forms respond. */
+export async function visit(page: Page, url: string) {
+  await page.goto(url);
+  await page.waitForLoadState("networkidle");
+}
+
+/** Fills and sends the Spanish sign-in form that is already open. */
+export async function signInThroughPage(
+  page: Page,
+  email: string,
+  password = PASSWORD,
+) {
+  await page.getByLabel("Correo electrónico").fill(email);
+  await page.getByLabel("Contraseña", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+}
+
+export async function expectHome(page: Page) {
+  await expect(
+    page.getByText("El catálogo de precios llega pronto."),
+  ).toBeVisible();
+}
+
+export async function authCookies(page: Page) {
+  const cookies = await page.context().cookies();
+  return cookies.filter((cookie) => /^sb-.*-auth-token/.test(cookie.name));
+}
+
+export async function expectNoSidewaysScroll(page: Page) {
+  const overflow = await page.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+}
