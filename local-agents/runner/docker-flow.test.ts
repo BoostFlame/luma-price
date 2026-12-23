@@ -15,7 +15,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -307,6 +307,15 @@ describe.skipIf(process.env.LUMA_DOCKER_TESTS !== "1")(
               "name=luma-agents-run-",
             ]).toString(),
           ).toBe("");
+      } catch (error) {
+        // The last problem often hides the first one, so the logs stay.
+        const kept = mkdtempSync(path.join(tmpdir(), "luma-flow-failed-"));
+        for (const folder of ["logs", "runs"])
+          cpSync(path.join(world.home, folder), path.join(kept, folder), {
+            recursive: true,
+          });
+        console.error(`The logs of this run are in ${kept}`);
+        throw error;
       } finally {
         await box?.shutDown();
         // Only this test's own image, by its exact name.
