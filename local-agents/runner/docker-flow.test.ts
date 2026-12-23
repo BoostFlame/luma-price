@@ -161,7 +161,8 @@ exec node /opt/stand-in/fake-claude.mjs "$@"
 
 describe.skipIf(process.env.LUMA_DOCKER_TESTS !== "1")(
   "a ticket in real containers",
-  { timeout: 1_800_000 },
+  // It takes about 25 minutes on a MacBook.
+  { timeout: 2_700_000 },
   () => {
     it("goes from ready to merged, with a finding, a fix and a master that moved", async () => {
       // As the runner does: when the Mac sleeps, the checks inside run out of time.
