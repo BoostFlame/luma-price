@@ -1,0 +1,61 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "decision",
+    "commit",
+    "reasons",
+    "what_changed",
+    "agent_conclusions"
+  ],
+  "properties": {
+    "decision": {
+      "enum": ["no_doubt", "ask_owner"]
+    },
+    "commit": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "reasons": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["reason", "evidence"],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidence": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "what_changed": {
+      "type": "string",
+      "minLength": 1
+    },
+    "agent_conclusions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code_review", "security", "qa"],
+      "properties": {
+        "code_review": {
+          "type": "string",
+          "minLength": 1
+        },
+        "security": {
+          "type": "string",
+          "minLength": 1
+        },
+        "qa": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

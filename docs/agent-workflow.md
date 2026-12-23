@@ -1,5 +1,7 @@
 # Board-driven agent workflow
 
+> **Paused (December 23, 2026).** These GitHub agents are switched off with `AGENTS_PAUSED` while a local version is built for the project owner's MacBook. The files stay. See [Local agents](workflow/local-agents.md).
+
 How tickets move on the LumaPrice board, and which agent does what. For a map of every workflow, agent file and script, and what to check when something goes wrong, see [How the agent pipeline fits together](workflow/agent-pipeline.md). Approved plan: https://claude.ai/artifact/KhQAWPmWavv9EdTKsNC5qi
 
 ```

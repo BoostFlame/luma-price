@@ -1,0 +1,70 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["status", "blocked_reason", "tests", "by_screenshot", "summary"],
+  "properties": {
+    "status": {
+      "enum": ["done", "blocked"]
+    },
+    "blocked_reason": {
+      "type": ["string", "null"]
+    },
+    "tests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "criterion",
+          "file",
+          "name",
+          "expected_today",
+          "expected_failure"
+        ],
+        "properties": {
+          "criterion": {
+            "type": "string",
+            "minLength": 1
+          },
+          "file": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expected_today": {
+            "enum": ["fail", "pass"]
+          },
+          "expected_failure": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "by_screenshot": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["criterion", "compare_with"],
+        "properties": {
+          "criterion": {
+            "type": "string",
+            "minLength": 1
+          },
+          "compare_with": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}
