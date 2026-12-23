@@ -66,6 +66,10 @@ export function githubChecks(runs: CheckRun[]): GitHubResult {
   );
 }
 
+/** The MacBook's checks can't stand in when GitHub itself demands its own. */
+export const CHECKS_BLOCKED =
+  "GitHub didn't start its checks, and its rules on master ask for them. GitHub blocks this merge until its checks run, and the MacBook's checks can't replace them. See why under the PR's checks, and run them again there";
+
 export type MergeFacts = {
   /** The exact commit to merge. */
   commit: string;
@@ -81,6 +85,14 @@ export type MergeFacts = {
   github: GitHubResult;
   /** The five checks passed on this commit joined with today's master. */
   mergedResultTested: boolean;
+  /** GitHub's rules on master ask for its own checks. */
+  checksRequired: boolean;
+  /** Master has something the branch lacks, and GitHub's rules forbid that. */
+  behind: boolean;
+  /** Links to open threads by others, when GitHub's rules count them. */
+  strangersThreads: string[];
+  /** An approval the project owner gave for an earlier commit. */
+  approvedBefore: { commit: string; onlyMaster: boolean } | null;
   risk: Risk;
   humanLabel: boolean;
   humanFiles: string[];
@@ -118,7 +130,9 @@ export function mergeRules(facts: MergeFacts): {
     stop.push("The five checks didn't pass on this commit");
   if (facts.github === "failed") stop.push("GitHub's checks ran and failed");
   if (facts.github === "pending") stop.push("GitHub's checks aren't finished");
-  if (facts.github === "refused" && !facts.mergedResultTested)
+  if (facts.github === "refused" && facts.checksRequired)
+    stop.push(CHECKS_BLOCKED);
+  else if (facts.github === "refused" && !facts.mergedResultTested)
     stop.push(
       "GitHub didn't start its checks, and the result of merging into today's master wasn't tested",
     );
@@ -126,9 +140,22 @@ export function mergeRules(facts: MergeFacts): {
     if (facts.reviewers[reviewer] === "no")
       stop.push(`${REVIEWER_NAMES[reviewer]} didn't pass this commit`);
   if (facts.unresolvedOnGitHub) stop.push("A thread on the PR isn't resolved");
+  if (facts.behind) stop.push("The branch doesn't hold today's master yet");
+  if (facts.strangersThreads.length)
+    stop.push(
+      `Someone else started a thread on the PR, and GitHub blocks the merge while it is open. No agent has read it. Read it, and resolve it on GitHub: ${facts.strangersThreads.join(", ")}`,
+    );
   if (facts.mergeAgentCommit !== facts.commit)
     stop.push("The merge agent didn't look at this commit");
 
+  if (facts.approvedBefore) {
+    const { commit, onlyMaster } = facts.approvedBefore;
+    ask.push(
+      onlyMaster
+        ? `You approved commit ${commit.slice(0, 7)}. Since then only today's master was added to the branch, and an approval counts for one commit only`
+        : `The PR has changed since you approved commit ${commit.slice(0, 7)}`,
+    );
+  }
   if (facts.risk === "high") ask.push("The ticket is high risk");
   if (facts.humanLabel)
     ask.push("The ticket or the PR has the needs-human-review label");

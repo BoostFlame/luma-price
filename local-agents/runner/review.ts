@@ -23,6 +23,7 @@ import {
 } from "./render.ts";
 import {
   CHECK_NAMES,
+  CHECKS_BLOCKED,
   githubChecks,
   highest,
   type MergeFacts,
@@ -126,11 +127,15 @@ const HUMAN_PATHS = ".github/human-review-paths.txt";
 export class ReviewSteps extends AgentSteps {
   protected async review(ticket: Ticket, signal: AbortSignal): Promise<void> {
     if (this.gaveUp(ticket)) return;
+    // A restart in the middle of adding master: finish that first.
+    if (ticket.data.adding)
+      return this.addMaster(ticket, ticket.step === "review");
     if (ticket.step === "review") return this.reviewers(ticket, signal);
     if (ticket.step === "qa") return this.qa(ticket, signal);
     if (ticket.step === "triage") return this.triage(ticket, signal);
     if (ticket.step === "fix") return this.fix(ticket, signal);
     if (ticket.step === "merge_check") return this.mergeCheck(ticket, signal);
+    if (ticket.step === "ask_merge") return this.beforeAsking(ticket);
     if (ticket.step === "github_checks") return this.githubChecks(ticket);
     if (ticket.step === "merged_result")
       return this.mergedResult(ticket, signal);
@@ -243,11 +248,25 @@ export class ReviewSteps extends AgentSteps {
 
   private async reviewers(ticket: Ticket, signal: AbortSignal): Promise<void> {
     const { store } = this.c;
+    // Not once a reviewer has finished: its answer would be lost.
+    if (
+      !ticket.data.redo &&
+      !store.finishedRun(ticket, "code-review") &&
+      !store.finishedRun(ticket, "security") &&
+      (await this.behind(ticket))
+    )
+      return this.addMaster(ticket, true);
     const { head = "", round = 1, testChanges = [], looked = {} } = ticket.data;
+    const news = {
+      "code-review": await this.sinceLastLook(ticket, "code-review"),
+      security: await this.sinceLastLook(ticket, "security"),
+      qa: [],
+    };
     const scan = await this.scan(ticket, signal);
     const files = await this.inputFor(ticket);
     const risk = await this.risk(ticket);
     const lines = (by: Reviewer) => [
+      ...news[by],
       `Commit to review: ${head}`,
       `Risk: ${risk}`,
       `Last commit you looked at (<last-commit>): ${looked[by] ?? "none, this is your first look"}`,
@@ -325,6 +344,13 @@ export class ReviewSteps extends AgentSteps {
     const files = await this.inputFor(ticket);
     const { issue } = await this.issueFile(ticket);
     const criteria = [...new Set(issue.body.match(/\bAC-\d+\b/g) ?? [])];
+    const news = await this.sinceLastLook(ticket, "qa");
+    if (looked.qa && (await this.c.repo.onlyMasterAdded(looked.qa, head))) {
+      files["last-results.json"] = json(ticket.data.qaResults ?? []);
+      news.push(
+        "Your last results are in last-results.json. Test again what the merge can affect. For any other criterion, repeat the last result and say in the note that it wasn't tested again.",
+      );
+    }
     const result = await this.look<ReviewAnswer>(
       ticket,
       "qa",
@@ -335,6 +361,7 @@ export class ReviewSteps extends AgentSteps {
         files,
         lines: [
           `Commit to test: ${head}`,
+          ...news,
           "The app: http://localhost:3000 (Spanish) and http://localhost:3000/en (English)",
           "Folder for screenshots: /output/screens. The browser saves there by itself when you give a file name such as `ac-1.png`.",
           `Last commit you looked at (<last-commit>): ${looked.qa ?? "none, this is your first look"}`,
@@ -374,7 +401,11 @@ export class ReviewSteps extends AgentSteps {
         .map((r) => `${r.criterion}: ${r.note}`);
       Object.assign(
         ticket.data,
-        { stage: "qa", untested } satisfies TicketData,
+        {
+          stage: "qa",
+          untested,
+          qaResults: result.answer.results,
+        } satisfies TicketData,
         this.record(ticket, "qa", result.answer, place),
       );
       this.next(ticket);
@@ -615,7 +646,93 @@ export class ReviewSteps extends AgentSteps {
     if (round < limit)
       return store.move(ticket, "fix", { data: { start: head, keep: true } });
     const open = threads.filter((t) => t.status === "open").map((t) => t.id);
-    this.askMerge(ticket, [`Findings are still open: ${open.join(", ")}`]);
+    store.move(ticket, "ask_merge", {
+      data: { reasons: [`Findings are still open: ${open.join(", ")}`] },
+    });
+  }
+
+  // ---- Master moved
+
+  /** GitHub refuses a PR that lacks something of master, when its rules say so. */
+  private async behind(ticket: Ticket): Promise<boolean> {
+    const master = await this.c.repo.fetchMaster();
+    return (
+      !(await this.c.repo.isAncestor(master, ticket.data.head ?? "")) &&
+      (await this.c.github.masterRules()).upToDate
+    );
+  }
+  /**
+   * Brings today's master into the ticket's branch, as a merge commit made by the runner. It is
+   * a new commit, so the checks and the reviewers look again.
+   */
+  private async addMaster(ticket: Ticket, sameRound = false): Promise<void> {
+    const { store, repo, github, log } = this.c;
+    const {
+      head = "",
+      branch = "",
+      prNumber = 0,
+      round = 1,
+      limit = round,
+    } = ticket.data;
+    let adding = ticket.data.adding;
+    const onGitHub = await repo.fetchBranch(branch);
+    if (onGitHub !== head && onGitHub !== adding?.commit)
+      return this.adopt(ticket);
+    if (!adding) {
+      const master = await repo.fetchMaster();
+      const commit = await repo.addMaster(master, head);
+      if (!commit)
+        return this.askOwner(
+          ticket,
+          "The PR has a conflict with today's master. Bring master into the branch, then try again.",
+        );
+      adding = { head, commit, master };
+      // Saved before the push: after a restart it must not look like someone else's commit.
+      store.saveData(ticket, { adding });
+    }
+    if (onGitHub !== adding.commit) {
+      const pr = await github.pr(prNumber);
+      // GitHub's own checks run only at the end.
+      if (pr.open && !pr.draft) await github.toDraft(pr.id);
+      await repo.push(ticket.issue, branch, adding.commit, false);
+      this.c.at?.("master added");
+    }
+    store.move(ticket, "checks", {
+      data: {
+        base: adding.master,
+        head: adding.commit,
+        pushed: adding.commit,
+        start: adding.commit,
+        keep: true,
+        // Master must not use up a round of fixes.
+        limit: sameRound ? limit : limit + 1,
+        sameRound,
+        adding: undefined,
+        card: undefined,
+        ready: undefined,
+        tested: undefined,
+      },
+    });
+    log.say(
+      ticket.issue,
+      "master has changed, so it was added to the ticket's branch and everything is checked again",
+    );
+  }
+  /** Tells a reviewer when there is nothing new from the ticket itself. */
+  private async sinceLastLook(ticket: Ticket, by: Reviewer): Promise<string[]> {
+    const { head = "", looked = {} } = ticket.data;
+    const last = looked[by];
+    if (!last || !(await this.c.repo.isAncestor(last, head))) return [];
+    const { updates, work } = await this.c.repo.ownCommits(last, head);
+    if (updates.length && work.length)
+      return [
+        `The runner also added master to the branch since your last look. Master's changes aren't the ticket's: see only the ticket's new commits with \`git log -p --first-parent ${last}..HEAD\`.`,
+      ];
+    return updates.length
+      ? [
+          `Since your last look, only master was added to the branch, by the runner. Don't review master's own changes. Judge only whether the ticket's changes, \`git diff origin/master...HEAD\`, still work and are still safe together with them.`,
+        ]
+      : [];
   }
 
   // ---- Triage: findings that may belong to another ticket
@@ -845,7 +962,9 @@ export class ReviewSteps extends AgentSteps {
         : []),
       ...(ticket.note
         ? [
-            `Your last fix was refused. Your commits after ${short(pushed)} are still in the workspace and were not pushed, so you may redo them with \`git reset --soft ${pushed}\`. Answer every thread again. What to fix:\n${ticket.note}`,
+            start === pushed
+              ? `The PR's newest commit has problems, maybe since master was added to it. What to fix:\n${ticket.note}`
+              : `Your last fix was refused. Your commits after ${short(pushed)} are still in the workspace and were not pushed, so you may redo them with \`git reset --soft ${pushed}\`. Answer every thread again. What to fix:\n${ticket.note}`,
           ]
         : []),
     ];
@@ -1043,6 +1162,9 @@ export class ReviewSteps extends AgentSteps {
       prNumber = 0,
     } = ticket.data;
     const master = await repo.fetchMaster();
+    const enforced = await gh.masterRules();
+    const unresolved = await gh.unresolved(prNumber);
+    const last = store.lastApproved(ticket.issue);
     const issue = await gh.issue(ticket.issue);
     const changed = (await repo.changes(await repo.forkPoint(head), head)).map(
       (c) => c.path,
@@ -1076,6 +1198,16 @@ export class ReviewSteps extends AgentSteps {
       checkedCommit: checked,
       github,
       mergedResultTested: tested?.master === master && tested.head === head,
+      checksRequired: enforced.checks,
+      behind: enforced.upToDate && !(await repo.isAncestor(master, head)),
+      strangersThreads: enforced.threads ? unresolved.strangers : [],
+      approvedBefore:
+        last && last !== head
+          ? {
+              commit: last,
+              onlyMaster: await repo.onlyMasterAdded(last, head),
+            }
+          : null,
       risk: await this.risk(ticket),
       humanLabel: [...issue.labels, ...pr.labels].includes(
         "needs-human-review",
@@ -1087,9 +1219,7 @@ export class ReviewSteps extends AgentSteps {
         qa: passed("qa"),
       },
       openThreads: open.map((t) => t.id),
-      unresolvedOnGitHub: (await gh.threads(prNumber)).filter(
-        (t) => !t.resolved,
-      ).length,
+      unresolvedOnGitHub: unresolved.mine,
       unseen: store.urgent().filter((u) => u.issue === ticket.issue).length,
       untested,
       doubts: mine?.doubts ?? [],
@@ -1110,6 +1240,12 @@ export class ReviewSteps extends AgentSteps {
     } = ticket.data;
     const pr = await github.pr(prNumber);
     if (pr.head !== head) return this.adopt(ticket);
+    if (
+      !ticket.data.redo &&
+      !store.finishedRun(ticket, "merge") &&
+      (await this.behind(ticket))
+    )
+      return this.addMaster(ticket);
     const before = await this.facts(ticket, pr, "pending");
     const files = await this.inputFor(ticket);
     const result = await this.look<MergeAnswer>(
@@ -1153,16 +1289,21 @@ export class ReviewSteps extends AgentSteps {
       what_changed: answer.what_changed,
       conclusions: answer.agent_conclusions,
     };
-    ticket.data.card = card;
     const { ask } = mergeRules({ ...before, doubts: card.doubts });
-    store.transaction(() => {
-      if (this.unapproved(ticket, ask).length)
-        this.askMerge(ticket, ask, before.risk);
-      else
-        store.move(ticket, "github_checks", {
-          data: { card, ready: undefined },
-        });
-    });
+    store.move(
+      ticket,
+      this.unapproved(ticket, ask).length ? "ask_merge" : "github_checks",
+      { data: { card, reasons: ask, ready: undefined } },
+    );
+  }
+  /** An approval counts for one commit, so nobody is asked about one that can't merge anymore. */
+  private async beforeAsking(ticket: Ticket): Promise<void> {
+    const { github, store } = this.c;
+    const { head, prNumber = 0, reasons = [] } = ticket.data;
+    if ((await github.pr(prNumber)).head !== head) return this.adopt(ticket);
+    if (await this.behind(ticket)) return this.addMaster(ticket);
+    const risk = await this.risk(ticket);
+    store.transaction(() => this.askMerge(ticket, reasons, risk));
   }
   private unapproved(ticket: Ticket, ask: string[]): string[] {
     const approved = this.c.store.approvedReasons(
@@ -1241,6 +1382,7 @@ export class ReviewSteps extends AgentSteps {
       );
     // GitHub can be a moment behind its own branch. Look again soon.
     if (found === head) return this.wait("GitHub to show the newest commit");
+    const base = await repo.forkPoint(found);
     store.transaction(() => {
       store.post(
         this.key(ticket, "new-commit"),
@@ -1249,6 +1391,9 @@ export class ReviewSteps extends AgentSteps {
       );
       store.move(ticket, "checks", {
         data: {
+          // They may have added master, and that isn't the ticket's own work.
+          base,
+          adding: undefined,
           head: found,
           pushed: found,
           start: found,
@@ -1280,6 +1425,7 @@ export class ReviewSteps extends AgentSteps {
     if (!pr.open)
       return this.askOwner(ticket, "The PR is closed. Open it again to go on.");
     if (pr.head !== head) return this.adopt(ticket);
+    if (await this.behind(ticket)) return this.addMaster(ticket);
     if (pr.mergeable === false)
       return this.askOwner(
         ticket,
@@ -1314,6 +1460,8 @@ export class ReviewSteps extends AgentSteps {
         { ready: undefined },
       );
     }
+    if (result === "refused" && (await github.masterRules()).checks)
+      return this.askOwner(ticket, `${CHECKS_BLOCKED}.`, { ready: undefined });
     store.transaction(() => {
       if (result === "refused")
         store.post(
@@ -1395,6 +1543,7 @@ export class ReviewSteps extends AgentSteps {
     const pr = await github.pr(prNumber);
     if (!pr.merged) {
       if (pr.open && pr.head !== head) return this.adopt(ticket);
+      if (pr.open && (await this.behind(ticket))) return this.addMaster(ticket);
       // Posts that wait for GitHub may still close a thread.
       if (store.unsent().length) return this.wait("comments to be posted");
       if (pr.open && pr.mergeable === null)
@@ -1405,7 +1554,11 @@ export class ReviewSteps extends AgentSteps {
           data: { ready: undefined },
         });
       const facts = await this.facts(ticket, pr, result);
-      if (result === "refused" && !facts.mergedResultTested)
+      if (
+        result === "refused" &&
+        !facts.checksRequired &&
+        !facts.mergedResultTested
+      )
         return store.move(ticket, "merged_result", {
           data: { testing: undefined },
         });
@@ -1417,13 +1570,14 @@ export class ReviewSteps extends AgentSteps {
           { retryStep: "github_checks" },
         );
       if (this.unapproved(ticket, ask).length)
-        return store.transaction(() => this.askMerge(ticket, ask, facts.risk));
+        return store.move(ticket, "ask_merge", { data: { reasons: ask } });
       // Again right before the merge: reading the rest took a moment.
       if (result === "refused" && (await repo.fetchMaster()) !== tested?.master)
         return store.move(ticket, "merged_result", {
           data: { testing: undefined },
         });
-      await github.merge(prNumber, head);
+      const refusal = await github.merge(prNumber, head);
+      if (refusal !== null) return this.mergeRefused(ticket, refusal);
       this.c.at?.("merged");
     }
     store.transaction(() => {
@@ -1435,5 +1589,19 @@ export class ReviewSteps extends AgentSteps {
       store.move(ticket, "merged", { note: prUrl });
     });
     log.say(ticket.issue, `merged: ${prUrl}`);
+  }
+  /** GitHub said no. Something may have changed in that moment; otherwise a person has to look. */
+  private async mergeRefused(ticket: Ticket, refusal: string): Promise<void> {
+    const { head, prNumber = 0 } = ticket.data;
+    const pr = await this.c.github.pr(prNumber);
+    // Merged after all: the next look at this step finishes it.
+    if (pr.merged) return;
+    if (pr.open && pr.head !== head) return this.adopt(ticket);
+    if (await this.behind(ticket)) return this.addMaster(ticket);
+    this.askOwner(
+      ticket,
+      `GitHub refused to merge this PR, and trying again won't change that. Its reason:\n\n${tail(refusal, 800)}`,
+      { retryStep: "github_checks" },
+    );
   }
 }

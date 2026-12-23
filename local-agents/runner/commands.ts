@@ -98,6 +98,7 @@ const DOING: Record<string, string> = {
   triage: "the product owner agent sorts findings for other tickets",
   fix: "the developer agent answers the findings",
   merge_check: "the merge agent looks for a reason to ask you",
+  ask_merge: "getting ready to ask you about the merge",
   github_checks: "GitHub's own checks",
   merged_result: "the runner tests the result of the merge",
   merge: "the runner does the last checks and merges",

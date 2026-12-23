@@ -18,6 +18,7 @@ export type Step =
   | "triage"
   | "fix"
   | "merge_check"
+  | "ask_merge"
   | "github_checks"
   | "merged_result"
   | "merge"
@@ -39,6 +40,7 @@ export const WORKING: readonly Step[] = [
   "triage",
   "fix",
   "merge_check",
+  "ask_merge",
   "github_checks",
   "merged_result",
   "merge",
@@ -108,6 +110,12 @@ export type TicketData = {
   tested?: { master: string; head: string };
   /** The exact ticket text the project owner has to read before work goes on. */
   textToAccept?: string;
+  /** The merge of master that is being pushed, so a restart knows it as the runner's own. */
+  adding?: { head: string; commit: string; master: string };
+  /** Master was added before the reviewers looked, so the round doesn't go up. */
+  sameRound?: boolean;
+  /** What QA found last, for a look at only what master changed. */
+  qaResults?: unknown;
   /** A change the project owner asked for on the PR. */
   request?: string;
 };
@@ -521,6 +529,14 @@ export class Store {
       sha,
     );
     return row ? (JSON.parse(String(row.reasons)) as string[]) : [];
+  }
+  /** The last commit the project owner approved for merging. */
+  lastApproved(issue: number): string | null {
+    const row = this.get(
+      "select sha from merge_approvals where issue = ? order by rowid desc limit 1",
+      issue,
+    );
+    return row ? String(row.sha) : null;
   }
 
   threads(issue: number): Thread[] {

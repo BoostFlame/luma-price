@@ -203,8 +203,11 @@ describe("when the project owner is asked", () => {
 });
 
 describe("GitHub's own checks", () => {
-  const ci = (kind: "refused" | "failed" | "unclear" | "pending" | "skipped") =>
-    w.changeGh((s) => (s.ci = kind));
+  const ci = (
+    kind: "pass" | "refused" | "failed" | "unclear" | "pending" | "skipped",
+  ) => w.changeGh((s) => (s.ci = kind));
+  const noRules = (rules: "none" | "private" = "none") =>
+    w.changeGh((s) => (s.rules = rules));
 
   it("start only at the end: the PR stays a draft until then", async () => {
     goodTicket(w);
@@ -218,20 +221,39 @@ describe("GitHub's own checks", () => {
     ).toHaveLength(1);
   });
 
-  it("aren't needed when GitHub refuses to start them, and the PR says so", async () => {
+  it.each(["none", "private"] as const)(
+    "aren't needed when GitHub refuses to start them and has no rules (%s), and the PR says so",
+    async (rules) => {
+      goodTicket(w);
+      ci("refused");
+      noRules(rules);
+      await w.run();
+      await w.run();
+      expect(step()).toBe("merged");
+      expect(w.posts(101).at(-1)).toContain("GitHub didn't start its checks");
+      // master hasn't moved, so the ticket's own checks already cover the merged result.
+      expect(w.checked).toHaveLength(1);
+    },
+  );
+
+  it("are needed when the rules on master ask for them, even if GitHub refuses to start them", async () => {
     goodTicket(w);
     ci("refused");
     await w.run();
+    expect(step()).toBe("needs_owner");
+    expect(ticket().note).toContain("GitHub blocks this merge");
+    expect(w.gh().actions.filter((a) => a.startsWith("merge:"))).toEqual([]);
+    expect(w.posts(101).join()).not.toContain("GitHub didn't start its checks");
+    ci("pass");
+    w.command("retry", 7);
     await w.run();
     expect(step()).toBe("merged");
-    expect(w.posts(101).at(-1)).toContain("GitHub didn't start its checks");
-    // master hasn't moved, so the ticket's own checks already cover the merged result.
-    expect(w.checked).toHaveLength(1);
   });
 
   it("test the merged result when GitHub refuses and master moved", async () => {
     goodTicket(w, { labels: ["feature", "risk:low", "needs-human-review"] });
     ci("refused");
+    noRules();
     await w.run();
     w.pushTo("master", { "src/lib/other.ts": "export {};\n" });
     approve();
@@ -246,6 +268,7 @@ describe("GitHub's own checks", () => {
   it("don't merge when the clash with master only shows in the checks", async () => {
     goodTicket(w, { labels: ["feature", "risk:low", "needs-human-review"] });
     ci("refused");
+    noRules();
     await w.run();
     w.pushTo("master", { "src/lib/other.ts": "export {};\n" });
     const head = ticket().data.head;
@@ -267,6 +290,7 @@ describe("GitHub's own checks", () => {
   it("don't merge when master changed the same lines", async () => {
     goodTicket(w, { labels: ["feature", "risk:low", "needs-human-review"] });
     ci("refused");
+    noRules();
     await w.run();
     w.pushTo("master", { [CODE_FILE]: "export const sum = 1;\n" });
     approve();
@@ -279,6 +303,7 @@ describe("GitHub's own checks", () => {
   it("test again when master moves during the run", async () => {
     goodTicket(w, { labels: ["feature", "risk:low", "needs-human-review"] });
     ci("refused");
+    noRules();
     await w.run();
     w.pushTo("master", { "src/lib/other.ts": "export {};\n" });
     let moved = false;

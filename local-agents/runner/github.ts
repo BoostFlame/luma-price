@@ -206,23 +206,75 @@ export class GitHub {
       { id },
     );
   }
-  /** Merges only if the PR still ends in exactly this commit. GitHub refuses it otherwise. */
-  async merge(number: number, sha: string): Promise<void> {
-    await this.send(`repos/${REPO}/pulls/${number}/merge`, "PUT", {
-      sha,
-      merge_method: "merge",
-    });
+  /**
+   * Merges only if the PR still ends in exactly this commit. Returns GitHub's reason when it
+   * refuses, because trying the same again wouldn't help.
+   */
+  async merge(number: number, sha: string): Promise<string | null> {
+    try {
+      await this.send(`repos/${REPO}/pulls/${number}/merge`, "PUT", {
+        sha,
+        merge_method: "merge",
+      });
+      return null;
+    } catch (error) {
+      if (
+        error instanceof ToolError &&
+        /HTTP (405|409|422)/.test(error.message)
+      )
+        return error.message;
+      throw error;
+    }
+  }
+  /** What GitHub enforces on master right now. A private repository on the free plan has no rules. */
+  async masterRules(): Promise<MasterRules> {
+    type Raw = {
+      type: string;
+      parameters?: {
+        required_review_thread_resolution?: boolean;
+        strict_required_status_checks_policy?: boolean;
+        required_status_checks?: unknown[];
+      };
+    };
+    let raw: Raw[] = [];
+    try {
+      raw = await this.pages<Raw>(`repos/${REPO}/rules/branches/master`);
+    } catch (error) {
+      if (
+        !(error instanceof ToolError) ||
+        !/Upgrade to GitHub/.test(error.message)
+      )
+        throw error;
+    }
+    const any = (test: (p: NonNullable<Raw["parameters"]>) => unknown) =>
+      raw.some((r) => r.parameters && test(r.parameters));
+    return {
+      checks: any((p) => p.required_status_checks?.length),
+      upToDate: any((p) => p.strict_required_status_checks_policy),
+      threads: any((p) => p.required_review_thread_resolution),
+    };
   }
 
+  /** Threads the project owner's account started, with the key of the runner's own ones. */
+  async threads(number: number): Promise<GitHubThread[]> {
+    return (await this.allThreads(number)).filter((t) => t.byOwner);
+  }
   /**
-   * Threads the project owner's account started, with the key of the runner's own ones. On a
-   * public repository anyone can start one, and that must not hold up a merge.
+   * Every thread that isn't resolved. On a public repository anyone can start one, and GitHub
+   * counts those too. Of someone else's only the link is given, never the text.
    */
-  async threads(
+  async unresolved(
     number: number,
-  ): Promise<
-    { id: string; commentId: number; resolved: boolean; key: string | null }[]
-  > {
+  ): Promise<{ mine: number; strangers: string[] }> {
+    const open = (await this.allThreads(number)).filter((t) => !t.resolved);
+    return {
+      mine: open.filter((t) => t.byOwner).length,
+      strangers: open.filter((t) => !t.byOwner).map((t) => t.url),
+    };
+  }
+  private async allThreads(
+    number: number,
+  ): Promise<(GitHubThread & { byOwner: boolean; url: string })[]> {
     type Page = {
       repository: {
         pullRequest: {
@@ -233,6 +285,7 @@ export class GitHub {
               comments: {
                 nodes: {
                   databaseId: number;
+                  url: string;
                   body: string;
                   author: { login: string } | null;
                 }[];
@@ -248,25 +301,24 @@ export class GitHub {
     let after: string | null = null;
     do {
       const page: Page = await this.graphql<Page>(
-        "query($owner: String!, $name: String!, $number: Int!, $after: String) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { reviewThreads(first: 100, after: $after) { nodes { id isResolved comments(first: 1) { nodes { databaseId body author { login } } } } pageInfo { hasNextPage endCursor } } } } }",
+        "query($owner: String!, $name: String!, $number: Int!, $after: String) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { reviewThreads(first: 100, after: $after) { nodes { id isResolved comments(first: 1) { nodes { databaseId url body author { login } } } } pageInfo { hasNextPage endCursor } } } } }",
         { owner, name, number, after },
       );
       const threads = page.repository.pullRequest.reviewThreads;
       all.push(...threads.nodes);
       after = threads.pageInfo.hasNextPage ? threads.pageInfo.endCursor : null;
     } while (after);
-    return all
-      .filter((t) => t.comments.nodes[0]?.author?.login === OWNER)
-      .map((t) => {
-        const first = t.comments.nodes[0];
-        const key = MARKER.exec(first?.body ?? "")?.[1] ?? null;
-        return {
-          id: t.id,
-          commentId: first?.databaseId ?? 0,
-          resolved: t.isResolved,
-          key,
-        };
-      });
+    return all.map((t) => {
+      const first = t.comments.nodes[0];
+      return {
+        id: t.id,
+        commentId: first?.databaseId ?? 0,
+        resolved: t.isResolved,
+        key: MARKER.exec(first?.body ?? "")?.[1] ?? null,
+        byOwner: first?.author?.login === OWNER,
+        url: first?.url ?? "a thread without a link",
+      };
+    });
   }
   /** Keys of the runner's own comments inside threads, replies included. */
   async threadCommentKeys(number: number): Promise<Set<string>> {
@@ -395,6 +447,20 @@ export class GitHub {
   }
 }
 
+type GitHubThread = {
+  id: string;
+  commentId: number;
+  resolved: boolean;
+  key: string | null;
+};
+export type MasterRules = {
+  /** The checks must pass on GitHub. */
+  checks: boolean;
+  /** A branch must hold all of master before it merges. */
+  upToDate: boolean;
+  /** Every thread must be resolved, whoever started it. */
+  threads: boolean;
+};
 export type PullRequest = {
   id: string;
   ours: boolean;

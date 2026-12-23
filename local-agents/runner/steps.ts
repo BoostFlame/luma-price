@@ -434,7 +434,9 @@ export class Steps extends ReviewSteps {
         ...planned.map((p) => `- ${p}`),
         ...failed.map((r) => `- The ${r.name} check failed:\n${tail(r.log)}`),
       ].join("\n");
-      return this.again(ticket, ticket.data.pushed ? "fix" : "build", problem);
+      return this.again(ticket, ticket.data.pushed ? "fix" : "build", problem, {
+        sameRound: undefined,
+      });
     }
     store.move(ticket, "publish", { data: { checked: ticket.data.head } });
     log.say(ticket.issue, "all five checks passed");
@@ -496,7 +498,7 @@ export class Steps extends ReviewSteps {
       this.c.at?.("pr created");
     }
     const { number, url } = open;
-    const round = (ticket.data.round ?? 0) + 1;
+    const round = (ticket.data.round ?? 0) + (ticket.data.sameRound ? 0 : 1);
     store.transaction(() => {
       if (!ticket.data.prNumber)
         store.post(
@@ -518,6 +520,7 @@ export class Steps extends ReviewSteps {
           stage: "publish",
           replies: [],
           request: undefined,
+          sameRound: undefined,
         },
       });
     });

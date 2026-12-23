@@ -15,7 +15,7 @@ import {
 vi.setConfig({ testTimeout: 600_000 });
 
 /** A ticket that goes through everything: a finding, a fix, a new ticket, an approval and a merge. */
-function start(w: World) {
+function start(w: World, rules: boolean) {
   w.addIssue(7, { labels: ["feature", "risk:low", "needs-human-review"] });
   w.always({
     architect: { answer: plan() },
@@ -54,15 +54,29 @@ function start(w: World) {
     },
   });
   w.round(2, "fix", fixes(2));
-  w.changeGh((s) => (s.ci = "refused"));
+  if (!rules)
+    w.changeGh((s) => {
+      s.ci = "refused";
+      s.rules = "none";
+    });
 }
+/** Master moves twice: while the ticket is built, and after the approval. */
 async function finish(w: World) {
-  await w.run();
-  if (w.store.ticket(7)?.step === "merge_approval") {
-    w.pushTo("master", { "other.txt": "x\n" });
+  const has = async (file: string) => !!(await w.remote(`master:${file}`));
+  const early = await has("early.txt");
+  w.checks = (job) => {
+    if (!early && !w.moved) {
+      w.moved = true;
+      w.pushTo("master", { "early.txt": "x\n" });
+    }
+    return w.goodChecks(job);
+  };
+  for (let i = 0; i < 3; i++) {
+    await w.run();
+    if (w.store.ticket(7)?.step !== "merge_approval") continue;
+    if (!(await has("other.txt"))) w.pushTo("master", { "other.txt": "x\n" });
     w.command("merge", 7, { commit: w.store.ticket(7)?.data.head });
   }
-  await w.run();
   await w.run();
 }
 /** The first line, without commit hashes: they depend on the time. */
@@ -89,9 +103,12 @@ const seen = (w: World) => {
   };
 };
 
-it("a restart at any saved point ends the same, with nothing done twice", async () => {
+it.each([
+  ["with GitHub's rules on master", true],
+  ["without them, when GitHub refuses its checks", false],
+])("a restart at any saved point ends the same, %s", async (_, rules) => {
   const w = new World();
-  start(w);
+  start(w, rules);
   await finish(w);
   const expected = seen(w);
   const { points } = w;
@@ -118,6 +135,7 @@ it("a restart at any saved point ends the same, with nothing done twice", async 
       "ticket created",
       "marked ready",
       "merged",
+      ...(rules ? ["master added"] : []),
     ]),
   );
   w.remove();
@@ -125,7 +143,7 @@ it("a restart at any saved point ends the same, with nothing done twice", async 
   const crashAt = async (index: number, point: string) => {
     const other = new World();
     try {
-      start(other);
+      start(other, rules);
       other.crashAt = index;
       let crashed = false;
       try {
@@ -148,7 +166,10 @@ it("a restart at any saved point ends the same, with nothing done twice", async 
       other.remove();
     }
   };
-  const left = [...points.entries()];
+  // Until the PR is ready, both ways are the same and the first one covers it.
+  const left = [...points.entries()].slice(
+    rules ? 0 : points.indexOf("marked ready"),
+  );
   await Promise.all(
     Array.from({ length: 6 }, async () => {
       for (let next = left.shift(); next; next = left.shift())

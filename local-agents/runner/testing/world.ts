@@ -47,6 +47,12 @@ type GitHubState = {
   /** How GitHub's own checks go once a PR is ready. */
   ci: "pass" | "refused" | "failed" | "unclear" | "pending" | "skipped";
   mergeable: boolean | null;
+  /** The rules on master: enforced, not there, or not available on a private free repository. */
+  rules: "enforced" | "none" | "private";
+  /** GitHub's words when it refuses every merge. */
+  refuseMerge?: string;
+  /** Someone merges something else in the moment the runner merges. */
+  masterMovesAtMerge?: boolean;
   labels: string[];
   issues: {
     number: number;
@@ -126,6 +132,10 @@ export class World {
     "status.txt": "gitleaks: ran",
   };
   apps: string[] = [];
+  /** For tests that move master once. */
+  moved = false;
+  /** Runs when an agent starts, to change something meanwhile. */
+  during: (kind: string) => void = () => {};
   store: Store;
   worker: Worker;
 
@@ -147,6 +157,7 @@ export class World {
         nextId: 1,
         ci: "pass",
         mergeable: true,
+        rules: "enforced",
         labels: [
           "bug",
           "enhancement",
@@ -427,6 +438,22 @@ export class World {
     git("push", "-q", "origin", branch);
     return git("rev-parse", "HEAD");
   }
+  /** Brings master into a branch by hand. On a conflict the branch's own lines stay. */
+  mergeByHand(branch: string): string {
+    const work = mkdtempSync(path.join(this.dir, "hand-"));
+    const git = (...args: string[]) =>
+      execFileSync("git", ["-C", work, ...args], {
+        stdio: ["ignore", "pipe", "ignore"],
+      })
+        .toString()
+        .trim();
+    execFileSync("git", ["clone", "-q", "-b", branch, this.origin, work]);
+    git("config", "user.name", "t");
+    git("config", "user.email", "t@t.invalid");
+    git("merge", "-q", "-X", "ours", "--no-edit", "origin/master");
+    git("push", "-q", "origin", branch);
+    return git("rev-parse", "HEAD");
+  }
   async remote(ref: string): Promise<string> {
     return (
       await exec("git", [
@@ -494,6 +521,7 @@ export class World {
       agent: async (job: AgentJob): Promise<AgentRun> => {
         const workspace = mkdtempSync(path.join(this.dir, "workspace-"));
         if (job.app) this.apps.push(job.start);
+        this.during(job.kind);
         const input = path.join(job.dir, "input");
         await repo.bundle(path.join(input, "repo.bundle"), [
           job.base,

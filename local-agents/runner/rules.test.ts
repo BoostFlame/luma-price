@@ -20,6 +20,10 @@ const good: MergeFacts = {
   checkedCommit: HEAD,
   github: "passed",
   mergedResultTested: false,
+  checksRequired: false,
+  behind: false,
+  strangersThreads: [],
+  approvedBefore: null,
   risk: "low",
   humanLabel: false,
   humanFiles: [],
@@ -49,6 +53,16 @@ describe("the merge rules", () => {
     ["the label for a person", { humanLabel: true }, "needs-human-review"],
     ["a risky file", { humanFiles: ["package.json"] }, "package.json"],
     ["a private finding nobody read", { unseen: 1 }, "luma status"],
+    [
+      "a commit after the approval, when only master was added",
+      { approvedBefore: { commit: "b".repeat(40), onlyMaster: true } },
+      "only today's master was added",
+    ],
+    [
+      "any other commit after the approval",
+      { approvedBefore: { commit: "b".repeat(40), onlyMaster: false } },
+      "has changed since",
+    ],
     ["an open thread", { openThreads: ["T2"] }, "T2"],
     [
       "a criterion QA couldn't test",
@@ -88,6 +102,15 @@ describe("the merge rules", () => {
     [
       "GitHub refused and the merged result wasn't tested",
       { github: "refused" },
+    ],
+    [
+      "GitHub refused its checks and its rules ask for them",
+      { github: "refused", mergedResultTested: true, checksRequired: true },
+    ],
+    ["the branch is behind and the rules forbid that", { behind: true }],
+    [
+      "someone else's thread is open and the rules count it",
+      { strangersThreads: ["https://github.example/1"] },
     ],
     [
       "Code review didn't pass this commit",

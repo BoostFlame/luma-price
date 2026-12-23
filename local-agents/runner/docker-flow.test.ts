@@ -209,7 +209,6 @@ describe.skipIf(process.env.LUMA_DOCKER_TESTS !== "1")(
       const ticket = () => world.store.ticket(7);
       try {
         await box?.prepare();
-        world.changeGh((s) => (s.ci = "refused"));
         world.addIssue(7, {
           body: "- [ ] AC-1 It adds\n- [ ] AC-2 It serves",
           labels: ["feature", "risk:low", "needs-human-review"],
@@ -249,11 +248,49 @@ describe.skipIf(process.env.LUMA_DOCKER_TESTS !== "1")(
         ).toBeGreaterThan(5_000);
 
         world.pushTo("master", { "docs/moved.md": "# Moved\n" });
-        world.command("merge", 7, { commit: ticket()?.data.head });
+        const approved = ticket()?.data.head;
+        world.command("merge", 7, { commit: approved });
         await world.run();
+        // Master is in the branch now, everything ran again, and the owner is asked again.
+        expect(ticket()?.step, ticket()?.note).toBe("merge_approval");
+        const { head } = ticket()!.data;
+        expect(await world.remote(`${head}^1`)).toBe(approved);
+        expect(await world.remote(`${head}:docs/moved.md`)).not.toBe("");
+        expect(ticket()?.data.looked?.qa).toBe(head);
+        expect(ticket()?.data.checked).toBe(head);
+        expect(world.posts(7).at(-1)).toContain(
+          "only today's master was added",
+        );
+
+        // GitHub's rules: its own checks have to run, and a stranger's thread counts.
+        world.changeGh((s) => {
+          s.ci = "refused";
+          s.reviewComments.push({
+            id: 900,
+            pr: 101,
+            body: "Hello",
+            path: "README.md",
+            line: 1,
+            subject_type: "line",
+            user: { login: "stranger" },
+          });
+        });
+        world.command("merge", 7, { commit: head });
+        await world.run();
+        expect(ticket()?.note).toContain("GitHub blocks this merge");
+        world.changeGh((s) => (s.ci = "pass"));
+        world.command("retry", 7);
+        await world.run();
+        expect(ticket()?.note).toContain("Someone else started a thread");
+        world.changeGh((s) => {
+          for (const c of s.reviewComments) c.resolved = true;
+        });
+        world.command("retry", 7);
         await world.run();
         expect(ticket()?.step, ticket()?.note).toBe("merged");
-        expect(ticket()?.data.tested?.head).toBe(ticket()?.data.head);
+        expect(
+          world.gh().actions.filter((a) => a.startsWith("merge:")),
+        ).toEqual([`merge:${head}`]);
         expect(world.gh().merges).toHaveLength(1);
         expect(world.gh().prs).toMatchObject([
           { draft: false, head: "feature/7-add-sum-helper" },

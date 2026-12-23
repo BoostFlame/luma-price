@@ -67,7 +67,12 @@ function graphql({ query, variables: v }) {
         isResolved: !!c.resolved,
         comments: {
           nodes: [
-            { databaseId: c.id, body: c.body, author: { login: c.user.login } },
+            {
+              databaseId: c.id,
+              url: `https://github.example/pull/${c.pr}#discussion_r${c.id}`,
+              body: c.body,
+              author: { login: c.user.login },
+            },
           ],
         },
       }));
@@ -127,6 +132,36 @@ function checkRuns(sha) {
       ];
 }
 
+const isBehind = (sha) => {
+  try {
+    git("merge-base", "--is-ancestor", "master", sha);
+    return false;
+  } catch {
+    return true;
+  }
+};
+/** Refuses a merge the way the "Protect Master" ruleset does on the real repository. */
+function brokenRule(number, sha) {
+  if (state.rules !== "enforced") return null;
+  const says = (why) =>
+    `Repository rule violations found\n\n${why}\n\n (HTTP 405)`;
+  if (isBehind(sha)) return says("The head branch is not up to date");
+  const runs = checkRuns(sha).filter((r) => r.conclusion !== "skipped");
+  if (
+    !CHECKS.every(
+      (name) => runs.find((r) => r.name === name)?.conclusion === "success",
+    )
+  )
+    return says("5 of 5 required status checks have not succeeded");
+  if (
+    state.reviewComments.some(
+      (c) => c.pr === number && !c.in_reply_to_id && !c.resolved,
+    )
+  )
+    return says("A conversation must be resolved before merging");
+  return null;
+}
+
 function pulls(number, part, id) {
   const pr = state.prs.find((p) => p.number === number);
   if (!pr) fail("HTTP 404");
@@ -157,6 +192,15 @@ function pulls(number, part, id) {
     if (input.sha !== headOf(pr))
       fail("gh: Head branch was modified. (HTTP 409)");
     if (pr.draft) fail("gh: Pull Request is still a draft (HTTP 405)");
+    state.actions.push(`merge:${input.sha}`);
+    if (state.masterMovesAtMerge) {
+      state.masterMovesAtMerge = false;
+      const next = ["commit-tree", "master^{tree}", "-p", "master", "-m", "x"];
+      git("update-ref", "refs/heads/master", git(...next));
+    }
+    const broken = state.refuseMerge ?? brokenRule(number, input.sha);
+    save();
+    if (broken) fail(`gh: ${broken}`);
     const tree = git("merge-tree", "--write-tree", "master", input.sha).split(
       "\n",
     )[0];
@@ -200,7 +244,32 @@ const issue = /\/issues\/(\d+)(\/\w+)?/.exec(path);
 const pull = /\/pulls\/(\d+)(?:\/(\w+)(?:\/(\d+)\/replies)?)?/.exec(path);
 if (path === "graphql") graphql(input);
 else if (path === "user") print(owner);
-else if (path.includes("/labels?"))
+else if (path.includes("/rules/branches/master")) {
+  if (state.rules === "private")
+    fail(
+      "gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)",
+    );
+  const strict = {
+    strict_required_status_checks_policy: true,
+    required_status_checks: CHECKS.map((context) => ({
+      context,
+      integration_id: 15368,
+    })),
+  };
+  print(
+    state.rules === "none"
+      ? []
+      : [
+          { type: "deletion" },
+          { type: "non_fast_forward" },
+          {
+            type: "pull_request",
+            parameters: { required_review_thread_resolution: true },
+          },
+          { type: "required_status_checks", parameters: strict },
+        ],
+  );
+} else if (path.includes("/labels?"))
   print(state.labels.map((name) => ({ name })));
 else if (path.includes("/check-runs?"))
   print({ check_runs: checkRuns(/commits\/(\w+)/.exec(path)[1]) });
