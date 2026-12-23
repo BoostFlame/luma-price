@@ -95,6 +95,7 @@ async function start(args: string[]): Promise<void> {
   process.on("SIGINT", off);
   process.on("SIGTERM", off);
   try {
+    await repo.tidy();
     log.say(null, "Getting Docker ready");
     await box.prepare();
     const worker = new Worker({

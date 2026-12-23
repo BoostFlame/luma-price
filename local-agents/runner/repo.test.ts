@@ -1,9 +1,15 @@
 // @vitest-environment node
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { Refused, Repo } from "./repo.ts";
 
@@ -64,6 +70,20 @@ beforeEach(async () => {
     path.join(dir, "work"),
     path.join(dir, "origin.git"),
   ]);
+  // The stand-ins for GitHub and the agent do no housekeeping either, which could still be
+  // running while the folder is removed.
+  for (const [folder, name] of [
+    ["work", "maintenance.auto"],
+    ["origin.git", "maintenance.auto"],
+    ["origin.git", "receive.autogc"],
+  ] as const)
+    execFileSync("git", [
+      "-C",
+      path.join(dir, folder),
+      "config",
+      name,
+      "false",
+    ]);
   repo = new Repo(dir, path.join(dir, "origin.git"), "gh");
   await repo.init();
   await repo.fetchMaster();
@@ -165,4 +185,26 @@ it("finds commits that don't start from the ticket's code", async () => {
   expect(await repo.commitProblems(base, head, 7)).toEqual([
     expect.stringContaining("don't build on"),
   ]);
+});
+
+it("leaves no git process working after a command has ended", async () => {
+  const trace = path.join(dir, "trace");
+  vi.stubEnv("GIT_TRACE", trace);
+  try {
+    await repo.fetchMaster();
+    const first = commit("feat(#7): one", { "a.ts": "1" });
+    await hand();
+    await repo.push(7, BRANCH, first, false);
+    await repo.fetchBranch(BRANCH);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+  const started = readFileSync(trace, "utf8");
+  expect(started).toContain("fetch");
+  expect(started).not.toMatch(/git (maintenance|gc)/);
+});
+
+it("cleans up its own repository when asked, and waits for it", async () => {
+  await repo.tidy();
+  expect(await repo.fetchMaster()).toBe(base);
 });

@@ -46,6 +46,9 @@ export class Repo {
         "-c",
         "core.quotePath=false",
       ],
+      // Otherwise git starts its housekeeping in the background, and that goes on after the
+      // command has ended and gets in the way of the next one. tidy() does it instead.
+      ...["-c", "maintenance.auto=false", "-c", "gc.auto=0"],
       ...(network
         ? ["-c", `credential.helper=!'${this.gh}' auth git-credential`]
         : []),
@@ -78,6 +81,22 @@ export class Repo {
   async init(): Promise<void> {
     if (!existsSync(this.dir))
       await must("git", ["init", "-q", "--bare", this.dir]);
+  }
+  /** Git's own housekeeping, when there is enough to do. Waits until it is finished. */
+  async tidy(): Promise<void> {
+    await must(
+      "git",
+      this.args([
+        "-c",
+        "gc.auto=6700",
+        "-c",
+        "gc.autoDetach=false",
+        "gc",
+        "--auto",
+        "--quiet",
+      ]),
+      { env: this.env(), timeoutMs: 10 * 60_000 },
+    );
   }
   async fetchMaster(): Promise<string> {
     await this.network(
