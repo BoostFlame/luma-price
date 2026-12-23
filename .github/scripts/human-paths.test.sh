@@ -21,8 +21,9 @@ check 0 "src/proxy.ts" "$real" $'src/proxy.ts\r'
 check 0 "supabase/rollbacks/20261222120000_profiles_and_roles.sql" "$real" $'src/lib/money.ts\nsupabase/rollbacks/20261222120000_profiles_and_roles.sql'
 check 0 "src/lib/roles.ts" "$real" $'src/lib/roles.ts\nmessages/es.json'
 check 0 "scripts/first-admin.mjs" "$real" "scripts/first-admin.mjs"
+check 0 $'local-agents/merge.md\nlocal-agents/schemas/merge.json' "$real" $'src/lib/money.ts\nlocal-agents/merge.md\nlocal-agents/schemas/merge.json'
 # A folder pattern doesn't match a file that only starts with the same name.
-check 1 "" "$real" $'src/lib/supabase-helpers.ts\nsupabase/migrations-notes.md\nsupabase/rollbacks-notes.md\n.githubignore'
+check 1 "" "$real" $'src/lib/supabase-helpers.ts\nsupabase/migrations-notes.md\nsupabase/rollbacks-notes.md\n.githubignore\nlocal-agents-notes.md\ndocs/workflow/local-agents.md'
 # An exact file pattern doesn't match a longer name or the same name in another folder.
 check 1 "" "$real" $'src/lib/env.test.ts\nsrc/lib/roles.test.ts\nscripts/first-admin.test.ts\ndocs/CLAUDE.md\npackage.json.bak'
 # Too many files to list always needs a person.
