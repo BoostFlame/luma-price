@@ -40,6 +40,7 @@ export default defineConfig({
       "src/**/*.test.{ts,tsx}",
       "messages/**/*.test.ts",
       "scripts/**/*.test.ts",
+      "local-agents/**/*.test.ts",
     ],
     env: supabaseEnvFromFile(),
   },

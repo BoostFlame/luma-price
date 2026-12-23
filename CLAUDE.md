@@ -97,6 +97,7 @@ Package manager: pnpm (Node 22).
 - `pnpm build`, then `pnpm start`: production build served on port 3000.
 - `pnpm test:e2e`: Playwright (mobile + desktop) against `pnpm start`; needs `pnpm build` first. Set `PLAYWRIGHT_BASE_URL` to test a running app instead.
 - `pnpm db:start`, `pnpm db:migrate`, `pnpm db:types`: start the local Supabase (needs Docker), apply new migrations, regenerate the DB types.
+- `local-agents/luma`: the local agents' runner (`docs/workflow/local-agents.md`). Agents never start it.
 - `pnpm check:bundle`: after a build, fails if the service-role key reached a browser file.
 
 CI (`.github/workflows/ci.yml`, workflow name `CI`) runs the required checks `lint`, `typecheck`, `unit`, `e2e`, `build`. Don't rename them.

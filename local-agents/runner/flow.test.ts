@@ -1,0 +1,169 @@
+// @vitest-environment node
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import {
+  plan,
+  questions,
+  writesCode,
+  writesTests,
+  World,
+} from "./testing/world.ts";
+
+vi.setConfig({ testTimeout: 180_000 });
+let w: World;
+beforeEach(() => {
+  w = new World();
+});
+afterEach(() => w.remove());
+const step = (issue = 7) => w.store.ticket(issue)?.step;
+
+describe("a ticket from ready to draft PR", () => {
+  it("plans, writes failing tests, builds, checks and opens a draft PR", async () => {
+    w.addIssue(7);
+    w.turns({ answer: plan() }, writesTests, writesCode());
+    await w.run();
+
+    expect(step()).toBe("pr_open");
+    expect(w.checkRuns).toEqual(["unit", "lint,typecheck,build,unit,e2e"]);
+    expect(w.gh().prs).toMatchObject([
+      { head: "feature/7-add-sum-helper", draft: true, title: "feat: add sum" },
+    ]);
+    expect(w.gh().prs[0]?.body).toContain("Closes #7");
+    expect(await w.remote("feature/7-add-sum-helper")).toBe(
+      w.store.ticket(7)?.data.head,
+    );
+    expect(w.posts(7)[0]).toMatch(
+      /^# Plan v1[\s\S]*## 1\. In short[\s\S]*## 9\. Not included/,
+    );
+    // A comment is posted at the start of a round, so the last one goes out in the next.
+    await w.run();
+    expect(w.posts(7).at(-1)).toContain("Draft PR: https://");
+  });
+});
+
+describe("the queue", () => {
+  it("handles the same ready label once", async () => {
+    w.addIssue(7);
+    w.turns({ answer: questions("Who can see it?") });
+    await w.run();
+    await w.run();
+    w.restart();
+    await w.run();
+    expect(w.calls()).toHaveLength(1);
+    expect(w.posts(7)).toHaveLength(1);
+  });
+
+  it.each(["someone-else", "helper[bot]"])(
+    "ignores a ready label added by %s",
+    async (by) => {
+      w.addIssue(7, { by });
+      await w.run();
+      expect(w.store.tickets()).toEqual([]);
+      expect(w.calls()).toEqual([]);
+    },
+  );
+
+  it("starts with the oldest ready ticket, and takes the next while the first waits", async () => {
+    w.addIssue(8, { at: "2026-12-23T11:00:00Z" });
+    w.addIssue(7, { at: "2026-12-23T09:00:00Z" });
+    w.turns(
+      { answer: questions("Who can see it?") },
+      { answer: plan() },
+      writesTests,
+      writesCode(8),
+    );
+    await w.run();
+    expect(w.calls()[0]?.prompt).toContain("(<issue>): 7");
+    expect(step(7)).toBe("answers");
+    expect(step(8)).toBe("pr_open");
+  });
+
+  it("finishes the ticket in progress before going back to one that was answered", async () => {
+    w.addIssue(7);
+    w.addIssue(8);
+    w.turns(
+      { answer: questions("Who can see it?") },
+      { answer: plan() },
+      writesTests,
+    );
+    await w.run();
+    // Ticket 8 is in the middle of its build when the answer for 7 comes in.
+    w.store.setMeta("current", "8");
+    w.store.move(w.store.ticket(8)!, "build");
+    w.command("answer", 7, { text: "OK to all" });
+    w.worker.handleEvents();
+    expect(step(7)).toBe("architect");
+    expect(w.worker.pick()?.issue).toBe(8);
+  });
+
+  it("keeps comments for later while GitHub can't be reached", async () => {
+    w.addIssue(7);
+    w.turns({ answer: questions("Who can see it?") });
+    await w.run();
+    w.command("answer", 7, { text: "1: everyone" });
+    w.changeGh((s) => (s.down = true));
+    await w.worker.tick();
+    expect(w.store.unsent()).toHaveLength(1);
+    w.changeGh((s) => (s.down = false));
+    await w.worker.sendPosts();
+    expect(w.store.unsent()).toHaveLength(0);
+    expect(w.posts(7).at(-1)).toContain("Answer: everyone");
+  });
+});
+
+describe("the Claude plan limit", () => {
+  it("pauses until the reset, also after a restart, then goes on", async () => {
+    w.addIssue(7);
+    const reset = Math.floor(Date.now() / 1000) + 7200;
+    w.turns({ limit: reset }, { answer: plan() }, writesTests, writesCode());
+    await w.run();
+    expect(step()).toBe("architect");
+    expect(w.store.timer("limit")?.due).toBe(reset * 1000 + 60_000);
+
+    w.restart();
+    await w.run();
+    expect(w.calls()).toHaveLength(1);
+
+    w.clock = reset * 1000 + 61_000;
+    await w.run();
+    expect(step()).toBe("pr_open");
+  });
+
+  it("stops when Claude says paid credits are on, keeping the finished answer", async () => {
+    w.addIssue(7);
+    w.turns({ answer: plan(), credits: true });
+    await w.run();
+    expect(w.store.latestPlan(7)?.version).toBe(1);
+    expect(w.store.meta("paused")).toContain("usage credits");
+    expect(w.calls()).toHaveLength(1);
+  });
+});
+
+describe("commands", () => {
+  it("pause and resume", async () => {
+    w.command("pause", null);
+    w.addIssue(7);
+    w.turns({ answer: questions("Who?") });
+    await w.run();
+    expect(w.calls()).toEqual([]);
+    w.command("resume", null);
+    await w.run();
+    expect(step()).toBe("answers");
+  });
+
+  it("stop ends a ticket until ready is added again", async () => {
+    w.addIssue(7);
+    w.turns({ answer: questions("Who?") });
+    await w.run();
+    w.command("stop", 7);
+    await w.run();
+    expect(step()).toBe("stopped");
+    w.changeGh((s) => w.label(s, 7, "ready"));
+    w.turns({ answer: questions("Who, again?") });
+    await w.run();
+    expect(step()).toBe("answers");
+    expect(w.store.openQuestions(7).map((q) => q.question)).toEqual([
+      "Who, again?",
+    ]);
+  });
+});

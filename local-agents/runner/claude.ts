@@ -1,0 +1,196 @@
+import { AGENTS } from "./config.ts";
+
+export type AgentKind = "architect" | "tests" | "build";
+
+export type AgentOutcome = {
+  result:
+    | { kind: "answer"; answer: unknown }
+    | { kind: "limit"; until: number | null; reason: string }
+    | { kind: "sign_in"; reason: string }
+    | { kind: "failed"; reason: string };
+  /** Claude said the account can go on to paid usage credits. */
+  creditsOn: boolean;
+};
+
+const READ_TOOLS = [
+  "Read",
+  "Glob",
+  "Grep",
+  "Bash(git log:*)",
+  "Bash(git show:*)",
+  "Bash(git diff:*)",
+  "Bash(git status:*)",
+];
+const CODE_TOOLS = [
+  "Edit",
+  "Write",
+  ...[
+    "pnpm add",
+    "pnpm remove",
+    "pnpm lint",
+    "pnpm format",
+    "pnpm typecheck",
+    "pnpm test",
+    "pnpm build",
+    "pnpm check:bundle",
+    "pnpm test:e2e",
+    "pnpm exec playwright screenshot",
+    "bash .claude/skills/branch-and-commit/scripts/branch-name.sh",
+    "bash .claude/skills/branch-and-commit/scripts/verify-commits.sh",
+    "git add",
+    "git restore --staged",
+    "git reset --soft",
+    "git rm -r public/designs/",
+    "git commit",
+    "ls",
+    "mkdir",
+  ].map((command) => `Bash(${command}:*)`),
+];
+
+/** What `claude` is started with. The project's own settings and hooks are never loaded. */
+export function claudeArgs(kind: AgentKind, schema: string): string[] {
+  const agent = kind === "architect" ? AGENTS.architect : AGENTS.developer;
+  const allowed =
+    kind === "architect" ? READ_TOOLS : [...READ_TOOLS, ...CODE_TOOLS];
+  return [
+    "-p",
+    ...["--output-format", "stream-json", "--verbose"],
+    ...["--json-schema", schema],
+    ...["--model", agent.model],
+    ...["--permission-mode", "dontAsk"],
+    ...["--setting-sources", "user"],
+    "--strict-mcp-config",
+    "--no-session-persistence",
+    ...["--append-system-prompt-file", "/input/system.md"],
+    ...[
+      "--tools",
+      kind === "architect"
+        ? "Read,Glob,Grep,Bash"
+        : "Read,Glob,Grep,Bash,Edit,Write",
+    ],
+    ...["--allowedTools", allowed.join(",")],
+    ...[
+      "--disallowedTools",
+      "Bash(git push:*),Edit(.github/workflows/**),Write(.github/workflows/**)",
+    ],
+  ];
+}
+
+type Message = {
+  type?: string;
+  is_error?: boolean;
+  result?: string;
+  subtype?: string;
+  structured_output?: unknown;
+  error?: string;
+  rate_limit_info?: {
+    status?: string;
+    resetsAt?: number;
+    errorCode?: string;
+    overageEnabled?: boolean;
+    isUsingOverage?: boolean;
+  };
+};
+
+const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+
+/** Reads "resets 3:45pm" or "resets Mon 12:00am". The container's clock is set to UTC. */
+export function resetTime(text: string, now: number): number | null {
+  const found =
+    /resets\s+(?:(sun|mon|tue|wed|thu|fri|sat)[a-z]*\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)/i.exec(
+      text,
+    );
+  if (!found) return null;
+  const [, day, hour, minute, half] = found;
+  const at = new Date(now);
+  at.setUTCHours(
+    (Number(hour) % 12) + (half?.toLowerCase() === "pm" ? 12 : 0),
+    Number(minute ?? 0),
+    0,
+    0,
+  );
+  if (day)
+    at.setUTCDate(
+      at.getUTCDate() +
+        ((DAYS.indexOf(day.toLowerCase()) - at.getUTCDay() + 7) % 7),
+    );
+  while (at.getTime() <= now) at.setUTCDate(at.getUTCDate() + (day ? 7 : 1));
+  return at.getTime();
+}
+
+/** Turns what `claude` printed into one outcome. */
+export function readClaude(
+  stdout: string,
+  exitCode: number,
+  stderr: string,
+  now: number,
+): AgentOutcome {
+  const messages = stdout.split("\n").flatMap((line): Message[] => {
+    try {
+      return line.trim().startsWith("{") ? [JSON.parse(line) as Message] : [];
+    } catch {
+      return [];
+    }
+  });
+  const limits = messages.flatMap((m) =>
+    m.type === "rate_limit_event" && m.rate_limit_info
+      ? [m.rate_limit_info]
+      : [],
+  );
+  const creditsOn = limits.some(
+    (l) =>
+      l.isUsingOverage || (l.status === "allowed_warning" && l.overageEnabled),
+  );
+  // The last result that carries an answer: background work can add another result after it.
+  const results = messages.filter((m) => m.type === "result");
+  const last =
+    results.findLast((m) => m.structured_output !== undefined && !m.is_error) ??
+    results.at(-1);
+  const done = (result: AgentOutcome["result"]): AgentOutcome => ({
+    result,
+    creditsOn,
+  });
+
+  if (last && !last.is_error && last.structured_output !== undefined)
+    return done({ kind: "answer", answer: last.structured_output });
+
+  const text = [last?.result ?? "", stderr].join("\n").trim();
+  const rejected = limits.findLast((l) => l.status === "rejected");
+  if (
+    rejected ||
+    /hit your .{0,40}limit|usage limit|credits required/i.test(text)
+  ) {
+    const until = rejected?.resetsAt
+      ? rejected.resetsAt * 1000
+      : resetTime(text, now);
+    return done({
+      kind: "limit",
+      until: until && until > now ? until : null,
+      reason: text.split("\n")[0] || "Claude usage limit reached",
+    });
+  }
+  const signIn = messages.some(
+    (m) =>
+      m.error === "authentication_failed" ||
+      m.error === "oauth_org_not_allowed",
+  );
+  if (
+    signIn ||
+    /not logged in|invalid (api key|bearer token)|authentication_error|oauth token/i.test(
+      text,
+    )
+  )
+    return done({
+      kind: "sign_in",
+      reason: "Claude refused the sign-in token",
+    });
+  if (last && !last.is_error)
+    return done({
+      kind: "failed",
+      reason: "The agent finished without giving its answer",
+    });
+  return done({
+    kind: "failed",
+    reason: text.slice(-500) || `claude stopped with code ${exitCode}`,
+  });
+}
