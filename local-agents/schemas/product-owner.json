@@ -1,0 +1,99 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["decisions", "summary"],
+  "properties": {
+    "decisions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "finding_ids",
+          "answer",
+          "reason",
+          "thread_reply",
+          "urgent",
+          "urgent_reason",
+          "duplicate_of",
+          "ticket"
+        ],
+        "properties": {
+          "finding_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1
+          },
+          "answer": {
+            "enum": ["belongs_here", "duplicate", "new_ticket", "not_a_problem"]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "thread_reply": {
+            "type": "string",
+            "minLength": 1
+          },
+          "urgent": {
+            "type": "boolean"
+          },
+          "urgent_reason": {
+            "type": ["string", "null"]
+          },
+          "duplicate_of": {
+            "type": ["integer", "null"],
+            "minimum": 1
+          },
+          "ticket": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "required": [
+              "title",
+              "type",
+              "risk",
+              "risk_reason",
+              "spec",
+              "design",
+              "body"
+            ],
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1
+              },
+              "type": {
+                "enum": ["bug", "enhancement", "feature"]
+              },
+              "risk": {
+                "enum": ["low", "medium", "high"]
+              },
+              "risk_reason": {
+                "type": "string",
+                "minLength": 1
+              },
+              "spec": {
+                "type": ["string", "null"]
+              },
+              "design": {
+                "type": "boolean"
+              },
+              "body": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      },
+      "minItems": 1
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}
