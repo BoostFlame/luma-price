@@ -59,10 +59,16 @@ export type DeveloperAnswer = {
 export class TextChanged extends Error {
   readonly text: string;
   readonly byOwner: boolean;
-  constructor(text: string, byOwner: boolean) {
+  readonly issue: Pick<Issue, "title" | "body">;
+  constructor(
+    text: string,
+    byOwner: boolean,
+    issue: Pick<Issue, "title" | "body">,
+  ) {
     super("The ticket's text isn't approved");
     this.text = text;
     this.byOwner = byOwner;
+    this.issue = issue;
   }
 }
 
@@ -146,7 +152,7 @@ export class AgentSteps {
     ]);
     const text = textOf(issue);
     if (store.meta(`text:${ticket.issue}`) !== text)
-      throw new TextChanged(text, issue.byOwner);
+      throw new TextChanged(text, issue.byOwner, issue);
     store.setMeta(
       `others:${ticket.issue}`,
       String(comments.filter((c) => !c.trusted).length),
@@ -231,6 +237,7 @@ export class AgentSteps {
         signal,
       });
       this.c.at?.("agent finished");
+      if (run.used) store.addUsage(ticket.issue, agentName(kind), run.used);
       if (run.result.kind === "limit")
         throw new Paused(run.result.reason, run.result.until, false);
       if (run.result.kind === "sign_in")

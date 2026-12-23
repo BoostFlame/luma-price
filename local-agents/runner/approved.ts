@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, renameSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, symlinkSync } from "node:fs";
 import path from "node:path";
 
 import { must, ToolError } from "./exec.ts";
@@ -15,7 +15,7 @@ export async function approvedCode(repo: Repo, home: string): Promise<string> {
       "The runner isn't on master yet, so there is no approved version to run. Merge its PR first",
     );
   const folder = path.join(home, "approved", commit);
-  if (existsSync(folder)) return folder;
+  if (existsSync(folder)) return pointTo(folder);
   // Made under another name first: a half-finished copy is never mistaken for a good one.
   const unfinished = `${folder}.${process.pid}`;
   mkdirSync(unfinished, { recursive: true });
@@ -32,5 +32,14 @@ export async function approvedCode(repo: Repo, home: string): Promise<string> {
     timeoutMs: 10 * 60_000,
   });
   renameSync(unfinished, folder);
+  return pointTo(folder);
+}
+
+/** `approved/current` is what macOS starts at login. It always points to the newest copy. */
+function pointTo(folder: string): string {
+  const link = path.join(path.dirname(folder), "current");
+  const made = `${link}.${process.pid}`;
+  symlinkSync(path.basename(folder), made);
+  renameSync(made, link);
   return folder;
 }

@@ -188,7 +188,11 @@ export class Steps extends ReviewSteps {
       return refuse("The plan is too long for one comment. Shorten it.");
     const how = `\n\n**To approve this version**, run \`luma approve ${ticket.issue} ${next}\` on the MacBook. To change it, run \`luma changes ${ticket.issue} "what to change"\`. Nothing is built until this version is approved.`;
     store.transaction(() => {
-      store.addPlan(ticket.issue, plan.risk.level, JSON.stringify(plan));
+      store.addPlan(
+        ticket.issue,
+        plan.risk.level,
+        JSON.stringify({ ...plan, note }),
+      );
       store.post(
         `${ticket.issue}:plan:${next}`,
         ticket.issue,

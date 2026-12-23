@@ -110,6 +110,8 @@ export type TicketData = {
   tested?: { master: string; head: string };
   /** The exact ticket text the project owner has to read before work goes on. */
   textToAccept?: string;
+  /** That text itself, so the project owner can read exactly what its code stands for. */
+  textToRead?: { title: string; body: string };
   /** The merge of master that is being pushed, so a restart knows it as the runner's own. */
   adding?: { head: string; commit: string; master: string };
   /** Master was added before the reviewers looked, so the round doesn't go up. */
@@ -217,6 +219,9 @@ create table if not exists runs (
 create table if not exists outbox (
   key text primary key, issue integer not null, body text not null, created_at text not null, sent_at text,
   kind text not null default 'comment', extra text not null default '{}');
+create table if not exists usage (
+  issue integer not null, agent text not null, tokens integer not null, ms integer not null, at text not null);
+create table if not exists told (key text primary key, at text not null);
 `;
 
 type Row = Record<string, SQLInputValue>;
@@ -332,6 +337,9 @@ export class Store {
       result,
       id,
     );
+  }
+  hasEvent(key: string): boolean {
+    return !!this.get("select 1 as yes from events where key = ?", key);
   }
   eventResult(key: string): string | null {
     return (this.get("select result from events where key = ?", key)?.result ??
@@ -494,6 +502,17 @@ export class Store {
         }
       : null;
   }
+  /** Every version, newest first. */
+  plans(issue: number): { version: number; body: string; at: string }[] {
+    return this.all(
+      "select version, body, created_at from plans where issue = ? order by version desc",
+      issue,
+    ).map((row) => ({
+      version: Number(row.version),
+      body: String(row.body),
+      at: String(row.created_at),
+    }));
+  }
   approve(issue: number, version: number) {
     this.run(
       "insert or ignore into approvals values (?, ?, ?)",
@@ -580,10 +599,48 @@ export class Store {
       }))
       .filter((row) => row.thread.private || row.thread.urgent !== null);
   }
-  markSeen(issue: number): number {
-    const count = this.urgent().filter((row) => row.issue === issue).length;
-    this.run("update threads set urgent_seen = 1 where issue = ?", issue);
-    return count;
+  /** Marks all of a ticket's urgent findings, or only the ones that were shown. */
+  markSeen(issue: number, ids?: string[]): number {
+    const seen = this.urgent().filter(
+      (row) => row.issue === issue && (!ids || ids.includes(row.thread.id)),
+    );
+    for (const { thread } of seen)
+      this.run(
+        "update threads set urgent_seen = 1 where issue = ? and number = ?",
+        issue,
+        Number(thread.id.slice(1)),
+      );
+    return seen.length;
+  }
+
+  /** What an agent's run took from the Claude plan. */
+  addUsage(issue: number, agent: string, used: { tokens: number; ms: number }) {
+    this.run(
+      "insert into usage values (?, ?, ?, ?, ?)",
+      issue,
+      agent,
+      used.tokens,
+      used.ms,
+      this.stamp(),
+    );
+  }
+  usage(issue: number): { agent: string; tokens: number; ms: number }[] {
+    return this.all(
+      "select agent, sum(tokens) as tokens, sum(ms) as ms from usage where issue = ? group by agent order by min(rowid)",
+      issue,
+    ).map((row) => ({
+      agent: String(row.agent),
+      tokens: Number(row.tokens),
+      ms: Number(row.ms),
+    }));
+  }
+
+  /** True the first time only, also after a restart. */
+  tellOnce(key: string): boolean {
+    return (
+      this.run("insert or ignore into told values (?, ?)", key, this.stamp()) >
+      0
+    );
   }
 
   /** `part` tells apart the runs of one step, such as two reviewers at the same time. */
