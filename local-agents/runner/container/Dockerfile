@@ -7,14 +7,18 @@ ARG PNPM_VERSION=10.28.0
 # Must match @playwright/test in pnpm-lock.yaml, or the browser tests can't find Chromium.
 ARG PLAYWRIGHT_VERSION=1.66.1
 
+# The browser QA uses. It drives the same Chromium.
+ARG BROWSER_TOOLS_VERSION=0.0.88
+
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/browsers
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates git postgresql-client procps ripgrep \
-  && npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" "pnpm@${PNPM_VERSION}" "playwright@${PLAYWRIGHT_VERSION}" \
+  && npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" "pnpm@${PNPM_VERSION}" "playwright@${PLAYWRIGHT_VERSION}" "@playwright/mcp@${BROWSER_TOOLS_VERSION}" \
   && playwright install --with-deps chromium \
+  && ln -s /opt/browsers/chromium-*/chrome-linux*/chrome /opt/browsers/chrome \
   && rm -rf /var/lib/apt/lists/* /root/.npm
 
-COPY gateway.mjs load.sh export.sh /opt/luma/
+COPY gateway.mjs load.sh export.sh audit.sh with-app.sh browser.json /opt/luma/
 COPY docker-psql.sh /opt/luma/db-only/docker
 RUN chmod 755 /opt/luma/*.sh /opt/luma/db-only/docker \
   && mkdir -p /workspace /store /output && chown node:node /workspace /store /output

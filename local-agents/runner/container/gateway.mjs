@@ -1,6 +1,7 @@
 // The only way out of the agents' network. It passes two things and refuses the rest:
 //   /claude/v1/messages  to Claude. The sign-in token is added here, so no agent ever has it.
-//   /npm/...             downloads from the npm registry. Nothing can be published.
+//   /npm/...             downloads from the npm registry, and its check for known holes in
+//                        packages (pnpm audit). Nothing can be published.
 import { createServer } from "node:http";
 import { Readable } from "node:stream";
 
@@ -8,6 +9,8 @@ const CLAUDE = process.env.CLAUDE_UPSTREAM ?? "https://api.anthropic.com";
 const NPM = "https://registry.npmjs.org";
 const token = process.env.CLAUDE_TOKEN ?? "";
 const CLAUDE_PATHS = new Set(["/v1/messages", "/v1/messages/count_tokens"]);
+const AUDIT =
+  /^\/npm\/-\/npm\/v1\/security\/(audits(\/quick)?|advisories\/bulk)$/;
 const DROP = new Set([
   "host",
   "connection",
@@ -33,7 +36,9 @@ function route(request) {
   }
   if (
     url.pathname.startsWith("/npm/") &&
-    (request.method === "GET" || request.method === "HEAD")
+    (request.method === "GET" ||
+      request.method === "HEAD" ||
+      (request.method === "POST" && AUDIT.test(url.pathname)))
   )
     return {
       target: `${NPM}${url.pathname.slice("/npm".length)}`,
