@@ -2,7 +2,7 @@
 
 The agents that build LumaPrice are moving from GitHub Actions to the project owner's MacBook. This page explains how the local version works and what the project owner does.
 
-> **Status (December 23, 2026): being built.** The instructions in [`local-agents/`](../../local-agents/) are written. The runner is built: once the project owner turns it on ([how](#run-it)), it takes a ticket from `ready` to **merged**, and asks when a person has to decide. It hasn't worked on a real ticket yet. The designer and the dashboard are not built yet. The GitHub agents are **paused** with the `AGENTS_PAUSED` switch. Their files stay in the repo ([how they work](agent-pipeline.md), [how to pause or resume](agent-pipeline.md#pause-all-agents)). Don't resume them while the local ones run: both would act on the same PRs.
+> **Status (December 23, 2026): being built.** The instructions in [`local-agents/`](../../local-agents/) are written. The runner is built: once the project owner turns it on ([how](#run-it)), it takes a ticket from `ready` to **merged**, and asks when a person has to decide, on a [private dashboard](#the-dashboard). It hasn't worked on a real ticket yet. The designer and access from a phone are not built yet. The GitHub agents are **paused** with the `AGENTS_PAUSED` switch. Their files stay in the repo ([how they work](agent-pipeline.md), [how to pause or resume](agent-pipeline.md#pause-all-agents)). Don't resume them while the local ones run: both would act on the same PRs.
 
 Approved plan: https://claude.ai/artifact/TEsDWoBpQPKm31KgnAh2MA
 
@@ -11,7 +11,7 @@ Approved plan: https://claude.ai/artifact/TEsDWoBpQPKm31KgnAh2MA
 - **Agents** think, write code and report. Each one starts fresh and reads the ticket, the plan and the code itself. They have no GitHub access: they can't push, comment, label or merge.
 - **The runner** is a plain program with no AI. It starts each agent, checks its answer, runs the tests itself, posts on GitHub, counts rounds and decides what's next.
 - **GitHub** keeps the tickets, the pull requests (PRs) and one last test run before each merge.
-- **The project owner** decides on a private dashboard (until it exists, with the [commands below](#commands)): marking a ticket `ready`, answering questions, approving designs and high-risk plans, and approving merges that need it.
+- **The project owner** decides on a [private dashboard](#the-dashboard), or with the [commands](#commands): marking a ticket `ready`, answering questions, approving designs and high-risk plans, and approving merges that need it.
 
 ## The path of a ticket
 
@@ -94,7 +94,7 @@ A serious security hole or a risk of losing data gets no public ticket. It stays
 - the merge agent has no doubt, and QA could test every criterion;
 - no private finding waits to be read.
 
-**Otherwise the project owner approves** (`luma merge`), and the runner then merges that exact commit. The ticket shows why they are asked, what changes in the app and, for an open finding, both sides. If the code changes after the approval, it no longer counts. The merge agent can add a reason to ask, but never remove one.
+**Otherwise the project owner approves** (on the dashboard or with `luma merge`), and the runner then merges that exact commit. The ticket shows why they are asked, what changes in the app and, for an open finding, both sides. If the code changes after the approval, it no longer counts. The merge agent can add a reason to ask, but never remove one.
 
 ### GitHub's rules on `master`
 
@@ -146,12 +146,45 @@ Press Ctrl+C to stop. Nothing is lost: progress is saved after every step, and t
 
 The runner always uses the code on `master`, whatever the project folder has checked out. There is one exception, for building the runner itself: `start --development-use-this-unapproved-folder`. Don't use it for real tickets.
 
+### Start with the Mac
+
+`local-agents/luma login on` starts the runner and the dashboard now, and again each time you sign in to the Mac. If one of them breaks, macOS starts it again after a minute. `local-agents/luma login off` stops both and undoes it. Progress is kept.
+
+- Before `login on`, stop a runner that is on in a window.
+- Set Docker Desktop to start at login too (its Settings > General). Until it is ready, the runner tries again every minute.
+- Both use the approved code on `master`. After a merge that changes them, run `login on` again to get the new version.
+- It adds two files to `Library/LaunchAgents` in your home folder, with names that start with `com.lumaprice.agents`. They hold no key.
+
+### The dashboard
+
+A private web page on the MacBook. Start it with `local-agents/luma dashboard` and leave the window open, or [start it with the Mac](#start-with-the-mac). Then open it with `local-agents/luma open`, which signs you in. The browser stays signed in for 30 days.
+
+| Part | What is there |
+|---|---|
+| Needs you | Urgent and private findings first, then questions, plans, merges and problems, each with its buttons |
+| Working now | The ticket, what is happening, its round and the latest steps |
+| Queue, Done | What comes next, and merged tickets with their rounds, time and tokens. Text that Claude had already read isn't counted, so the numbers are for comparing tickets, not exact plan usage |
+| A ticket's page | Every version of the plan, findings with both sides, answers, QA's screenshots, and Stop |
+
+![The dashboard on a phone](../designs/104/screens/home-phone-light.png)
+
+- **Every button does the same as its command**, and the runner applies the same rules. If the runner is off, what you decide is saved until it is on.
+- **An approval counts only for what the page showed**: that plan version, or that commit. If the ticket changed since you opened the page, nothing happens and it tells you.
+- The page updates by itself, but never while you are writing.
+- **Notifications** appear on the Mac, once for each thing: when something needs you, a ticket is merged, or the runner is stuck for 3 minutes. They name only the ticket's number. They come from the dashboard, so it has to be on. If you see none, allow **Script Editor** in System Settings > Notifications.
+
+**Who can open it.** Only programs on this Mac can connect, and only a signed-in browser sees or does anything. The passcode is in `dashboard.key`, in the [runner's folder](#where-things-are): only your Mac user can read it. To sign every browser out, delete that file and start the dashboard again.
+
+Other websites can't read the page or press its buttons. Text from tickets and agents is shown as plain text: it can't run, and hidden characters are made visible, such as `[U+200B]`. Keys are taken out.
+
 ### Commands
 
 Write `local-agents/luma` before each one.
 
 | Command | What it does |
 |---|---|
+| `dashboard`, `open` | Keeps the [dashboard](#the-dashboard) on, and opens it in the browser |
+| `login on`, `login off` | [Starts both with the Mac](#start-with-the-mac), and undoes it |
 | `status` | Shows what is running and what waits for you |
 | `answer 17 "1: only Admins"` | Answers the architect's questions on ticket 17. `"OK to all"` accepts every recommendation. A comment on the ticket from the project owner's account works too |
 | `approve 17 2` | Approves Plan v2 of ticket 17. An older version is refused |
@@ -175,7 +208,7 @@ Open tickets with the `ready` label, only when the project owner's account added
 | "usage credits are on" | Turn them off (step 1 above), then `resume` |
 | "Claude refused the sign-in token" | Create a new token (step 2 above), then `resume` |
 | "Stopped: the project owner needs to look", on the ticket | Read the reason there. Then `retry` or `changes` |
-| "Docker isn't running" | Open Docker Desktop and start again |
+| "Docker isn't running" | Open Docker Desktop and start again. With `login on`, the runner starts by itself |
 
 An agent gets 3 tries for a step before the runner asks. If Docker, GitHub or the test database fails, the runner tries again after 5 minutes, 3 times at most.
 
@@ -184,8 +217,10 @@ An agent gets 3 tries for a step before the runner asks. If Docker, GitHub or th
 Everything is in the folder `.luma-agents` in the Mac's home folder, outside the project:
 
 - `logs/runner.log`: what happened, in plain sentences.
-- `runs/`: for each step, what the agent got and the full output of the agent and the checks. QA's screenshots are in the `screens` folder of its run; GitHub gets only their names.
+- `runs/`: for each step, what the agent got and the full output of the agent and the checks. QA's screenshots are in the `screens` folder of its run and on the dashboard; GitHub gets only their names.
 - `scans/`: the security scanners' reports.
+- `logs/login.log`: errors when macOS starts the runner or the dashboard.
+- `dashboard.key`: the dashboard's passcode. Keep it private.
 - `state.db`: tickets, plans, approvals and comments still to post. **Don't delete it**: it is the runner's memory.
 - `approved/`: copies of the approved code. Old ones can be deleted while the runner is off.
 
@@ -208,17 +243,22 @@ Each agent runs in a Docker container: a small closed computer inside the Mac, m
 - It isn't an administrator, and has no Docker, no GitHub access and no production keys.
 - It has no internet. One small program, the gateway, passes on only questions to Claude and package downloads. The gateway adds the sign-in token on the way out, so **the agent never has the token**.
 - Its work comes back as plain git data. What an agent wrote never runs on the Mac itself: the runner's checks run in a container too.
+- **It can't reach the dashboard**, so an agent can't approve its own work. Neither can the checks, the scanners or the app that QA tests.
 - Agents that only read (all but the developer) can't change a file. QA gets the built app at `localhost:3000` with sample data, and a browser, but not the database.
 - The security scanners run in their own containers and never run the code. Only the check for known holes in packages uses the network, through the gateway.
 - The runner pushes only to the ticket's branch and never overwrites commits there. Changes to the agents' rules need the `allow:pipeline` label from the project owner, and workflow files are never pushed.
 
-**What is left.** An agent can still send text to Claude and ask for any public package. During the checks, the test database can reach the internet, and a ticket's SQL runs in it. It holds only made-up data and no keys.
+**What is left.** An agent can still send text to Claude and ask for any public package. During the checks, the test database can reach the internet, and a ticket's SQL runs in it. It holds only made-up data and no keys. Because Docker lets a container with internet reach programs on the Mac, that SQL could also connect to the dashboard, but without the passcode it is refused.
 
 The checks use their own database (ports 55321 and up), so the project owner's local one is never touched. It runs only during the checks and QA.
 
 ### For developers
 
-The code is in `local-agents/runner/`: plain TypeScript that Node 22 runs directly, with no packages of its own. `worker.ts` handles the queue, `steps.ts` holds the steps up to the PR and `review.ts` the ones after it, `rules.ts` decides about merging, `store.ts` the saved state and `sandbox.ts` the containers.
+The code is in `local-agents/runner/`: plain TypeScript that Node 22 runs directly, with no packages of its own. `worker.ts` handles the queue, `steps.ts` holds the steps up to the PR and `review.ts` the ones after it, `rules.ts` decides about merging, `store.ts` the saved state and `sandbox.ts` the containers. The dashboard is in `dashboard/`: a plain Node web server with no framework, because it has two pages and every package it used could approve merges. To look at it with made-up tickets, run this and open the link it shows:
+
+```bash
+node local-agents/runner/dashboard/sample.ts
+```
 
 `pnpm test` covers it with a stand-in Claude and GitHub, so it costs nothing. The tests with real containers need Docker and run only with `LUMA_DOCKER_TESTS=1`, and not in CI. Don't run them while the runner is on: both use the same container names.
 
