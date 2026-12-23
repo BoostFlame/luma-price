@@ -42,5 +42,8 @@ export default defineConfig({
       "scripts/**/*.test.ts",
     ],
     env: supabaseEnvFromFile(),
+    // next-intl imports "next/server" without ".js", which only a bundler (or
+    // Vite, when the package is inlined) resolves. src/proxy.db.test.ts needs it.
+    server: { deps: { inline: ["next-intl"] } },
   },
 });
