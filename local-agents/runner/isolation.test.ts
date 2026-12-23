@@ -20,7 +20,11 @@ describe.skipIf(process.env.LUMA_DOCKER_TESTS !== "1")(
   { timeout: 300_000 },
   () => {
     // In the home folder, because Docker Desktop shares that one with containers.
-    const dir = mkdtempSync(path.join(homedir(), ".luma-isolation-"));
+    // Vitest runs this line even when the tests are skipped, so it makes no folder then.
+    const dir =
+      process.env.LUMA_DOCKER_TESTS === "1"
+        ? mkdtempSync(path.join(homedir(), ".luma-isolation-"))
+        : "";
     const box = new DockerSandbox(
       new Repo(dir),
       new TestDatabase(root, dir),
