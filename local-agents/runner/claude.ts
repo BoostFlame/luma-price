@@ -1,6 +1,12 @@
 import { AGENTS } from "./config.ts";
 
-export type AgentKind = "architect" | "tests" | "build";
+export type AgentName = keyof typeof AGENTS;
+/** One kind of run. `tests` and `build` are both the developer agent; a fix is a `build` run. */
+export type AgentKind = Exclude<AgentName, "developer"> | "tests" | "build";
+export const agentName = (kind: AgentKind): AgentName =>
+  kind === "tests" || kind === "build" ? "developer" : kind;
+/** The only runs that hand back code. */
+export const WRITERS: readonly AgentKind[] = ["tests", "build"];
 
 export type AgentOutcome = {
   result:
@@ -49,9 +55,13 @@ const CODE_TOOLS = [
 
 /** What `claude` is started with. The project's own settings and hooks are never loaded. */
 export function claudeArgs(kind: AgentKind, schema: string): string[] {
-  const agent = kind === "architect" ? AGENTS.architect : AGENTS.developer;
-  const allowed =
-    kind === "architect" ? READ_TOOLS : [...READ_TOOLS, ...CODE_TOOLS];
+  const agent = AGENTS[agentName(kind)];
+  const writes = WRITERS.includes(kind);
+  const allowed = [
+    ...READ_TOOLS,
+    ...(writes ? CODE_TOOLS : []),
+    ...(kind === "qa" ? ["Bash(ls:*)", "mcp__playwright"] : []),
+  ];
   return [
     "-p",
     ...["--output-format", "stream-json", "--verbose"],
@@ -60,13 +70,12 @@ export function claudeArgs(kind: AgentKind, schema: string): string[] {
     ...["--permission-mode", "dontAsk"],
     ...["--setting-sources", "user"],
     "--strict-mcp-config",
+    ...(kind === "qa" ? ["--mcp-config", "/opt/luma/browser.json"] : []),
     "--no-session-persistence",
     ...["--append-system-prompt-file", "/input/system.md"],
     ...[
       "--tools",
-      kind === "architect"
-        ? "Read,Glob,Grep,Bash"
-        : "Read,Glob,Grep,Bash,Edit,Write",
+      writes ? "Read,Glob,Grep,Bash,Edit,Write" : "Read,Glob,Grep,Bash",
     ],
     ...["--allowedTools", allowed.join(",")],
     ...[

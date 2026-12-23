@@ -8,7 +8,10 @@ export const HELP = `How to use it:
   luma status                        what is running, and what waits for you
   luma answer 17 "1: only Admins"    answer the architect's questions ("OK to all" also works)
   luma approve 17 2                  approve Plan v2 of ticket 17
-  luma changes 17 "what to change"   ask for a new version of the plan
+  luma changes 17 "what to change"   ask for a change to the plan, or to the PR when there is one
+  luma merge 17 <commit>             approve merging exactly this commit of ticket 17
+  luma accept 17 <code>              let agents work from the ticket text you just read
+  luma seen 17                       take ticket 17's urgent findings off the top of the status
   luma retry 17                      try again after a problem
   luma stop 17                       stop ticket 17
   luma pause                         stop working after the current step
@@ -25,7 +28,18 @@ export function readCommand(args: string[]): Command {
   const [type = "", ticket, ...rest] = args;
   if (type === "pause" || type === "resume")
     return { type, issue: null, payload: {} };
-  if (!["answer", "approve", "changes", "retry", "stop"].includes(type))
+  if (
+    ![
+      "answer",
+      "approve",
+      "changes",
+      "merge",
+      "accept",
+      "seen",
+      "retry",
+      "stop",
+    ].includes(type)
+  )
     throw new ToolError(HELP);
   if (!/^\d+$/.test(ticket ?? ""))
     throw new ToolError(
@@ -42,6 +56,21 @@ export function readCommand(args: string[]): Command {
       type,
       issue: Number(ticket),
       payload: { version: Number(version) },
+    };
+  }
+  if (type === "accept" && !/^[0-9a-f]{12}$/.test(text))
+    throw new ToolError(
+      "Which text? The ticket has the full command, for example: luma accept 17 0a1b2c3d4e5f",
+    );
+  if (type === "merge") {
+    if (!/^[0-9a-f]{7,40}$/i.test(text))
+      throw new ToolError(
+        "Which commit did you look at? The ticket has the full command, for example: luma merge 17 1a2b3c4",
+      );
+    return {
+      type,
+      issue: Number(ticket),
+      payload: { commit: text.toLowerCase() },
     };
   }
   if ((type === "answer" || type === "changes") && !text)
@@ -63,7 +92,16 @@ const DOING: Record<string, string> = {
   verify_tests: "the runner checks the new tests",
   build: "the developer agent writes the code",
   checks: "the runner runs the five checks",
-  publish: "the runner opens the draft PR",
+  publish: "the runner puts the code on GitHub",
+  review: "Code review and Security look at the PR",
+  qa: "QA tests the app",
+  triage: "the product owner agent sorts findings for other tickets",
+  fix: "the developer agent answers the findings",
+  merge_check: "the merge agent looks for a reason to ask you",
+  ask_merge: "getting ready to ask you about the merge",
+  github_checks: "GitHub's own checks",
+  merged_result: "the runner tests the result of the merge",
+  merge: "the runner does the last checks and merges",
 };
 
 export function status(store: Store, running: boolean): string {
@@ -73,6 +111,24 @@ export function status(store: Store, running: boolean): string {
       ? "The runner is on."
       : "The runner is off. Start it with: luma start",
   ];
+  const urgent = store.urgent();
+  if (urgent.length)
+    lines.push(
+      "",
+      "URGENT (after reading one: luma seen <ticket>)",
+      ...urgent.map(({ issue, thread }) =>
+        [
+          `  Found in ticket ${issue}: ${thread.title}. ${thread.urgent ?? "It is about security, in code that may already be in use"}`,
+          ...(thread.private
+            ? [
+                `    Kept on this Mac, not on GitHub. ${thread.body.replace(/\s*\n\s*/g, " ")}`,
+                `    Place: ${thread.path ?? "no single place"}${thread.line ? `:${thread.line}` : ""}`,
+              ]
+            : []),
+        ].join("\n"),
+      ),
+      "",
+    );
   const paused = store.meta("paused");
   if (paused) lines.push(`Paused: ${paused}`);
   const limit = store.timer("limit");
@@ -85,6 +141,18 @@ export function status(store: Store, running: boolean): string {
     lines.push(
       `A tool failed. Next try at ${when(trouble.due)}: ${trouble.reason.split("\n")[0]}`,
     );
+  const checks = store.timer("checks");
+  if (checks)
+    lines.push(
+      `Waiting for ${checks.reason}. Next look at ${when(checks.due)}.`,
+    );
+  for (const ticket of tickets) {
+    const others = Number(store.meta(`others:${ticket.issue}`) ?? 0);
+    if (others && ticket.step !== "merged" && ticket.step !== "stopped")
+      lines.push(
+        `Ticket ${ticket.issue}: ${others} comment(s) by other people were left out. Agents never see them.`,
+      );
+  }
   const unsent = store.unsent().length;
   if (unsent) lines.push(`${unsent} comment(s) still to post on GitHub.`);
 
@@ -105,7 +173,7 @@ export function status(store: Store, running: boolean): string {
   section(
     "Needs you",
     tickets.filter((t) =>
-      ["answers", "approval", "needs_owner"].includes(t.step),
+      ["answers", "approval", "merge_approval", "needs_owner"].includes(t.step),
     ),
     (t) => {
       if (t.step === "answers")
@@ -118,6 +186,8 @@ export function status(store: Store, running: boolean): string {
           .join("\n")}`;
       if (t.step === "approval")
         return `Plan v${store.latestPlan(t.issue)?.version} to approve`;
+      if (t.step === "merge_approval")
+        return `PR to approve: ${t.data.prUrl}\n    ${t.note.replaceAll("\n", "\n    ")}\n    luma merge ${t.issue} ${t.data.head}`;
       return t.note.split("\n").slice(0, 3).join("\n    ");
     },
   );
@@ -132,8 +202,8 @@ export function status(store: Store, running: boolean): string {
     (t) => `next: ${DOING[t.step]}`,
   );
   section(
-    "Draft PR open",
-    tickets.filter((t) => t.step === "pr_open"),
+    "Merged",
+    tickets.filter((t) => t.step === "merged").slice(-5),
     (t) => t.note,
   );
   return lines.join("\n");

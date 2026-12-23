@@ -3,8 +3,15 @@ import { ToolError } from "./exec.ts";
 import { type Comment, marker, MARKER } from "./github.ts";
 import { clean, readAnswers } from "./render.ts";
 import { Refused } from "./repo.ts";
-import { type Context, Paused, Steps } from "./steps.ts";
-import { type InboxEvent, type Ticket, WORKING } from "./store.ts";
+import { type Context, Paused, TextChanged } from "./agents.ts";
+import { textOf } from "./context.ts";
+import { Steps } from "./steps.ts";
+import {
+  type InboxEvent,
+  type OutboxRow,
+  type Ticket,
+  WORKING,
+} from "./store.ts";
 
 /** The key of a comment the runner posted itself, or null for anyone else's. */
 const ownKey = (comment: Comment) =>
@@ -45,7 +52,8 @@ export class Worker {
     if (
       store.meta("paused") ||
       this.waiting("limit") ||
-      this.waiting("trouble")
+      this.waiting("trouble") ||
+      this.waiting("checks")
     )
       return false;
     const ticket = this.pick();
@@ -111,6 +119,16 @@ export class Worker {
           ticket,
           `The push was refused: ${error.message}`,
         );
+      if (error instanceof TextChanged) {
+        const why = error.byOwner
+          ? "The text of this ticket changed after it was marked `ready`."
+          : "Someone other than the project owner wrote this ticket, so agents don't read it yet.";
+        return this.steps.askOwner(
+          ticket,
+          `${why} Read it as it is now. If agents may work from exactly this text, run \`luma accept ${ticket.issue} ${error.text}\` on the MacBook.`,
+          { textToAccept: error.text },
+        );
+      }
       if (!(error instanceof ToolError)) throw error;
       const count = Number(store.meta(counter) ?? 0) + 1;
       if (count >= 3) {
@@ -137,17 +155,48 @@ export class Worker {
 
   /** Posts what is queued. Looks for its own marker first, so a crash never posts twice. */
   async sendPosts(): Promise<void> {
-    const { store, github } = this.c;
+    const { store } = this.c;
     for (const row of store.unsent()) {
-      const there = (await github.comments(row.issue)).some(
-        (c) => ownKey(c) === row.key,
-      );
-      if (!there) {
-        await github.comment(row.issue, `${row.body}\n\n${marker(row.key)}`);
-        this.c.at?.("posted");
-      }
+      if (await this.send(row)) this.c.at?.("posted");
       store.markSent(row.key);
     }
+  }
+  /** Returns false when GitHub already has it. */
+  private async send(row: OutboxRow): Promise<boolean> {
+    const { github } = this.c;
+    const { issue: number, kind, extra } = row;
+    // Cleaned again here, so nothing gets out without it.
+    const body = `${clean(row.body, this.c.secrets)}\n\n${marker(row.key)}`;
+    if (kind === "comment") {
+      if ((await github.comments(number)).some((c) => ownKey(c) === row.key))
+        return false;
+      await github.comment(number, body);
+      return true;
+    }
+    const threads = await github.threads(number);
+    if (kind === "thread") {
+      if (threads.some((t) => t.key === row.key)) return false;
+      await github.startThread(
+        number,
+        body,
+        extra.commit ?? "",
+        extra.path ?? "",
+        extra.line ?? null,
+      );
+      return true;
+    }
+    const thread = threads.find((t) => t.key === extra.thread);
+    // Someone deleted the thread. The runner's own copy still has it.
+    if (!thread) return false;
+    if (kind === "reply") {
+      if ((await github.threadCommentKeys(number)).has(row.key)) return false;
+      await github.reply(number, thread.commentId, body);
+      return true;
+    }
+    const resolved = kind === "resolve";
+    if (thread.resolved === resolved) return false;
+    await github.setResolved(thread.id, resolved);
+    return true;
   }
 
   /** Turns what's new on GitHub into events. */
@@ -161,7 +210,13 @@ export class Worker {
           `ready:${issue.number}:${added.id}`,
           "ready",
           issue.number,
-          { title: issue.title, labels: issue.labels, at: added.at },
+          {
+            title: issue.title,
+            labels: issue.labels,
+            at: added.at,
+            // Only the project owner's own text counts as read by them.
+            text: issue.byOwner ? textOf(issue) : null,
+          },
         );
       else if (
         store.addEvent(
@@ -220,6 +275,7 @@ export class Worker {
       if (!ticket) store.addTicket(event.issue, title, labels, at);
       else if (ticket.step === "stopped") store.restart(event.issue, at);
       else return "already known";
+      store.setMeta(`text:${event.issue}`, text || null);
       log.say(event.issue, `is ready: ${title}`);
       return "added";
     }
@@ -234,8 +290,9 @@ export class Worker {
     if (event.type === "approve")
       return this.approve(ticket, Number(event.payload.version));
     if (event.type === "changes") {
-      if (ticket.step !== "approval" && ticket.step !== "needs_owner")
-        return `Ticket ${ticket.issue} isn't waiting for you, so the plan can't change now. Stop it first`;
+      if (!["approval", "merge_approval", "needs_owner"].includes(ticket.step))
+        return `Ticket ${ticket.issue} isn't waiting for you, so nothing can change now. Stop it first`;
+      if (ticket.data.pushed) return this.changePr(ticket, text, event.id);
       if (!store.latestPlan(ticket.issue))
         return `Ticket ${ticket.issue} has no plan yet`;
       store.post(
@@ -247,6 +304,29 @@ export class Worker {
         note: `The project owner asked for this change: ${text}`,
       });
       return "The architect will write a new version";
+    }
+    if (event.type === "merge") {
+      const commit =
+        typeof event.payload.commit === "string" ? event.payload.commit : "";
+      return this.steps.approveMerge(ticket, commit);
+    }
+    if (event.type === "accept") {
+      const { textToAccept } = ticket.data;
+      if (ticket.step !== "needs_owner" || !textToAccept)
+        return `Ticket ${ticket.issue} has no text waiting to be accepted`;
+      if (text !== textToAccept)
+        return `Not accepted: the code is ${textToAccept}. Read the ticket again first`;
+      store.setMeta(`text:${ticket.issue}`, textToAccept);
+      store.move(ticket, ticket.data.retryStep ?? "architect", {
+        data: { textToAccept: undefined },
+      });
+      return "Accepted. Agents work from exactly this text";
+    }
+    if (event.type === "seen") {
+      const count = store.markSeen(ticket.issue);
+      return count
+        ? `${count} urgent finding(s) marked as seen`
+        : `Ticket ${ticket.issue} has no urgent findings`;
     }
     if (event.type === "stop") {
       if (ticket.step === "stopped")
@@ -267,6 +347,26 @@ export class Worker {
       return "Trying again";
     }
     return "unknown";
+  }
+
+  /** A change to a PR that is already open: the developer agent does it and everyone looks again. */
+  private changePr(ticket: Ticket, text: string, eventId: number): string {
+    const { store } = this.c;
+    const { round = 1, limit = round, pushed } = ticket.data;
+    store.post(
+      `${ticket.issue}:changes:${eventId}`,
+      ticket.issue,
+      clean(`The project owner asked for a change to the PR:\n\n${text}`),
+    );
+    store.move(ticket, "fix", {
+      data: {
+        request: text,
+        limit: Math.max(limit, round + 1),
+        start: pushed,
+        keep: true,
+      },
+    });
+    return "The developer agent will change the PR, and the reviewers look at it again";
   }
 
   private answer(

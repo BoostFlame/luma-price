@@ -2,7 +2,7 @@
 
 The agents that build LumaPrice are moving from GitHub Actions to the project owner's MacBook. This page explains how the local version works and what the project owner does.
 
-> **Status (December 23, 2026): being built.** The instructions in [`local-agents/`](../../local-agents/) are written. The first half of the runner is built: it takes a ticket from `ready` to a **draft PR** with the architect and developer agents, once the project owner turns it on ([how](#run-it)). Code review, Security, QA, the designer, merging and the dashboard are not built yet, so a person still reviews and merges those PRs. The GitHub agents are **paused** with the `AGENTS_PAUSED` switch. Their files stay in the repo ([how they work](agent-pipeline.md), [how to pause or resume](agent-pipeline.md#pause-all-agents)). Don't resume them while the local ones run: both would act on the same PRs.
+> **Status (December 23, 2026): being built.** The instructions in [`local-agents/`](../../local-agents/) are written. The runner is built: once the project owner turns it on ([how](#run-it)), it takes a ticket from `ready` to **merged**, and asks when a person has to decide. It hasn't worked on a real ticket yet. The designer and the dashboard are not built yet. The GitHub agents are **paused** with the `AGENTS_PAUSED` switch. Their files stay in the repo ([how they work](agent-pipeline.md), [how to pause or resume](agent-pipeline.md#pause-all-agents)). Don't resume them while the local ones run: both would act on the same PRs.
 
 Approved plan: https://claude.ai/artifact/TEsDWoBpQPKm31KgnAh2MA
 
@@ -80,7 +80,9 @@ Code review and Security look at the same version at the same time. QA starts wh
 
 The agent that finds a problem sorts it with the [scope rule](../../local-agents/scope.md). Only the ones that may belong elsewhere go to the product owner agent, which gives one of four answers: it belongs here, it duplicates ticket N, it needs a new Backlog ticket, or it isn't a real problem. The developer agent must not fix something tracked elsewhere.
 
-New tickets never get `ready`. A serious security hole or a risk of losing data is marked urgent and shown to the project owner right away.
+New tickets never get `ready`. They land in the repo without a place on the board, because the runner's GitHub sign-in may not change the board.
+
+A serious security hole or a risk of losing data gets no public ticket. It stays on the Mac and the project owner sees it first ([why](#a-public-repository)).
 
 ## Merging
 
@@ -89,11 +91,36 @@ New tickets never get `ready`. A serious security hole or a risk of losing data 
 - no changed file is on [`.github/human-review-paths.txt`](../../.github/human-review-paths.txt), which includes these agent files;
 - all five checks, Code review, Security and QA passed;
 - no open thread and no conflict with `master`;
-- the merge agent has no doubt.
+- the merge agent has no doubt, and QA could test every criterion;
+- no private finding waits to be read.
 
-**Otherwise the project owner approves** on the dashboard, and the runner then merges that exact commit. If the code changes after the approval, it no longer counts. The merge agent can add a reason to ask, but never remove one.
+**Otherwise the project owner approves** (`luma merge`), and the runner then merges that exact commit. The ticket shows why they are asked, what changes in the app and, for an open finding, both sides. If the code changes after the approval, it no longer counts. The merge agent can add a reason to ask, but never remove one.
 
-**When GitHub's free minutes run out**, or GitHub refuses to start its checks, the MacBook's own checks are enough to merge. The runner leaves a note on the PR saying so. If GitHub's checks ran and failed, the PR doesn't merge.
+### GitHub's rules on `master`
+
+While the repository is public, GitHub itself refuses a merge unless:
+- it comes from a PR;
+- GitHub's own five checks passed;
+- the branch holds everything that is on `master`;
+- every thread is resolved, whoever started it.
+
+Nobody can skip these rules, and the runner never tries to. **If the repository becomes private on the free plan, GitHub stops enforcing them.** The runner reads which rules are active before each merge.
+
+| What happens | What the runner does |
+|---|---|
+| `master` changed | Adds it to the ticket's branch, before the first review and again before asking you or merging. The checks run again, and the reviewers judge only what that changed. It uses up no round |
+| `master` changed after your approval | The same, and then asks you again. It says when only `master` was added |
+| `master` and the ticket conflict | Stops and asks. Bring `master` into the branch, then `retry` |
+| Someone else started a thread on the PR | Stops with a link. No agent reads that thread, and the runner never resolves it. Read it, resolve it on GitHub, then `retry` |
+| GitHub refuses to start its checks, for example when the free minutes run out | Stops: GitHub blocks the merge until its checks run. Run them again on GitHub, then `retry` |
+| GitHub's checks ran and failed | Stops |
+| GitHub refuses the merge for another reason | Looks again at what changed. If nothing did, it stops with GitHub's reason |
+
+**Without those rules**, the MacBook's own checks are enough when GitHub refuses to start its own, and a note on the PR says so. If `master` has changed, the runner joins the two in its own copy and runs the five checks on the result. A conflict or a failed check stops the merge.
+
+**Nobody can approve these away**: failed checks, a conflict, a reviewer that didn't pass this commit, an open thread on the PR (someone else's counts only while GitHub's rules are on), or a commit nobody tested.
+
+The PR stays a draft until all reviews are done. GitHub's checks skip drafts, and a skipped check never counts as passed. If someone else adds a commit to the PR, everything is checked again.
 
 Merging publishes nothing: [Deploy](../operations/deploy.md) stays a separate button.
 
@@ -128,14 +155,17 @@ Write `local-agents/luma` before each one.
 | `status` | Shows what is running and what waits for you |
 | `answer 17 "1: only Admins"` | Answers the architect's questions on ticket 17. `"OK to all"` accepts every recommendation. A comment on the ticket from the project owner's account works too |
 | `approve 17 2` | Approves Plan v2 of ticket 17. An older version is refused |
-| `changes 17 "Use green"` | Asks for a new version of the plan |
+| `changes 17 "Use green"` | Asks for a new version of the plan. When the ticket has a PR, the developer agent changes that, with one more round |
+| `merge 17 <commit>` | Approves merging exactly this commit. The ticket shows the full command |
+| `accept 17 <code>` | Lets agents work from the ticket's text as it is now, when someone else wrote it or it changed after `ready` |
+| `seen 17` | Takes ticket 17's urgent and private findings off the top of the status |
 | `retry 17` | Tries again after a problem was fixed |
 | `stop 17` | Stops the ticket. To start it again, remove the `ready` label and add it back |
 | `pause`, `resume` | Stops working after the current step, and goes on |
 
 ### Which tickets it takes
 
-Open tickets with the `ready` label, only when the project owner's account added it. The oldest one goes first. A ticket with the `design` label waits for `design:approved`.
+Open tickets with the `ready` label, only when the project owner's account added it. The oldest one goes first. A ticket with the `design` label waits for `design:approved`. A ticket that someone else opened, a bot included, waits until the project owner accepts its exact text.
 
 ### When it stops
 
@@ -154,9 +184,21 @@ An agent gets 3 tries for a step before the runner asks. If Docker, GitHub or th
 Everything is in the folder `.luma-agents` in the Mac's home folder, outside the project:
 
 - `logs/runner.log`: what happened, in plain sentences.
-- `runs/`: for each step, what the agent got and the full output of the agent and the checks.
+- `runs/`: for each step, what the agent got and the full output of the agent and the checks. QA's screenshots are in the `screens` folder of its run; GitHub gets only their names.
+- `scans/`: the security scanners' reports.
 - `state.db`: tickets, plans, approvals and comments still to post. **Don't delete it**: it is the runner's memory.
 - `approved/`: copies of the approved code. Old ones can be deleted while the runner is off.
+
+## A public repository
+
+Anyone can read this repository and comment on it. So:
+
+- **Agents read only the project owner's account**, including what the runner and Claude posted with it. Comments by others are left out, and `status` shows how many. Only what the project owner wrote themselves counts as an answer: a comment with Claude's footer doesn't.
+- **A ticket's text is fixed when it gets `ready`.** If it changes later, the runner stops and asks.
+- **PRs from copies of the repository (forks) are never taken, run or merged.**
+- **Posts are cleaned first**: keys, folders (the home folder and the runner's own included, wherever they are), email addresses and the names of the Mac and its user are taken out.
+- **Secrets are looked for before every push**, because what is pushed stays public.
+- **A security problem in code already on `master` isn't described on GitHub.** The PR only says that a private finding exists. Read it with `status`, then mark it with `seen`. Until then, that PR waits for approval. Problems in a PR's own new code are discussed on the PR.
 
 ## How the agents are locked in
 
@@ -166,15 +208,17 @@ Each agent runs in a Docker container: a small closed computer inside the Mac, m
 - It isn't an administrator, and has no Docker, no GitHub access and no production keys.
 - It has no internet. One small program, the gateway, passes on only questions to Claude and package downloads. The gateway adds the sign-in token on the way out, so **the agent never has the token**.
 - Its work comes back as plain git data. What an agent wrote never runs on the Mac itself: the runner's checks run in a container too.
+- Agents that only read (all but the developer) can't change a file. QA gets the built app at `localhost:3000` with sample data, and a browser, but not the database.
+- The security scanners run in their own containers and never run the code. Only the check for known holes in packages uses the network, through the gateway.
 - The runner pushes only to the ticket's branch and never overwrites commits there. Changes to the agents' rules need the `allow:pipeline` label from the project owner, and workflow files are never pushed.
 
 **What is left.** An agent can still send text to Claude and ask for any public package. During the checks, the test database can reach the internet, and a ticket's SQL runs in it. It holds only made-up data and no keys.
 
-The checks use their own database (ports 55321 and up), so the project owner's local one is never touched. It runs only during the checks.
+The checks use their own database (ports 55321 and up), so the project owner's local one is never touched. It runs only during the checks and QA.
 
 ### For developers
 
-The code is in `local-agents/runner/`: plain TypeScript that Node 22 runs directly, with no packages of its own. `worker.ts` handles the queue, `steps.ts` holds one function per step, `store.ts` the saved state and `sandbox.ts` the containers.
+The code is in `local-agents/runner/`: plain TypeScript that Node 22 runs directly, with no packages of its own. `worker.ts` handles the queue, `steps.ts` holds the steps up to the PR and `review.ts` the ones after it, `rules.ts` decides about merging, `store.ts` the saved state and `sandbox.ts` the containers.
 
 `pnpm test` covers it with a stand-in Claude and GitHub, so it costs nothing. The tests with real containers need Docker and run only with `LUMA_DOCKER_TESTS=1`, and not in CI. Don't run them while the runner is on: both use the same container names.
 

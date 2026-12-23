@@ -188,6 +188,7 @@ describe.skipIf(process.env.LUMA_DOCKER_TESTS !== "1")(
     it("gets only Claude's messages and package downloads from the gateway", async () => {
       const requests = [
         ["GET", "/npm/zod/latest"],
+        ["POST", "/npm/-/npm/v1/security/advisories/bulk"],
         ["PUT", "/npm/zod"],
         ["POST", "/claude/v1/files"],
         ["GET", "/claude/v1/models"],
@@ -206,9 +207,11 @@ describe.skipIf(process.env.LUMA_DOCKER_TESTS !== "1")(
         script,
         JSON.stringify(requests),
       );
-      expect(JSON.parse(answer.stdout)).toEqual([
-        200, 403, 403, 403, 403, 403, 403,
-      ]);
+      const [download, audit, ...rest] = JSON.parse(answer.stdout) as number[];
+      expect(download).toBe(200);
+      // It got through: the registry itself refuses the empty question.
+      expect([200, 400, 422]).toContain(audit);
+      expect(rest).toEqual([403, 403, 403, 403, 403, 403]);
     });
 
     it("starts the real claude, which reports that the made-up token is refused", async () => {

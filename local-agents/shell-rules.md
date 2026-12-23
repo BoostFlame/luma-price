@@ -16,7 +16,7 @@ Your prompt gives the workspace (`<workspace>`, a copy of the code on the ticket
 |---|---|
 | `ticket.md` | The ticket: title, `Labels:` line, body and every comment, with who wrote each one |
 | `plan.md` | The plan version in force. For a high-risk ticket, the exact version the project owner approved |
-| `threads.json` | Every finding thread on the PR: `thread_id`, `raised_by`, `round`, `severity`, `finding`, place, `replies`, `status` (`open` or `resolved`) and `tracked_in` (the ticket that holds it, when it's tracked elsewhere) |
+| `threads.json` | Every finding thread on the PR: `thread_id`, `raised_by`, `round`, `severity`, `finding`, place, `replies`, `status` (`open` or `resolved`), `tracked_in` (the ticket that holds it, when it's tracked elsewhere) and `needs_check` (true when the agent that raised it still has to check the developer's answer) |
 | `test-changes.diff` | What changed in the tests after the runner saved its copy of the failing tests |
 | `departures.json` | Where the developer departed from the plan and the reasons they gave for that and for each test change |
 | `checks.json` | Results of the checks the runner ran itself, with the commit they ran on |
@@ -42,4 +42,5 @@ A command that isn't on your allowed list is blocked, not asked about.
 - Every field is required. Use an empty list, or `null` where the schema allows it, when a field doesn't apply.
 - Write for the project owner: short, plain sentences in English. Refer to people by role (the project owner, the developer, an Admin, a Helper), never by name, and use they/them.
 - Never include a password, key or token, even a test one.
+- What you write goes on a public website. Describe a security problem in code that is already on `master` only in `maybe_elsewhere`, never in a summary or a reply.
 - Report only what you did and saw. If you skipped or couldn't check something, say so.

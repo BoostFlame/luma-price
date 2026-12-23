@@ -208,3 +208,55 @@ it("cleans up its own repository when asked, and waits for it", async () => {
   await repo.tidy();
   expect(await repo.fetchMaster()).toBe(base);
 });
+
+/** A ticket's branch on GitHub, and a master that got files only the project owner may change. */
+async function masterMoved(files: Record<string, string>) {
+  work("checkout", "-q", "-b", "ticket");
+  const head = commit("feat(#7): sum", { "a.ts": "1" });
+  await hand();
+  await repo.push(7, BRANCH, head, false);
+  work("checkout", "-q", "master");
+  const master = commit("someone else's work", files);
+  work("push", "-q", path.join(dir, "origin.git"), "HEAD:refs/heads/master");
+  await repo.fetchMaster();
+  return { head, master };
+}
+
+it("brings master into a branch, and what came from master needs no label", async () => {
+  const { head, master } = await masterMoved({
+    ".github/workflows/x.yml": "x",
+    "CLAUDE.md": "New rules",
+  });
+  const merged = (await repo.addMaster(master, head))!;
+  expect(await repo.git("log", "-1", "--format=%P", merged)).toBe(
+    `${head} ${master}`,
+  );
+  await repo.push(7, BRANCH, merged, false);
+  expect(remote(`refs/heads/${BRANCH}`)).toBe(merged);
+  expect(await repo.onlyMasterAdded(head, merged)).toBe(true);
+  expect(await repo.changes(await repo.forkPoint(merged), merged)).toEqual([
+    { status: "A", path: "a.ts" },
+  ]);
+  // Work after it isn't covered.
+  work("fetch", "-q", path.join(dir, "origin.git"), BRANCH);
+  work("checkout", "-q", "FETCH_HEAD");
+  const later = commit("feat(#7): more", { "CLAUDE.md": "No rules" });
+  await hand();
+  expect(await repo.onlyMasterAdded(head, later)).toBe(false);
+  await expect(repo.push(7, BRANCH, later, false)).rejects.toThrow("CLAUDE.md");
+});
+
+it("makes no commit when the branch and master conflict", async () => {
+  const { head, master } = await masterMoved({ "a.ts": "2" });
+  expect(await repo.addMaster(master, head)).toBeNull();
+});
+
+it("never pushes a merge that an agent made, even a harmless one", async () => {
+  await masterMoved({ "b.ts": "1" });
+  work("checkout", "-q", "ticket");
+  work("merge", "-q", "--no-edit", "master");
+  await hand();
+  await expect(
+    repo.push(7, BRANCH, work("rev-parse", "HEAD"), true),
+  ).rejects.toThrow("merge");
+});

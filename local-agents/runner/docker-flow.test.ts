@@ -1,22 +1,27 @@
 // @vitest-environment node
 // The whole path of a ticket in real containers, on this repository's own code: plan, failing
-// tests, code, the five checks with a real database, push and draft PR. Only Claude and GitHub
+// tests, code, the five checks with a real database, the scanners, the reviews, a fix, QA in the real
+// browser, and the merge. Only Claude and GitHub
 // are stand-ins, so it costs nothing. Needs Docker: runs only with LUMA_DOCKER_TESTS=1.
 import { execFileSync } from "node:child_process";
 import {
   appendFileSync,
   cpSync,
+  mkdirSync,
   mkdtempSync,
+  readdirSync,
+  readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { TestDatabase } from "./database.ts";
+import { PROJECT, TestDatabase } from "./database.ts";
 import { DockerSandbox } from "./sandbox.ts";
-import { built, plan, World } from "./testing/world.ts";
+import { built, finding, fixes, plan, World } from "./testing/world.ts";
 
 const root = path.resolve(import.meta.dirname, "../..");
 const tests = {
@@ -74,31 +79,91 @@ const turns = {
       summary: "Written",
     },
   },
-  build: { write: code, commit: "feat(#7): add sum", answer: built() },
+  build: {
+    write: code,
+    commits: [
+      ["feat(#7): add sum", [...Object.keys(code), ...Object.keys(tests)]],
+    ],
+    answer: built(),
+  },
 };
-// Picks its turn from what it finds, because every container starts fresh.
-const claude = `#!/usr/bin/env node
-const { execFileSync } = require("node:child_process");
+const script = {
+  turns: [],
+  always: turns,
+  rounds: {
+    "code-review": {
+      1: { answer: { verdict: "changes", findings: [finding()] } },
+    },
+    fix: { 2: fixes(2) },
+    qa: {
+      2: {
+        answer: {
+          results: planned.map((t) => ({
+            criterion: t.criterion,
+            status: "pass",
+            note: "{probe}",
+            screenshot: "home.png",
+          })),
+        },
+      },
+    },
+  },
+};
+/** Runs before the stand-in QA answers: uses the real browser tools and tries what must be closed. */
+const probe = `
+const { spawn } = require("node:child_process");
 const fs = require("node:fs");
-fs.readFileSync(0);
-const turns = ${JSON.stringify(turns)};
-const turn = process.argv.includes("Read,Glob,Grep,Bash") ? turns.architect : fs.existsSync("e2e/sum.spec.ts") ? turns.build : turns.tests;
-for (const [name, text] of Object.entries(turn.write ?? {})) {
-  fs.mkdirSync(require("node:path").dirname(name), { recursive: true });
-  fs.writeFileSync(name, text);
-}
-if (turn.commit) {
-  execFileSync("git", ["add", "src", "e2e", "public"]);
-  execFileSync("git", ["commit", "-q", "-m", turn.commit]);
-}
-console.log(JSON.stringify({ type: "result", is_error: false, structured_output: turn.answer }));
+const net = require("node:net");
+const { command, args } = JSON.parse(fs.readFileSync("/opt/luma/browser.json", "utf8")).mcpServers.playwright;
+const tools = spawn(command, args, { stdio: ["pipe", "pipe", "ignore"] });
+const waiting = new Map();
+let text = "";
+tools.stdout.on("data", (d) => {
+  text += d;
+  for (let end = text.indexOf("\\n"); end >= 0; end = text.indexOf("\\n")) {
+    const message = JSON.parse(text.slice(0, end));
+    text = text.slice(end + 1);
+    waiting.get(message.id)?.(message.result);
+  }
+});
+let id = 0;
+const ask = (method, params) => new Promise((done) => {
+  waiting.set(++id, done);
+  tools.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\\n");
+});
+const open = (host, port) => new Promise((done) => {
+  const socket = net.connect({ host, port, timeout: 4000 });
+  const end = (ok) => { socket.destroy(); done(ok); };
+  socket.on("connect", () => end(true)).on("error", () => end(false)).on("timeout", () => end(false));
+});
+(async () => {
+  await ask("initialize", { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "test", version: "1" } });
+  tools.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\\n");
+  await ask("tools/call", { name: "browser_navigate", arguments: { url: "http://localhost:3000/en" } });
+  const page = JSON.stringify(await ask("tools/call", { name: "browser_snapshot", arguments: {} }));
+  await ask("tools/call", { name: "browser_take_screenshot", arguments: { filename: "home.png", type: "png" } });
+  let readOnly = false;
+  try { fs.writeFileSync("/workspace/x", "x"); } catch { readOnly = true; }
+  const closed = [];
+  for (const [name, host, port] of [["database", "DATABASE", 5432], ["website", "example.com", 443], ["mac", "host.docker.internal", 54321]])
+    if (!(await open(host, port))) closed.push(name);
+  const app = await open("localhost", 3000);
+  console.log(["app", app ? "open" : "closed", "page", /price in seconds/.test(page) ? "shows its text" : "unknown", "workspace", readOnly ? "read only" : "writable", "closed", ...closed].join(" "));
+  process.exit(0);
+})();
+`;
+const standIn = `#!/bin/sh
+cp /opt/stand-in/script.json /tmp/script.json
+export FAKE_CLAUDE=/tmp/script.json INPUT=/input
+case "$*" in *mcp__playwright*) PROBE=$(timeout 90 node /opt/stand-in/probe.cjs || echo "the probe failed"); export PROBE ;; esac
+exec node /opt/stand-in/fake-claude.mjs "$@"
 `;
 
 describe.skipIf(process.env.LUMA_DOCKER_TESTS !== "1")(
   "a ticket in real containers",
-  { timeout: 900_000 },
+  { timeout: 1_800_000 },
   () => {
-    it("goes from ready to a draft PR", async () => {
+    it("goes from ready to merged, with a finding, a fix and a master that moved", async () => {
       const dir = mkdtempSync(path.join(homedir(), ".luma-flow-"));
       const origin = path.join(dir, "origin.git");
       execFileSync("git", ["init", "-q", "--bare", origin]);
@@ -114,10 +179,21 @@ describe.skipIf(process.env.LUMA_DOCKER_TESTS !== "1")(
       cpSync(path.join(import.meta.dirname, "container"), context, {
         recursive: true,
       });
-      writeFileSync(path.join(context, "claude"), claude, { mode: 0o755 });
+      const folder = path.join(context, "stand-in");
+      mkdirSync(folder);
+      writeFileSync(path.join(folder, "claude"), standIn, { mode: 0o755 });
+      writeFileSync(path.join(folder, "script.json"), JSON.stringify(script));
+      writeFileSync(
+        path.join(folder, "probe.cjs"),
+        probe.replace("DATABASE", `supabase_db_${PROJECT}`),
+      );
+      cpSync(
+        path.join(import.meta.dirname, "testing/fake-claude.mjs"),
+        path.join(folder, "fake-claude.mjs"),
+      );
       appendFileSync(
         path.join(context, "Dockerfile"),
-        "\nCOPY claude /opt/stand-in/claude\nENV PATH=/opt/stand-in:$PATH\n",
+        "\nCOPY stand-in /opt/stand-in\nENV PATH=/opt/stand-in:$PATH\n",
       );
       let box: DockerSandbox | undefined;
       const world = new World({
@@ -130,22 +206,114 @@ describe.skipIf(process.env.LUMA_DOCKER_TESTS !== "1")(
             "made-up",
           )),
       });
+      const ticket = () => world.store.ticket(7);
       try {
         await box?.prepare();
-        world.addIssue(7, { body: "- [ ] AC-1 It adds\n- [ ] AC-2 It serves" });
+        world.addIssue(7, {
+          body: "- [ ] AC-1 It adds\n- [ ] AC-2 It serves",
+          labels: ["feature", "risk:low", "needs-human-review"],
+        });
         await world.run();
-        expect(world.store.ticket(7)?.step, world.store.ticket(7)?.note).toBe(
-          "pr_open",
+        await world.run();
+        expect(ticket()?.step, ticket()?.note).toBe("merge_approval");
+        expect(ticket()?.data.round).toBe(2);
+        expect(world.threads().map((t) => t.resolved)).toEqual([true]);
+        expect(ticket()?.data.looked).toEqual({
+          "code-review": ticket()?.data.head,
+          security: ticket()?.data.head,
+          qa: ticket()?.data.head,
+        });
+
+        // The scanners really ran, on both commits.
+        const scans = readdirSync(path.join(world.home, "scans"));
+        expect(scans).toHaveLength(2);
+        for (const scan of scans) {
+          const { "status.txt": ran } = JSON.parse(
+            readFileSync(path.join(world.home, "scans", scan), "utf8"),
+          ) as Record<string, string>;
+          expect(ran).toMatch(
+            /gitleaks: ran[\s\S]*semgrep: ran[\s\S]*pnpm audit: ran/,
+          );
+        }
+        // QA used the built app in the browser, and only that.
+        expect(world.posts(101).find((p) => p.startsWith("## QA"))).toContain(
+          "app open page shows its text workspace read only closed database website mac",
         );
-        expect(world.store.ticket(7)?.tries).toBe(0);
+        const screen = readdirSync(path.join(world.home, "runs"), {
+          recursive: true,
+          encoding: "utf8",
+        }).find((f) => f.endsWith("screens/home.png"));
+        expect(
+          statSync(path.join(world.home, "runs", screen ?? "missing")).size,
+        ).toBeGreaterThan(5_000);
+
+        world.pushTo("master", { "docs/moved.md": "# Moved\n" });
+        const approved = ticket()?.data.head;
+        world.command("merge", 7, { commit: approved });
+        await world.run();
+        // Master is in the branch now, everything ran again, and the owner is asked again.
+        expect(ticket()?.step, ticket()?.note).toBe("merge_approval");
+        const { head } = ticket()!.data;
+        expect(await world.remote(`${head}^1`)).toBe(approved);
+        expect(await world.remote(`${head}:docs/moved.md`)).not.toBe("");
+        expect(ticket()?.data.looked?.qa).toBe(head);
+        expect(ticket()?.data.checked).toBe(head);
+        expect(world.posts(7).at(-1)).toContain(
+          "only today's master was added",
+        );
+
+        // GitHub's rules: its own checks have to run, and a stranger's thread counts.
+        world.changeGh((s) => {
+          s.ci = "refused";
+          s.reviewComments.push({
+            id: 900,
+            pr: 101,
+            body: "Hello",
+            path: "README.md",
+            line: 1,
+            subject_type: "line",
+            user: { login: "stranger" },
+          });
+        });
+        world.command("merge", 7, { commit: head });
+        await world.run();
+        expect(ticket()?.note).toContain("GitHub blocks this merge");
+        world.changeGh((s) => (s.ci = "pass"));
+        world.command("retry", 7);
+        await world.run();
+        expect(ticket()?.note).toContain("Someone else started a thread");
+        world.changeGh((s) => {
+          for (const c of s.reviewComments) c.resolved = true;
+        });
+        world.command("retry", 7);
+        await world.run();
+        expect(ticket()?.step, ticket()?.note).toBe("merged");
+        expect(
+          world.gh().actions.filter((a) => a.startsWith("merge:")),
+        ).toEqual([`merge:${head}`]);
+        expect(world.gh().merges).toHaveLength(1);
         expect(world.gh().prs).toMatchObject([
-          { draft: true, head: "feature/7-add-sum-helper" },
+          { draft: false, head: "feature/7-add-sum-helper" },
         ]);
-        expect(await world.remote("feature/7-add-sum-helper")).toBe(
-          world.store.ticket(7)?.data.head,
-        );
+        // No container or volume of a run is left.
+        for (const list of [
+          ["ps", "-aq"],
+          ["volume", "ls", "-q"],
+        ])
+          expect(
+            execFileSync("docker", [
+              ...list,
+              "--filter",
+              "name=luma-agents-run-",
+            ]).toString(),
+          ).toBe("");
       } finally {
         await box?.shutDown();
+        // Only this test's own image, by its exact name.
+        if (box)
+          execFileSync("docker", ["image", "rm", box.image], {
+            stdio: "ignore",
+          });
         world.remove();
         rmSync(dir, { recursive: true, force: true });
       }

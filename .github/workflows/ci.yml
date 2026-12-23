@@ -5,6 +5,8 @@ name: CI
 
 on:
   pull_request:
+    # A draft PR runs nothing: every job below is skipped. Marking it ready starts them.
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [master]
 
@@ -21,6 +23,7 @@ env:
 jobs:
   lint:
     name: lint
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -35,6 +38,7 @@ jobs:
 
   typecheck:
     name: typecheck
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -44,6 +48,7 @@ jobs:
 
   unit:
     name: unit
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -67,6 +72,7 @@ jobs:
 
   e2e:
     name: e2e
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -96,6 +102,7 @@ jobs:
 
   build:
     name: build
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:

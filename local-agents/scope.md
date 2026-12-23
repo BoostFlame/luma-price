@@ -28,4 +28,4 @@ The runner posts the answer in the thread. For something tracked elsewhere that 
 A new ticket never gets the `ready` label. Only the project owner adds it.
 
 ## Urgent
-Set `urgent` to true only for a serious security hole (a stranger or a Helper can change data, or a key is exposed) or a real risk of losing store data. The runner shows it at the top of the dashboard right away, whatever the sorting says. Once set, no agent can remove it.
+Set `urgent` to true only for a serious security hole (a stranger or a Helper can change data, or a key is exposed) or a real risk of losing store data. The runner shows it to the project owner right away, and nobody else: the repository is public, so it goes on no PR or ticket. Once set, no agent can remove it.

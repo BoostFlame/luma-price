@@ -69,7 +69,7 @@ describe("tests first", () => {
     expect(w.calls()[2]?.prompt).toContain(
       `Only tests may change in this run, but these files changed too: ${CODE_FILE}`,
     );
-    expect(step()).toBe("pr_open");
+    expect(step()).toBe("merged");
   });
 
   it("sends the build back when a test changed with no reason, and records it with one", async () => {
@@ -91,7 +91,7 @@ describe("tests first", () => {
     expect(w.calls()[3]?.prompt).toContain(
       `${TEST_FILE} changed after the tests were saved`,
     );
-    expect(step()).toBe("pr_open");
+    expect(step()).toBe("merged");
     await w.run();
     expect(
       w
@@ -157,7 +157,7 @@ describe("the build", () => {
     await w.run();
     expect(w.calls()[3]?.prompt).toContain("unused variable");
     expect(w.calls()[4]?.prompt).toContain("is in two commits");
-    expect(step()).toBe("pr_open");
+    expect(step()).toBe("merged");
   });
 
   it("goes back when something isn't committed", async () => {
@@ -175,7 +175,7 @@ describe("the build", () => {
     );
     await w.run();
     expect(w.calls()[3]?.prompt).toContain("aren't committed");
-    expect(step()).toBe("pr_open");
+    expect(step()).toBe("merged");
   });
 
   const guarded = {
@@ -210,6 +210,6 @@ describe("the build", () => {
     });
     w.turns(guarded);
     await w.run();
-    expect(step()).toBe("pr_open");
+    expect(step()).toBe("merge_approval");
   });
 });

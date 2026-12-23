@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 
 import { PROTECTED_PATHS, REPO } from "./config.ts";
-import { exec, must } from "./exec.ts";
+import { exec, must, ToolError } from "./exec.ts";
 
 export type Change = { status: string; path: string };
 
@@ -220,6 +220,139 @@ export class Repo {
       .filter(Boolean);
   }
 
+  diff(from: string, to: string, paths: string[]): Promise<string> {
+    return paths.length
+      ? this.git(
+          "diff",
+          "--no-renames",
+          from,
+          to,
+          "--",
+          ...paths.map((p) => `:(literal)${p}`),
+        )
+      : Promise.resolve("");
+  }
+  isAncestor(old: string, commit: string): Promise<boolean> {
+    return this.ok("merge-base", "--is-ancestor", old, commit);
+  }
+  /** Where a commit left master. A PR shows the changes since there. */
+  forkPoint(commit: string): Promise<string> {
+    return this.git("merge-base", commit, "refs/luma/master");
+  }
+  async commitsBetween(from: string, to: string): Promise<string[]> {
+    return (await this.git("rev-list", `${from}..${to}`))
+      .split("\n")
+      .filter(Boolean);
+  }
+  /** Line numbers of the new file that GitHub shows in a PR, where a thread can go. */
+  async shownLines(
+    from: string,
+    to: string,
+    file: string,
+  ): Promise<Set<number>> {
+    const lines = new Set<number>();
+    for (const [, start, count] of (await this.diff(from, to, [file])).matchAll(
+      /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/gm,
+    ))
+      for (let i = 0; i < Number(count ?? 1); i++) lines.add(Number(start) + i);
+    return lines;
+  }
+  /** Joins two commits. Null when they conflict. */
+  private async join(
+    first: string,
+    second: string,
+    message: string,
+  ): Promise<string | null> {
+    const merged = await exec(
+      "git",
+      this.args(["merge-tree", "--write-tree", "--no-messages", first, second]),
+      { env: this.env() },
+    );
+    // 1 means a conflict. Anything else is a real problem, such as a git that is too old.
+    if (merged.code === 1) return null;
+    if (merged.code !== 0)
+      throw new ToolError(
+        `git couldn't join the ticket with master (it needs git 2.38 or newer): ${merged.stderr.slice(-300)}`,
+      );
+    return (
+      await must(
+        "git",
+        this.args([
+          "-c",
+          "user.name=LumaPrice runner",
+          "-c",
+          "user.email=runner@luma-price.invalid",
+          "commit-tree",
+          merged.stdout.trim(),
+          "-p",
+          first,
+          "-p",
+          second,
+          "-m",
+          message,
+        ]),
+        { env: this.env() },
+      )
+    ).trim();
+  }
+  /**
+   * What GitHub would get by merging a commit into master, made only here and never pushed.
+   * Null when the two conflict.
+   */
+  async mergeResult(
+    master: string,
+    head: string,
+    name: string,
+  ): Promise<string | null> {
+    const commit = await this.join(master, head, "Test of the merged result");
+    if (commit) await this.git("update-ref", `refs/luma/kept/${name}`, commit);
+    return commit;
+  }
+  /**
+   * A commit that brings master into a ticket's branch. It is written down as the runner's own,
+   * which is how push() tells it from a merge made by an agent. Null when the two conflict.
+   */
+  async addMaster(master: string, head: string): Promise<string | null> {
+    const commit = await this.join(
+      head,
+      master,
+      "Merge master into the ticket's branch",
+    );
+    if (commit)
+      await this.git("update-ref", `refs/luma/updates/${commit}`, commit);
+    return commit;
+  }
+  /** Commits that aren't in master, split in the runner's own merges of master and the rest. */
+  async ownCommits(
+    from: string,
+    to: string,
+  ): Promise<{ updates: string[]; work: string[] }> {
+    const updates: string[] = [];
+    const work: string[] = [];
+    const listed = await this.git(
+      "rev-list",
+      `${from}..${to}`,
+      "^refs/luma/master",
+    );
+    for (const commit of listed.split("\n").filter(Boolean))
+      ((await this.ok(
+        "rev-parse",
+        "-q",
+        "--verify",
+        `refs/luma/updates/${commit}`,
+      ))
+        ? updates
+        : work
+      ).push(commit);
+    return { updates, work };
+  }
+  /** True when the only thing that came after a commit is master, added by the runner. */
+  async onlyMasterAdded(from: string, to: string): Promise<boolean> {
+    if (!(await this.isAncestor(from, to))) return false;
+    const { updates, work } = await this.ownCommits(from, to);
+    return updates.length > 0 && !work.length;
+  }
+
   /** Problems with an agent's commits: the branch-and-commit rules that can be read from git. */
   async commitProblems(
     base: string,
@@ -287,22 +420,27 @@ export class Repo {
         `${branch} has newer commits on GitHub, and the runner never overwrites them`,
       );
     const base = pushed ?? (await this.git("merge-base", head, master));
+    // What is already in master, and the runner's own merges of it, aren't the ticket's changes.
+    const { work } = await this.ownCommits(base, head);
     // Every commit is looked at, not only the end result: one could add a file and a later one remove it.
-    const touched = (
-      await this.git(
-        "log",
-        // Without -m, what a merge commit changes would not be listed.
-        "-m",
-        "--no-renames",
-        "--format=",
-        "--name-only",
-        "-z",
-        `${base}..${head}`,
-      )
-    )
-      .split("\0")
-      .map((p) => p.trim())
-      .filter(Boolean);
+    const touched = work.length
+      ? (
+          await this.git(
+            "log",
+            "--no-walk",
+            // Without -m, what a merge commit changes would not be listed.
+            "-m",
+            "--no-renames",
+            "--format=",
+            "--name-only",
+            "-z",
+            ...work,
+          )
+        )
+          .split("\0")
+          .map((p) => p.trim())
+          .filter(Boolean)
+      : [];
     const inside = (rule: string) =>
       touched.filter((p) =>
         rule.endsWith("/") ? p.startsWith(rule) : p === rule,
@@ -317,6 +455,11 @@ export class Repo {
       throw new Refused(
         `these files need the allow:pipeline label, added by the project owner: ${guarded.join(", ")}`,
       );
+    if (
+      work.length &&
+      (await this.git("rev-list", "--no-walk", "--min-parents=2", ...work))
+    )
+      throw new Refused("only the runner may add a merge commit");
     await this.network(
       "push",
       "-q",
