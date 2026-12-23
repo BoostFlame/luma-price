@@ -7,6 +7,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { Desk, mergeData } from "./dashboard/testing.ts";
 import { TestDatabase } from "./database.ts";
 import { exec } from "./exec.ts";
 import { Repo } from "./repo.ts";
@@ -183,6 +184,61 @@ describe.skipIf(process.env.LUMA_DOCKER_TESTS !== "1")(
       expect(
         await reachable(box.agentBox(dir, []), [...targets, `${GATEWAY}:8080`]),
       ).toEqual([`${GATEWAY}:8080`]);
+    });
+
+    it("can't reach the dashboard, and neither can the checks or the app", async () => {
+      const desk = new Desk();
+      try {
+        await desk.start();
+        desk.ticket(17, "merge_approval", mergeData());
+        const targets = [
+          "host.docker.internal",
+          "gateway.docker.internal",
+          (
+            await run(
+              ordinary,
+              "bash",
+              "-c",
+              "getent ahostsv4 host.docker.internal | awk 'NR==1 {print $1}'",
+            )
+          ).stdout.trim(),
+          "127.0.0.1",
+        ].map((host) => `${host}:${desk.port}`);
+        // Docker Desktop lets an ordinary container connect, so this check would notice a door.
+        const open = await reachable(ordinary, targets);
+        expect(open).toContain(`host.docker.internal:${desk.port}`);
+        // Everything that runs an agent or its code is on one or both of these networks.
+        expect(await reachable(box.agentBox(dir, []), targets)).toEqual([]);
+        for (const network of [NET.inside, NET.checks])
+          expect(
+            await reachable(
+              [...limits("luma-agents-run-control", network), box.image],
+              targets,
+            ),
+          ).toEqual([]);
+
+        // The test database has internet, like the ordinary container. It gets in, but no further.
+        const script = `const http = require("node:http");
+        const ask = (host, path, method = "GET") => new Promise((done) => {
+          const headers = { host, ...(method === "POST" ? { origin: "http://" + host, "content-type": "application/x-www-form-urlencoded" } : {}) };
+          http.request({ host: "host.docker.internal", port: ${desk.port}, path, method, headers }, (r) => {
+            let body = ""; r.on("data", (d) => (body += d)); r.on("end", () => done([r.statusCode, body.includes("17") || body.includes("price")]));
+          }).on("error", (e) => done([e.message])).end(method === "POST" ? "type=merge&issue=17&seq=2&commit=1a2b3c4" : undefined);
+        });
+        const own = "127.0.0.1:${desk.port}";
+        Promise.all([ask("host.docker.internal:${desk.port}", "/"), ask(own, "/"), ask(own, "/ticket/17"), ask(own, "/do", "POST")])
+          .then((all) => { console.log(JSON.stringify(all)); process.exit(0); });`;
+        const answer = await run(ordinary, "node", "-e", script);
+        expect(JSON.parse(answer.stdout)).toEqual([
+          [403, false],
+          [303, false],
+          [303, false],
+          [401, false],
+        ]);
+        expect(desk.events()).toEqual([]);
+      } finally {
+        await desk.remove();
+      }
     });
 
     it("gets only Claude's messages and package downloads from the gateway", async () => {
