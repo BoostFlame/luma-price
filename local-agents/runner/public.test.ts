@@ -62,8 +62,9 @@ describe("text from other people", () => {
     expect(inputs()).not.toContain("Free money");
   });
 
-  it("doesn't hold up a merge from a thread on the PR", async () => {
+  it("doesn't hold up a merge from a thread on the PR when GitHub has no rules", async () => {
     goodTicket(w, { labels: ["feature", "risk:low", "needs-human-review"] });
+    w.changeGh((s) => (s.rules = "none"));
     await w.run();
     w.changeGh((s) =>
       s.reviewComments.push({
@@ -260,6 +261,27 @@ describe("what the runner posts", () => {
         `fatal: '${homedir()}/.luma-agents/repo.git' is not a git repository`,
       ),
     ).toBe("fatal: '[a folder on the MacBook]' is not a git repository");
+  });
+
+  it("holds no home or state folder, wherever they are", () => {
+    vi.stubEnv("HOME", "/root");
+    vi.stubEnv("LUMA_AGENTS_HOME", "/Volumes/My disk/agents");
+    try {
+      expect(
+        clean(
+          "in /root/work/a.ts, /root and '/Volumes/My disk/agents/repo.git'",
+        ),
+      ).toBe(
+        "in [a folder on the MacBook], [a folder on the MacBook] and '[a folder on the MacBook]'",
+      );
+      const fine = "/rootless, src/root/a.ts, https://example.com/root/a";
+      expect(clean(fine)).toBe(fine);
+      // A home folder of "/" would hide every path.
+      vi.stubEnv("HOME", "/");
+      expect(clean("/en/products")).toBe("/en/products");
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("holds no name of the Mac or its user", () => {

@@ -1,5 +1,7 @@
-import { hostname, userInfo } from "node:os";
+import { homedir, hostname, userInfo } from "node:os";
+import path from "node:path";
 
+import { stateDir } from "./config.ts";
 import type { ReviewAnswer, TriageAnswer } from "./review.ts";
 import type { Risk } from "./rules.ts";
 import type { Question, Thread, Ticket } from "./store.ts";
@@ -49,6 +51,20 @@ export function localNames(host: string, user: string): RegExp | null {
 }
 const LOCAL_NAMES = localNames(hostname(), userInfo().username);
 
+/** The home folder and the runner's own, which can be anywhere. Read each time: they are settings. */
+function localFolders(): RegExp | null {
+  const folders = [homedir(), userInfo().homedir, stateDir()]
+    .map((f) => path.resolve(f))
+    .filter((f) => f !== "/")
+    .sort((a, b) => b.length - a.length);
+  return folders.length
+    ? new RegExp(
+        `(?<![\\w./-])(/private)?(${folders.map(escaped).join("|")})(?![\\w-])(/[^\\s"'\`)\\]:,;]*)?`,
+        "g",
+      )
+    : null;
+}
+
 /**
  * Makes text safe to post on a public repository: no keys, no folders, names or email addresses
  * of this Mac, no hidden markers and no accidental mentions.
@@ -66,7 +82,10 @@ export function clean(
       /sk-ant-[\w-]+|gh[opsur]_\w{20,}|github_pat_\w{20,}|sb_(secret|publishable)_[\w-]+|eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]+/g,
       "[hidden]",
     )
-    .replace(/(\w+:\/\/[^\s:/@]+):[^\s@/]+@/g, "$1:[hidden]@")
+    .replace(/(\w+:\/\/[^\s:/@]+):[^\s@/]+@/g, "$1:[hidden]@");
+  const folders = localFolders();
+  if (folders) safe = safe.replace(folders, "[a folder on the MacBook]");
+  safe = safe
     .replace(
       /(?<![\w.])(\/private)?\/(Users|home|tmp|var\/folders)\/[^\s"'`)\]:,;]+/g,
       "[a folder on the MacBook]",
