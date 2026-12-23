@@ -1,0 +1,15 @@
+#!/bin/bash
+# Starts the local agents' runner with Node 22, whatever this Mac's default Node is.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:$HOME/.docker/bin"
+node=""
+for dir in "$HOME"/.nvm/versions/node/v22.*/bin /opt/homebrew/opt/node@22/bin; do
+  [[ -x "$dir/node" ]] && node="$dir"
+done
+if [[ -z "$node" ]]; then
+  echo "Node 22 isn't installed. Install it with: nvm install 22" >&2
+  exit 1
+fi
+export PATH="$node:$PATH"
+exec "$node/node" --disable-warning=ExperimentalWarning "$here/runner/main.ts" "$@"
