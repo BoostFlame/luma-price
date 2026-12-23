@@ -1,5 +1,6 @@
 import { OWNER, REPO } from "./config.ts";
 import { must, ToolError } from "./exec.ts";
+import type { CheckRun } from "./rules.ts";
 
 export type Issue = {
   number: number;
@@ -7,16 +8,22 @@ export type Issue = {
   body: string;
   labels: string[];
   state: string;
+  /** The repository is public, so anyone can open a ticket. */
+  byOwner: boolean;
 };
 export type Comment = {
   id: number;
   author: string;
+  /** Written with the project owner's account, by them or by the runner. Agents read nothing else. */
+  trusted: boolean;
   byPerson: boolean;
   at: string;
   body: string;
 };
 
 type RawUser = { login: string; type: string } | null;
+/** The footer Claude adds to comments it writes with the project owner's account. */
+const BY_CLAUDE = /Generated (by|with) \[?Claude Code/i;
 const isOwner = (user: RawUser) =>
   user?.login === OWNER && user.type === "User";
 
@@ -102,68 +109,327 @@ export class GitHub {
         id: c.id,
         author: mine
           ? "the runner"
-          : isOwner(c.user)
-            ? "the project owner"
-            : "someone else, not the project owner",
-        byPerson: isOwner(c.user) && !mine,
+          : !isOwner(c.user)
+            ? "someone else, not the project owner"
+            : BY_CLAUDE.test(body)
+              ? "a Claude session, not the project owner"
+              : "the project owner",
+        trusted: isOwner(c.user),
+        byPerson: isOwner(c.user) && !mine && !BY_CLAUDE.test(body),
         at: c.created_at,
         body,
       };
     });
   }
-  async comment(number: number, body: string): Promise<void> {
-    await must(
-      this.gh,
-      [
-        "api",
-        `repos/${REPO}/issues/${number}/comments`,
-        "--method",
-        "POST",
-        "--input",
-        "-",
-      ],
-      {
-        input: JSON.stringify({ body }),
+  private async send<T>(
+    path: string,
+    method: "POST" | "PATCH" | "PUT",
+    input: unknown,
+  ): Promise<T> {
+    return JSON.parse(
+      await must(this.gh, ["api", path, "--method", method, "--input", "-"], {
+        input: JSON.stringify(input),
         timeoutMs: 60_000,
-      },
-    );
+      }),
+    ) as T;
   }
-  async openPr(branch: string): Promise<string | null> {
+  private async graphql<T>(
+    query: string,
+    variables: Record<string, unknown>,
+  ): Promise<T> {
+    const answer = await this.send<{ data: T; errors?: { message: string }[] }>(
+      "graphql",
+      "POST",
+      { query, variables },
+    );
+    if (answer.errors?.length)
+      throw new ToolError(`GitHub refused: ${answer.errors[0]?.message}`);
+    return answer.data;
+  }
+
+  async comment(number: number, body: string): Promise<void> {
+    await this.send(`repos/${REPO}/issues/${number}/comments`, "POST", {
+      body,
+    });
+  }
+  async openPr(
+    branch: string,
+  ): Promise<{ number: number; url: string } | null> {
     const owner = REPO.split("/")[0];
-    const prs = await this.api<{ html_url: string }[]>(
+    const prs = await this.api<RawPr[]>(
       `repos/${REPO}/pulls?state=open&head=${owner}:${branch}`,
     );
-    return prs[0]?.html_url ?? null;
+    const pr = prs.find(isOurs);
+    return pr ? { number: pr.number, url: pr.html_url } : null;
   }
   async createDraftPr(
     branch: string,
     title: string,
     body: string,
-  ): Promise<string> {
-    const pr = await must(
-      this.gh,
-      ["api", `repos/${REPO}/pulls`, "--method", "POST", "--input", "-"],
+  ): Promise<{ number: number; url: string }> {
+    const pr = await this.send<{ number: number; html_url: string }>(
+      `repos/${REPO}/pulls`,
+      "POST",
+      { title, body, head: branch, base: "master", draft: true },
+    );
+    return { number: pr.number, url: pr.html_url };
+  }
+  async pr(number: number): Promise<PullRequest> {
+    const raw = await this.api<RawPr>(`repos/${REPO}/pulls/${number}`);
+    return {
+      id: raw.node_id,
+      ours: isOurs(raw),
+      labels: (raw.labels ?? []).map((l) => l.name),
+      open: raw.state === "open",
+      merged: raw.merged,
+      draft: raw.draft,
+      mergeable: raw.mergeable,
+      url: raw.html_url,
+      head: raw.head.sha,
+    };
+  }
+  async editPr(
+    number: number,
+    change: { title?: string; body?: string },
+  ): Promise<void> {
+    await this.send(`repos/${REPO}/pulls/${number}`, "PATCH", change);
+  }
+  async markReady(id: string): Promise<void> {
+    await this.graphql(
+      "mutation($id: ID!) { markPullRequestReadyForReview(input: { pullRequestId: $id }) { clientMutationId } }",
+      { id },
+    );
+  }
+  async toDraft(id: string): Promise<void> {
+    await this.graphql(
+      "mutation($id: ID!) { convertPullRequestToDraft(input: { pullRequestId: $id }) { clientMutationId } }",
+      { id },
+    );
+  }
+  /** Merges only if the PR still ends in exactly this commit. GitHub refuses it otherwise. */
+  async merge(number: number, sha: string): Promise<void> {
+    await this.send(`repos/${REPO}/pulls/${number}/merge`, "PUT", {
+      sha,
+      merge_method: "merge",
+    });
+  }
+
+  /**
+   * Threads the project owner's account started, with the key of the runner's own ones. On a
+   * public repository anyone can start one, and that must not hold up a merge.
+   */
+  async threads(
+    number: number,
+  ): Promise<
+    { id: string; commentId: number; resolved: boolean; key: string | null }[]
+  > {
+    type Page = {
+      repository: {
+        pullRequest: {
+          reviewThreads: {
+            nodes: {
+              id: string;
+              isResolved: boolean;
+              comments: {
+                nodes: {
+                  databaseId: number;
+                  body: string;
+                  author: { login: string } | null;
+                }[];
+              };
+            }[];
+            pageInfo: { hasNextPage: boolean; endCursor: string | null };
+          };
+        };
+      };
+    };
+    const [owner, name] = REPO.split("/");
+    const all: Page["repository"]["pullRequest"]["reviewThreads"]["nodes"] = [];
+    let after: string | null = null;
+    do {
+      const page: Page = await this.graphql<Page>(
+        "query($owner: String!, $name: String!, $number: Int!, $after: String) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { reviewThreads(first: 100, after: $after) { nodes { id isResolved comments(first: 1) { nodes { databaseId body author { login } } } } pageInfo { hasNextPage endCursor } } } } }",
+        { owner, name, number, after },
+      );
+      const threads = page.repository.pullRequest.reviewThreads;
+      all.push(...threads.nodes);
+      after = threads.pageInfo.hasNextPage ? threads.pageInfo.endCursor : null;
+    } while (after);
+    return all
+      .filter((t) => t.comments.nodes[0]?.author?.login === OWNER)
+      .map((t) => {
+        const first = t.comments.nodes[0];
+        const key = MARKER.exec(first?.body ?? "")?.[1] ?? null;
+        return {
+          id: t.id,
+          commentId: first?.databaseId ?? 0,
+          resolved: t.isResolved,
+          key,
+        };
+      });
+  }
+  /** Keys of the runner's own comments inside threads, replies included. */
+  async threadCommentKeys(number: number): Promise<Set<string>> {
+    const raw = await this.pages<{ user: RawUser; body: string | null }>(
+      `repos/${REPO}/pulls/${number}/comments`,
+    );
+    return new Set(
+      raw.flatMap((c) =>
+        isOwner(c.user) ? (MARKER.exec(c.body ?? "")?.[1] ?? []) : [],
+      ),
+    );
+  }
+  /** Starts a thread on a line, or on the whole file when GitHub doesn't take the line. */
+  async startThread(
+    number: number,
+    body: string,
+    commit: string,
+    path: string,
+    line: number | null,
+  ): Promise<void> {
+    const at = { body, commit_id: commit, path };
+    const send = (place: object) =>
+      this.send(`repos/${REPO}/pulls/${number}/comments`, "POST", {
+        ...at,
+        ...place,
+      });
+    if (line !== null)
+      try {
+        return void (await send({ line, side: "RIGHT" }));
+      } catch (error) {
+        if (!(error instanceof ToolError) || !error.message.includes("422"))
+          throw error;
+      }
+    await send({ subject_type: "file" });
+  }
+  async reply(number: number, commentId: number, body: string): Promise<void> {
+    await this.send(
+      `repos/${REPO}/pulls/${number}/comments/${commentId}/replies`,
+      "POST",
+      { body },
+    );
+  }
+  async setResolved(id: string, resolved: boolean): Promise<void> {
+    const name = resolved ? "resolveReviewThread" : "unresolveReviewThread";
+    await this.graphql(
+      `mutation($id: ID!) { ${name}(input: { threadId: $id }) { clientMutationId } }`,
+      { id },
+    );
+  }
+
+  /** The project owner's tickets, open or closed, so duplicates can be found. */
+  async tickets(): Promise<Issue[]> {
+    const raw = await this.pages<RawIssue>(`repos/${REPO}/issues?state=all`);
+    return raw
+      .filter((i) => !i.pull_request)
+      .map(toIssue)
+      .filter((i) => i.byOwner);
+  }
+  /** Creates a ticket once: a second call with the same key finds the first one. Never `ready`. */
+  async createTicket(
+    key: string,
+    title: string,
+    body: string,
+    labels: string[],
+  ): Promise<number> {
+    const there = (await this.tickets()).find(
+      (i) => MARKER.exec(i.body)?.[1] === key,
+    );
+    if (there) return there.number;
+    const known = new Set(
+      (await this.pages<{ name: string }>(`repos/${REPO}/labels`)).map(
+        (l) => l.name,
+      ),
+    );
+    const made = await this.send<{ number: number }>(
+      `repos/${REPO}/issues`,
+      "POST",
       {
-        input: JSON.stringify({
-          title,
-          body,
-          head: branch,
-          base: "master",
-          draft: true,
-        }),
-        timeoutMs: 60_000,
+        title,
+        body: `${body}\n\n${marker(key)}`,
+        labels: labels.filter((l) => known.has(l) && l !== "ready"),
       },
     );
-    return (JSON.parse(pr) as { html_url: string }).html_url;
+    return made.number;
+  }
+
+  /** The checks GitHub ran on a commit. A job that never started has no steps and no machine. */
+  async checkRuns(sha: string): Promise<CheckRun[]> {
+    type Raw = {
+      id: number;
+      name: string;
+      status: string;
+      conclusion: string | null;
+      app: { slug: string } | null;
+    };
+    const { check_runs } = await this.api<{ check_runs: Raw[] }>(
+      `repos/${REPO}/commits/${sha}/check-runs?per_page=100`,
+    );
+    return Promise.all(
+      check_runs.map(async (raw) => {
+        const app = raw.app?.slug ?? "";
+        const refused =
+          app === "github-actions" &&
+          raw.conclusion === "failure" &&
+          (await this.neverStarted(raw.id));
+        return {
+          id: raw.id,
+          name: raw.name,
+          app,
+          status: raw.status,
+          conclusion: raw.conclusion,
+          refused,
+        };
+      }),
+    );
+  }
+  private async neverStarted(id: number): Promise<boolean> {
+    const job = await this.api<{ steps?: unknown[]; runner_id: number | null }>(
+      `repos/${REPO}/actions/jobs/${id}`,
+    );
+    if (job.steps?.length !== 0 || job.runner_id) return false;
+    const notes = await this.api<{ message: string }[]>(
+      `repos/${REPO}/check-runs/${id}/annotations`,
+    );
+    return notes.some((n) => /job was not started because/i.test(n.message));
   }
 }
 
+export type PullRequest = {
+  id: string;
+  ours: boolean;
+  labels: string[];
+  open: boolean;
+  merged: boolean;
+  draft: boolean;
+  mergeable: boolean | null;
+  url: string;
+  head: string;
+};
+
+type RawPr = {
+  node_id: string;
+  number: number;
+  state: string;
+  merged: boolean;
+  draft: boolean;
+  mergeable: boolean | null;
+  html_url: string;
+  labels?: { name: string }[];
+  user: RawUser;
+  head: { sha: string; repo: { full_name: string } | null };
+};
+/** Opened by the project owner's account, from a branch of this repository and not of a copy. */
+const isOurs = (pr: RawPr) =>
+  isOwner(pr.user) &&
+  pr.head.repo?.full_name.toLowerCase() === REPO.toLowerCase();
 type RawIssue = {
   number: number;
   title: string;
   body: string | null;
   state: string;
   labels: { name: string }[];
+  user?: RawUser;
   pull_request?: unknown;
 };
 const toIssue = (raw: RawIssue): Issue => ({
@@ -172,4 +438,5 @@ const toIssue = (raw: RawIssue): Issue => ({
   body: raw.body ?? "",
   labels: raw.labels.map((l) => l.name),
   state: raw.state,
+  byOwner: isOwner(raw.user ?? null),
 });

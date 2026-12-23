@@ -1,8 +1,11 @@
 import { execFileSync } from "node:child_process";
 import {
   chmodSync,
+  copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -10,7 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { claudeArgs, readClaude } from "../claude.ts";
+import { claudeArgs, readClaude, WRITERS } from "../claude.ts";
 import { exec, must } from "../exec.ts";
 import { GitHub } from "../github.ts";
 import { Logger } from "../log.ts";
@@ -26,6 +29,7 @@ import { Store } from "../store.ts";
 import { Worker } from "../worker.ts";
 
 const HERE = import.meta.dirname;
+const HUMAN_PATHS = ".github/human-review-paths.txt";
 const RULES = path.resolve(HERE, "../../..");
 
 export class Crash extends Error {}
@@ -40,8 +44,13 @@ type Turn = {
 type GitHubState = {
   down?: boolean;
   nextId: number;
+  /** How GitHub's own checks go once a PR is ready. */
+  ci: "pass" | "refused" | "failed" | "unclear" | "pending" | "skipped";
+  mergeable: boolean | null;
+  labels: string[];
   issues: {
     number: number;
+    user: { login: string; type: string };
     title: string;
     body: string;
     state: string;
@@ -55,8 +64,41 @@ type GitHubState = {
     created_at: string;
     body: string;
   }[];
-  prs: { title: string; body: string; head: string; draft: boolean }[];
+  prs: {
+    number: number;
+    user?: { login: string; type: string };
+    repo?: string;
+    title: string;
+    body: string;
+    head: string;
+    draft: boolean;
+    state: string;
+    merged?: boolean;
+  }[];
+  reviewComments: {
+    id: number;
+    pr: number;
+    in_reply_to_id?: number;
+    body: string;
+    path: string;
+    line: number | null;
+    subject_type: string;
+    resolved?: boolean;
+    user: { login: string };
+  }[];
+  merges: { number: number; sha: string }[];
+  actions: string[];
 };
+type Kind =
+  | "architect"
+  | "tests"
+  | "build"
+  | "fix"
+  | "code-review"
+  | "security"
+  | "qa"
+  | "merge"
+  | "product-owner";
 export const TEST_FILE = "src/lib/sum.test.ts";
 export const CODE_FILE = "src/lib/sum.ts";
 
@@ -75,6 +117,15 @@ export class World {
   /** What the checks answer, by default as if everything went to plan. */
   checks: (job: CheckJob) => CommandResult[] = (job) => this.goodChecks(job);
   checkRuns: string[] = [];
+  /** Commits the five checks ran on. */
+  checked: string[] = [];
+  scans: string[] = [];
+  /** What the scanners find. */
+  reports: Record<string, string> = {
+    "gitleaks.json": "[]",
+    "status.txt": "gitleaks: ran",
+  };
+  apps: string[] = [];
   store: Store;
   worker: Worker;
 
@@ -94,18 +145,36 @@ export class World {
       this.github,
       JSON.stringify({
         nextId: 1,
+        ci: "pass",
+        mergeable: true,
+        labels: [
+          "bug",
+          "enhancement",
+          "feature",
+          "design",
+          "risk:low",
+          "risk:medium",
+          "risk:high",
+          "spec:001",
+        ],
         issues: [],
         events: [],
         comments: [],
         prs: [],
+        reviewComments: [],
+        merges: [],
+        actions: [],
       }),
     );
-    writeFileSync(this.claude, JSON.stringify({ turns: [], calls: [] }));
+    writeFileSync(
+      this.claude,
+      JSON.stringify({ turns: [], rounds: {}, always: {} }),
+    );
     // `gh` is found by path, so the stand-in gets its settings from a small wrapper.
     const gh = path.join(this.dir, "gh");
     writeFileSync(
       gh,
-      `#!/bin/sh\nFAKE_GITHUB='${this.github}' exec '${process.execPath}' '${HERE}/fake-gh.mjs' "$@"\n`,
+      `#!/bin/sh\nFAKE_GITHUB='${this.github}' FAKE_ORIGIN='${this.origin}' exec '${process.execPath}' '${HERE}/fake-gh.mjs' "$@"\n`,
     );
     chmodSync(gh, 0o755);
     ({ store: this.store, worker: this.worker } = this.open());
@@ -117,6 +186,8 @@ export class World {
       execFileSync("git", ["-C", work, ...args]);
     execFileSync("git", ["init", "-q", "-b", "master", work]);
     writeFileSync(path.join(work, "README.md"), "hello\n");
+    mkdirSync(path.join(work, ".github"));
+    copyFileSync(path.join(RULES, HUMAN_PATHS), path.join(work, HUMAN_PATHS));
     git("add", ".");
     git(
       "-c",
@@ -187,6 +258,7 @@ export class World {
       labels?: string[];
       body?: string;
       by?: string;
+      author?: string;
       at?: string;
     } = {},
   ) {
@@ -194,6 +266,10 @@ export class World {
     this.changeGh((s) => {
       s.issues.push({
         number,
+        user: {
+          login: options.author ?? "BoostFlame",
+          type: options.author?.endsWith("[bot]") ? "Bot" : "User",
+        },
         title: "Add a sum helper",
         body: options.body ?? "- [ ] AC-1 It adds",
         state: "open",
@@ -247,19 +323,109 @@ export class World {
     return key;
   }
 
-  turns(...turns: Turn[]) {
-    const state = JSON.parse(readFileSync(this.claude, "utf8")) as {
+  private script(
+    change: (script: {
       turns: Turn[];
-    };
-    state.turns.push(...turns);
-    writeFileSync(this.claude, JSON.stringify(state));
+      rounds: Partial<Record<Kind, Record<number, Turn>>>;
+      always: Partial<Record<Kind, Turn>>;
+    }) => void,
+  ) {
+    const script = JSON.parse(readFileSync(this.claude, "utf8")) as Parameters<
+      typeof change
+    >[0];
+    change(script);
+    writeFileSync(this.claude, JSON.stringify(script));
   }
-  calls(): { args: string[]; prompt: string }[] {
-    return (
-      JSON.parse(readFileSync(this.claude, "utf8")) as {
-        calls: { args: string[]; prompt: string }[];
-      }
-    ).calls;
+  /** The next answers of the architect and of the developer's first runs, in order. */
+  turns(...turns: Turn[]) {
+    this.script((s) => s.turns.push(...turns));
+  }
+  /** What an agent does in one round. Fields that aren't given are filled in as "all fine". */
+  round(round: number, kind: Kind, turn: Turn) {
+    this.script((s) => (s.rounds[kind] = { ...s.rounds[kind], [round]: turn }));
+  }
+  /** The same answer every time, for tests that repeat a run. */
+  always(turns: Partial<Record<Kind, Turn>>) {
+    this.script((s) => Object.assign(s.always, turns));
+  }
+  allCalls(): { kind: Kind; round: number; args: string[]; prompt: string }[] {
+    const file = `${this.claude}.calls`;
+    if (!existsSync(file)) return [];
+    return readFileSync(file, "utf8")
+      .trim()
+      .split("\n")
+      .map(
+        (line) =>
+          JSON.parse(line) as {
+            kind: Kind;
+            round: number;
+            args: string[];
+            prompt: string;
+          },
+      );
+  }
+  /** Runs of the architect and of the developer's first runs. */
+  calls() {
+    return this.allCalls().filter((c) =>
+      ["architect", "tests", "build"].includes(c.kind),
+    );
+  }
+  callsOf(kind: Kind) {
+    return this.allCalls().filter((c) => c.kind === kind);
+  }
+  /** Everything agents got to read, except the rules. */
+  inputs(): string {
+    const runs = path.join(this.home, "runs");
+    return readdirSync(runs, { recursive: true, encoding: "utf8" })
+      .filter(
+        (f) =>
+          /\/input\/.*\.(md|json|diff)$/.test(f) && !f.endsWith("system.md"),
+      )
+      .map((f) => readFileSync(path.join(runs, f), "utf8"))
+      .concat(this.allCalls().map((c) => c.prompt))
+      .join("\n");
+  }
+  /** Threads on the PR, each with its replies. */
+  threads() {
+    const all = this.gh().reviewComments;
+    return all
+      .filter((c) => !c.in_reply_to_id)
+      .map((c) => ({
+        ...c,
+        resolved: !!c.resolved,
+        replies: all
+          .filter((r) => r.in_reply_to_id === c.id)
+          .map((r) => r.body),
+      }));
+  }
+  /** Commits straight to a branch on GitHub, as another person would. */
+  pushTo(branch: string, files: Record<string, string>): string {
+    const work = mkdtempSync(path.join(this.dir, "other-"));
+    const git = (...args: string[]) =>
+      execFileSync(
+        "git",
+        [
+          "-C",
+          work,
+          "-c",
+          "user.name=t",
+          "-c",
+          "user.email=t@t.invalid",
+          ...args,
+        ],
+        { stdio: ["ignore", "pipe", "ignore"] },
+      )
+        .toString()
+        .trim();
+    execFileSync("git", ["clone", "-q", "-b", branch, this.origin, work]);
+    for (const [name, text] of Object.entries(files)) {
+      mkdirSync(path.dirname(path.join(work, name)), { recursive: true });
+      writeFileSync(path.join(work, name), text);
+    }
+    git("add", "-A");
+    git("commit", "-q", "-m", "someone else's work");
+    git("push", "-q", "origin", branch);
+    return git("rev-parse", "HEAD");
   }
   async remote(ref: string): Promise<string> {
     return (
@@ -318,10 +484,16 @@ export class World {
       cleanUp: () => Promise.resolve(),
       checks: (job) => {
         this.checkRuns.push(job.commands.map((c) => c.name).join(","));
+        if (job.commands.length === 5) this.checked.push(job.commit);
         return Promise.resolve(this.checks(job));
+      },
+      scan: (job) => {
+        this.scans.push(job.commit);
+        return Promise.resolve(this.reports);
       },
       agent: async (job: AgentJob): Promise<AgentRun> => {
         const workspace = mkdtempSync(path.join(this.dir, "workspace-"));
+        if (job.app) this.apps.push(job.start);
         const input = path.join(job.dir, "input");
         await repo.bundle(path.join(input, "repo.bundle"), [
           job.base,
@@ -353,8 +525,8 @@ export class World {
           done.stderr,
           Date.now(),
         );
-        if (job.kind === "architect" || outcome.result.kind !== "answer")
-          return { ...outcome, files: null, head: null };
+        if (!WRITERS.includes(job.kind) || outcome.result.kind !== "answer")
+          return { ...outcome, files: null, head: null, screens: [] };
         const out = async (name: string, ...args: string[]) => {
           const file = path.join(job.dir, name);
           return (
@@ -375,6 +547,7 @@ export class World {
         return {
           ...outcome,
           files,
+          screens: [],
           head: commits
             ? await repo.take(commits, "HEAD", `${path.basename(job.dir)}/head`)
             : null,
@@ -468,4 +641,72 @@ export const writesCode = (issue = 7): Turn => ({
   },
   commits: [[`feat(#${issue}): add sum`, [CODE_FILE, TEST_FILE]]],
   answer: built({ pr_body: `Closes #${issue}\n\nAdds sum.` }),
+});
+
+/** A PR that merges by itself: plan, tests and code, with every reviewer happy. */
+export function goodTicket(
+  w: World,
+  options: Parameters<World["addIssue"]>[1] = {},
+) {
+  w.addIssue(7, options);
+  w.turns({ answer: plan() }, writesTests, writesCode());
+}
+export const finding = (change: Record<string, unknown> = {}) => ({
+  path: CODE_FILE,
+  line: 1,
+  severity: "bug",
+  title: "It adds wrong",
+  body: "Use centavos.",
+  ...change,
+});
+export const elsewhere = (change: Record<string, unknown> = {}) => ({
+  title: "The home page is slow",
+  detail: "It takes 5 seconds.",
+  path: null,
+  line: null,
+  urgent: false,
+  urgent_reason: null,
+  ...change,
+});
+/** A fix run that changes one file, commits it and answers thread T1 as fixed. */
+export const fixes = (
+  round: number,
+  change: Record<string, unknown> = {},
+  reply: Record<string, unknown> = {},
+): Turn => ({
+  write: { [`src/lib/fix-${round}.ts`]: `export const fix = ${round};\n` },
+  commits: [[`fix(#7): use centavos ${round}`, [`src/lib/fix-${round}.ts`]]],
+  answer: built({
+    pr_title: null,
+    pr_body: null,
+    replies: [
+      {
+        thread_id: "T1",
+        answer: "valid",
+        reply: "Fixed it.",
+        commit: "{commit}",
+        test: "adds",
+        evidence: null,
+        ...reply,
+      },
+    ],
+    ...change,
+  }),
+});
+export const answersOnly = (reply: Record<string, unknown>): Turn => ({
+  answer: built({
+    pr_title: null,
+    pr_body: null,
+    replies: [
+      {
+        thread_id: "T1",
+        answer: "not_valid",
+        reply: "It already does.",
+        commit: null,
+        test: null,
+        evidence: "src/lib/sum.ts:1",
+        ...reply,
+      },
+    ],
+  }),
 });

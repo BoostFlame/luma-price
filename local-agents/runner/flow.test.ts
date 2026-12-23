@@ -17,16 +17,21 @@ beforeEach(() => {
 afterEach(() => w.remove());
 const step = (issue = 7) => w.store.ticket(issue)?.step;
 
-describe("a ticket from ready to draft PR", () => {
-  it("plans, writes failing tests, builds, checks and opens a draft PR", async () => {
+describe("a ticket from ready to merged", () => {
+  it("plans, writes failing tests, builds, checks, passes review and merges", async () => {
     w.addIssue(7);
     w.turns({ answer: plan() }, writesTests, writesCode());
     await w.run();
 
-    expect(step()).toBe("pr_open");
+    expect(step()).toBe("merged");
     expect(w.checkRuns).toEqual(["unit", "lint,typecheck,build,unit,e2e"]);
     expect(w.gh().prs).toMatchObject([
-      { head: "feature/7-add-sum-helper", draft: true, title: "feat: add sum" },
+      {
+        head: "feature/7-add-sum-helper",
+        draft: false,
+        merged: true,
+        title: "feat: add sum",
+      },
     ]);
     expect(w.gh().prs[0]?.body).toContain("Closes #7");
     expect(await w.remote("feature/7-add-sum-helper")).toBe(
@@ -37,7 +42,8 @@ describe("a ticket from ready to draft PR", () => {
     );
     // A comment is posted at the start of a round, so the last one goes out in the next.
     await w.run();
-    expect(w.posts(7).at(-1)).toContain("Draft PR: https://");
+    expect(w.posts(7).some((p) => p.includes("Draft PR: https://"))).toBe(true);
+    expect(w.posts(7).at(-1)).toContain("Merged");
   });
 });
 
@@ -75,7 +81,7 @@ describe("the queue", () => {
     await w.run();
     expect(w.calls()[0]?.prompt).toContain("(<issue>): 7");
     expect(step(7)).toBe("answers");
-    expect(step(8)).toBe("pr_open");
+    expect(step(8)).toBe("merged");
   });
 
   it("finishes the ticket in progress before going back to one that was answered", async () => {
@@ -126,7 +132,7 @@ describe("the Claude plan limit", () => {
 
     w.clock = reset * 1000 + 61_000;
     await w.run();
-    expect(step()).toBe("pr_open");
+    expect(step()).toBe("merged");
   });
 
   it("stops when Claude says paid credits are on, keeping the finished answer", async () => {

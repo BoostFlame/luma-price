@@ -35,7 +35,7 @@ describe("questions", () => {
     w.turns({ answer: plan() }, writesTests, writesCode());
     w.say(7, "2: green");
     await w.run();
-    expect(step()).toBe("pr_open");
+    expect(step()).toBe("merged");
     expect(w.store.questions(7).map((q) => q.answer)).toEqual([
       "only Admins",
       "green",
@@ -103,7 +103,7 @@ describe("a high-risk plan", () => {
     w.turns(writesTests, writesCode());
     w.command("approve", 7, { version: 2 });
     await w.run();
-    expect(step()).toBe("pr_open");
+    expect(step()).toBe("merge_approval");
     await w.run();
     const plans = w.posts(7).filter((p) => p.startsWith("# Plan"));
     expect(plans.map((p) => p.split("\n")[0])).toEqual([

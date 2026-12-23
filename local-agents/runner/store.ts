@@ -3,8 +3,9 @@ import path from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 
 import type { WrittenTest } from "./planned-tests.ts";
+import type { GitHubResult, Reviewer, Risk } from "./rules.ts";
 
-/** Where a ticket is. The last five wait for a person or are finished. */
+/** Where a ticket is. The last six wait for a person or are finished. */
 export type Step =
   | "architect"
   | "tests"
@@ -12,10 +13,19 @@ export type Step =
   | "build"
   | "checks"
   | "publish"
+  | "review"
+  | "qa"
+  | "triage"
+  | "fix"
+  | "merge_check"
+  | "github_checks"
+  | "merged_result"
+  | "merge"
   | "answers"
   | "approval"
   | "needs_owner"
-  | "pr_open"
+  | "merge_approval"
+  | "merged"
   | "stopped";
 export const WORKING: readonly Step[] = [
   "architect",
@@ -24,6 +34,14 @@ export const WORKING: readonly Step[] = [
   "build",
   "checks",
   "publish",
+  "review",
+  "qa",
+  "triage",
+  "fix",
+  "merge_check",
+  "github_checks",
+  "merged_result",
+  "merge",
 ];
 
 export type Ticket = {
@@ -55,6 +73,81 @@ export type TicketData = {
   replanned?: boolean;
   /** Where `retry` picks up again. */
   retryStep?: Step;
+  /** Read-only agents that gave an unusable answer in this step: how often, and why. */
+  redo?: Partial<Record<string, { tries: number; problem: string }>>;
+
+  prNumber?: number;
+  prUrl?: string;
+  /** The commit on GitHub. A fix starts here and never rewrites it. */
+  pushed?: string;
+  /** The commit the five checks passed on. */
+  checked?: string;
+  round?: number;
+  /** The loop stops after this round. Each change the project owner asks for adds one. */
+  limit?: number;
+  /** What came before a triage, to know where to go on. */
+  stage?: "review" | "qa" | "publish";
+  risk?: Risk;
+  riskReasons?: string[];
+  /** The last commit each reviewer looked at, and what it said. */
+  looked?: Partial<Record<Reviewer, string>>;
+  said?: Partial<Record<Reviewer, string>>;
+  untested?: string[];
+  departures?: { plan_part: string; what: string; why: string }[];
+  testChanges?: { file: string; what: string; why: string }[];
+  handoff?: unknown;
+  replies?: Reply[];
+  /** Why the project owner is asked. */
+  reasons?: string[];
+  card?: MergeCard;
+  /** Since when the PR is ready and GitHub's checks are awaited. */
+  ready?: { commit: string; at: number };
+  github?: GitHubResult;
+  /** The merged result being tested, and the master and commit it last passed with. */
+  testing?: { master: string; head: string; commit: string };
+  tested?: { master: string; head: string };
+  /** The exact ticket text the project owner has to read before work goes on. */
+  textToAccept?: string;
+  /** A change the project owner asked for on the PR. */
+  request?: string;
+};
+export type Reply = {
+  thread_id: string;
+  answer: "valid" | "not_valid" | "not_this_ticket";
+  reply: string;
+  commit: string | null;
+  test: string | null;
+  evidence: string | null;
+};
+export type MergeCard = {
+  commit: string;
+  doubts: string[];
+  what_changed: string;
+  conclusions: { code_review: string; security: string; qa: string };
+};
+/** One finding and what was said about it. `sorting`: the product owner agent decides where it belongs. */
+export type Thread = {
+  id: string;
+  /** Names it on GitHub. Never used twice, even when the ticket starts again. */
+  key: string;
+  round: number;
+  raised_by: Reviewer;
+  severity: "bug" | "rule" | "vuln" | "suggestion";
+  title: string;
+  body: string;
+  path: string | null;
+  line: number | null;
+  status: "open" | "resolved" | "sorting";
+  /**
+   * About code that is already in master and could hurt the app now. The repository is public,
+   * so the details stay on this Mac, for the project owner.
+   */
+  private: boolean;
+  tracked_in: number | null;
+  /** The reviewer still has to check the developer's answer. */
+  needs_check: boolean;
+  urgent: string | null;
+  replies: { by: string; round: number; text: string }[];
 };
 export type InboxEvent = {
   id: number;
@@ -72,10 +165,19 @@ export type Question = {
   why: string;
   answer: string | null;
 };
+/** Something to do on GitHub. `issue` is the number of the ticket or the PR. */
 export type OutboxRow = {
   key: string;
   issue: number;
   body: string;
+  kind: "comment" | "thread" | "reply" | "resolve" | "reopen";
+  /** For a new thread its place, for the others the key of their thread. */
+  extra: {
+    commit?: string;
+    path?: string;
+    line?: number | null;
+    thread?: string;
+  };
 };
 
 const SCHEMA = `
@@ -96,11 +198,17 @@ create table if not exists plans (
   primary key (issue, version));
 create table if not exists approvals (
   issue integer, version integer, approved_at text not null, primary key (issue, version));
+create table if not exists merge_approvals (
+  issue integer, sha text, reasons text not null, approved_at text not null, primary key (issue, sha));
+create table if not exists threads (
+  issue integer, number integer, thread text not null, urgent_seen integer not null default 0,
+  primary key (issue, number));
 create table if not exists runs (
-  issue integer, seq integer, step text not null, status text not null, started_at text not null,
-  finished_at text, outcome text, primary key (issue, seq));
+  issue integer, seq integer, part text not null, status text not null, started_at text not null,
+  finished_at text, outcome text, primary key (issue, seq, part));
 create table if not exists outbox (
-  key text primary key, issue integer not null, body text not null, created_at text not null, sent_at text);
+  key text primary key, issue integer not null, body text not null, created_at text not null, sent_at text,
+  kind text not null default 'comment', extra text not null default '{}');
 `;
 
 type Row = Record<string, SQLInputValue>;
@@ -117,7 +225,21 @@ export class Store {
     this.db.exec(
       "pragma journal_mode = wal; pragma synchronous = full; pragma busy_timeout = 5000;",
     );
+    this.upgrade();
     this.db.exec(SCHEMA);
+  }
+
+  /** Brings a database from the runner's first half up to date. */
+  private upgrade() {
+    const columns = (table: string) =>
+      this.all(`pragma table_info(${table})`).map((c) => String(c.name));
+    // Saved runs only spare a repeat after a crash, so old ones can go.
+    if (columns("runs").includes("step")) this.db.exec("drop table runs");
+    const outbox = columns("outbox");
+    if (outbox.length && !outbox.includes("kind"))
+      this.db.exec(
+        "alter table outbox add column kind text not null default 'comment'; alter table outbox add column extra text not null default '{}'",
+      );
   }
 
   close() {
@@ -262,13 +384,15 @@ export class Store {
       step,
       change.tries ?? 0,
       change.note ?? "",
-      JSON.stringify({ ...ticket.data, ...change.data }),
+      JSON.stringify({ ...ticket.data, redo: undefined, ...change.data }),
       ticket.issue,
     );
   }
   /** Starts a ticket from the beginning. Its plans and answers are kept. */
   restart(issue: number, readyAt: string) {
     this.run("delete from questions where issue = ? and answer is null", issue);
+    this.run("delete from threads where issue = ?", issue);
+    this.run("delete from merge_approvals where issue = ?", issue);
     this.run(
       "update tickets set step = 'architect', seq = seq + 1, tries = 0, note = '', data = '{}', ready_at = ? where issue = ?",
       readyAt,
@@ -378,47 +502,140 @@ export class Store {
     );
   }
 
-  startRun(ticket: Ticket) {
+  /** The project owner approved merging this exact commit, for these reasons. */
+  approveMerge(issue: number, sha: string, reasons: string[]) {
     this.run(
-      "insert into runs (issue, seq, step, status, started_at) values (?, ?, ?, 'running', ?) on conflict (issue, seq) do update set status = 'running', started_at = excluded.started_at",
-      ticket.issue,
-      ticket.seq,
-      ticket.step,
+      "insert into merge_approvals values (?, ?, ?, ?) on conflict (issue, sha) do update set reasons = excluded.reasons",
+      issue,
+      sha,
+      JSON.stringify([
+        ...new Set([...this.approvedReasons(issue, sha), ...reasons]),
+      ]),
       this.stamp(),
     );
   }
-  finishRun(ticket: Ticket, outcome: unknown) {
+  approvedReasons(issue: number, sha: string): string[] {
+    const row = this.get(
+      "select reasons from merge_approvals where issue = ? and sha = ?",
+      issue,
+      sha,
+    );
+    return row ? (JSON.parse(String(row.reasons)) as string[]) : [];
+  }
+
+  threads(issue: number): Thread[] {
+    return this.all(
+      "select thread from threads where issue = ? order by number",
+      issue,
+    ).map((row) => JSON.parse(String(row.thread)) as Thread);
+  }
+  addThread(issue: number, thread: Omit<Thread, "id">): Thread {
+    const number = Number(
+      this.get(
+        "select coalesce(max(number), 0) + 1 as next from threads where issue = ?",
+        issue,
+      )?.next,
+    );
+    const made = { ...thread, id: `T${number}` };
     this.run(
-      "update runs set status = 'finished', finished_at = ?, outcome = ? where issue = ? and seq = ?",
+      "insert into threads (issue, number, thread) values (?, ?, ?)",
+      issue,
+      number,
+      JSON.stringify(made),
+    );
+    return made;
+  }
+  saveThread(issue: number, thread: Thread) {
+    this.run(
+      "update threads set thread = ? where issue = ? and number = ?",
+      JSON.stringify(thread),
+      issue,
+      Number(thread.id.slice(1)),
+    );
+  }
+  /** Urgent findings of every ticket that the project owner hasn't marked as seen. */
+  urgent(): { issue: number; thread: Thread }[] {
+    return this.all(
+      "select issue, thread from threads where urgent_seen = 0 order by issue, number",
+    )
+      .map((row) => ({
+        issue: Number(row.issue),
+        thread: JSON.parse(String(row.thread)) as Thread,
+      }))
+      .filter((row) => row.thread.private || row.thread.urgent !== null);
+  }
+  markSeen(issue: number): number {
+    const count = this.urgent().filter((row) => row.issue === issue).length;
+    this.run("update threads set urgent_seen = 1 where issue = ?", issue);
+    return count;
+  }
+
+  /** `part` tells apart the runs of one step, such as two reviewers at the same time. */
+  startRun(ticket: Ticket, part = "") {
+    this.run(
+      "insert into runs (issue, seq, part, status, started_at) values (?, ?, ?, 'running', ?) on conflict (issue, seq, part) do update set status = 'running', started_at = excluded.started_at",
+      ticket.issue,
+      ticket.seq,
+      part,
+      this.stamp(),
+    );
+  }
+  finishRun(ticket: Ticket, outcome: unknown, part = "") {
+    this.run(
+      "update runs set status = 'finished', finished_at = ?, outcome = ? where issue = ? and seq = ? and part = ?",
       this.stamp(),
       JSON.stringify(outcome),
       ticket.issue,
       ticket.seq,
+      part,
     );
   }
-  finishedRun(ticket: Ticket): unknown {
+  finishedRun(ticket: Ticket, part = ""): unknown {
     const row = this.get(
-      "select outcome from runs where issue = ? and seq = ? and status = 'finished'",
+      "select outcome from runs where issue = ? and seq = ? and part = ? and status = 'finished'",
       ticket.issue,
       ticket.seq,
+      part,
     );
     return row ? (JSON.parse(String(row.outcome)) as unknown) : null;
   }
-
-  /** Queues a comment. The key makes sure the same one is never queued twice. */
-  post(key: string, issue: number, body: string) {
+  forgetRun(ticket: Ticket, part: string) {
     this.run(
-      "insert or ignore into outbox values (?, ?, ?, ?, null)",
+      "delete from runs where issue = ? and seq = ? and part = ?",
+      ticket.issue,
+      ticket.seq,
+      part,
+    );
+  }
+
+  /** Queues something for GitHub. The key makes sure the same one is never queued twice. */
+  post(
+    key: string,
+    issue: number,
+    body: string,
+    kind: OutboxRow["kind"] = "comment",
+    extra: OutboxRow["extra"] = {},
+  ) {
+    this.run(
+      "insert or ignore into outbox (key, issue, body, created_at, kind, extra) values (?, ?, ?, ?, ?, ?)",
       key,
       issue,
       body,
       this.stamp(),
+      kind,
+      JSON.stringify(extra),
     );
   }
   unsent(): OutboxRow[] {
     return this.all(
-      "select key, issue, body from outbox where sent_at is null order by rowid",
-    ) as unknown as OutboxRow[];
+      "select key, issue, body, kind, extra from outbox where sent_at is null order by rowid",
+    ).map(
+      (row) =>
+        ({
+          ...row,
+          extra: JSON.parse(String(row.extra)) as OutboxRow["extra"],
+        }) as OutboxRow,
+    );
   }
   markSent(key: string) {
     this.run("update outbox set sent_at = ? where key = ?", this.stamp(), key);

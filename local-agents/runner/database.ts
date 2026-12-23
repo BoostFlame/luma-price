@@ -106,14 +106,15 @@ export class TestDatabase {
 
   /** Stops it and removes its data. Only ever this project's. */
   async stop(): Promise<void> {
-    for (const part of ["kong", "db"])
-      await exec("docker", [
-        "network",
-        "disconnect",
-        "-f",
-        "luma-agents-checks",
-        `supabase_${part}_${PROJECT}`,
-      ]);
+    for (const network of ["luma-agents-checks", "luma-agents-inside"])
+      for (const part of ["kong", "db"])
+        await exec("docker", [
+          "network",
+          "disconnect",
+          "-f",
+          network,
+          `supabase_${part}_${PROJECT}`,
+        ]);
     await this.supabase("stop", "--project-id", PROJECT, "--no-backup");
   }
 }
