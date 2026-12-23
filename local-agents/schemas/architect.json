@@ -1,0 +1,265 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["status", "questions", "explanations", "version_note", "plan"],
+  "properties": {
+    "status": {
+      "enum": ["ready", "questions", "explained"]
+    },
+    "questions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["number", "question", "options", "recommendation", "why"],
+        "properties": {
+          "number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "question": {
+            "type": "string",
+            "minLength": 1
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 2
+          },
+          "recommendation": {
+            "type": "string",
+            "minLength": 1
+          },
+          "why": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "explanations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["number", "text"],
+        "properties": {
+          "number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "version_note": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["what_changed", "why", "asked_by"],
+      "properties": {
+        "what_changed": {
+          "type": "string",
+          "minLength": 1
+        },
+        "why": {
+          "type": "string",
+          "minLength": 1
+        },
+        "asked_by": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "plan": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": [
+        "in_short",
+        "risk",
+        "decisions",
+        "what_could_go_wrong",
+        "tests",
+        "files",
+        "steps",
+        "technical_choices",
+        "not_included"
+      ],
+      "properties": {
+        "in_short": {
+          "type": "string",
+          "minLength": 1
+        },
+        "risk": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["level", "reason"],
+          "properties": {
+            "level": {
+              "enum": ["low", "medium", "high"]
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "decisions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["question", "answer", "recommendation"],
+            "properties": {
+              "question": {
+                "type": "string",
+                "minLength": 1
+              },
+              "answer": {
+                "type": "string",
+                "minLength": 1
+              },
+              "recommendation": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "what_could_go_wrong": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["risk", "avoided_by", "undo"],
+            "properties": {
+              "risk": {
+                "type": "string",
+                "minLength": 1
+              },
+              "avoided_by": {
+                "type": "string",
+                "minLength": 1
+              },
+              "undo": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "tests": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "criterion",
+              "file",
+              "test",
+              "type",
+              "expected_today",
+              "why_today"
+            ],
+            "properties": {
+              "criterion": {
+                "type": "string",
+                "minLength": 1
+              },
+              "file": {
+                "type": ["string", "null"]
+              },
+              "test": {
+                "type": "string",
+                "minLength": 1
+              },
+              "type": {
+                "enum": ["unit", "database", "e2e", "role", "screenshot"]
+              },
+              "expected_today": {
+                "enum": ["fail", "pass"]
+              },
+              "why_today": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "minItems": 1
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "action", "change"],
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "action": {
+                "enum": ["add", "change", "delete"]
+              },
+              "change": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "minItems": 1
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["do", "true_after"],
+            "properties": {
+              "do": {
+                "type": "string",
+                "minLength": 1
+              },
+              "true_after": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "minItems": 1
+        },
+        "technical_choices": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["choice", "why"],
+            "properties": {
+              "choice": {
+                "type": "string",
+                "minLength": 1
+              },
+              "why": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "not_included": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  }
+}
