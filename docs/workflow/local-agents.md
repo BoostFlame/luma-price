@@ -96,11 +96,29 @@ A serious security hole or a risk of losing data gets no public ticket. It stays
 
 **Otherwise the project owner approves** (`luma merge`), and the runner then merges that exact commit. The ticket shows why they are asked, what changes in the app and, for an open finding, both sides. If the code changes after the approval, it no longer counts. The merge agent can add a reason to ask, but never remove one.
 
-**When GitHub's free minutes run out**, or GitHub refuses to start its checks, the MacBook's own checks are enough to merge. The runner leaves a note on the PR saying so. If GitHub's checks ran and failed, the PR doesn't merge.
+### GitHub's rules on `master`
 
-Without GitHub's checks, one more thing is tested. If `master` has changed since the ticket started, the runner joins the two in its own copy and runs the five checks on the result. A conflict or a failed check stops the merge. So does a `master` that changes meanwhile: then it tests again.
+While the repository is public, GitHub itself refuses a merge unless:
+- it comes from a PR;
+- GitHub's own five checks passed;
+- the branch holds everything that is on `master`;
+- every thread is resolved, whoever started it.
 
-**Nobody can approve these away**: failed checks, a conflict, a reviewer that didn't pass this commit, an open thread by the project owner on the PR, or a commit nobody tested.
+Nobody can skip these rules, and the runner never tries to. **If the repository becomes private on the free plan, GitHub stops enforcing them.** The runner reads which rules are active before each merge.
+
+| What happens | What the runner does |
+|---|---|
+| `master` changed | Adds it to the ticket's branch, before the first review and again before asking you or merging. The checks run again, and the reviewers judge only what that changed. It uses up no round |
+| `master` changed after your approval | The same, and then asks you again. It says when only `master` was added |
+| `master` and the ticket conflict | Stops and asks. Bring `master` into the branch, then `retry` |
+| Someone else started a thread on the PR | Stops with a link. No agent reads that thread, and the runner never resolves it. Read it, resolve it on GitHub, then `retry` |
+| GitHub refuses to start its checks, for example when the free minutes run out | Stops: GitHub blocks the merge until its checks run. Run them again on GitHub, then `retry` |
+| GitHub's checks ran and failed | Stops |
+| GitHub refuses the merge for another reason | Looks again at what changed. If nothing did, it stops with GitHub's reason |
+
+**Without those rules**, the MacBook's own checks are enough when GitHub refuses to start its own, and a note on the PR says so. If `master` has changed, the runner joins the two in its own copy and runs the five checks on the result. A conflict or a failed check stops the merge.
+
+**Nobody can approve these away**: failed checks, a conflict, a reviewer that didn't pass this commit, an open thread on the PR (someone else's counts only while GitHub's rules are on), or a commit nobody tested.
 
 The PR stays a draft until all reviews are done. GitHub's checks skip drafts, and a skipped check never counts as passed. If someone else adds a commit to the PR, everything is checked again.
 
@@ -178,7 +196,7 @@ Anyone can read this repository and comment on it. So:
 - **Agents read only the project owner's account**, including what the runner and Claude posted with it. Comments by others are left out, and `status` shows how many. Only what the project owner wrote themselves counts as an answer: a comment with Claude's footer doesn't.
 - **A ticket's text is fixed when it gets `ready`.** If it changes later, the runner stops and asks.
 - **PRs from copies of the repository (forks) are never taken, run or merged.**
-- **Posts are cleaned first**: keys, folders, email addresses and the names of the Mac and its user are taken out.
+- **Posts are cleaned first**: keys, folders (the home folder and the runner's own included, wherever they are), email addresses and the names of the Mac and its user are taken out.
 - **Secrets are looked for before every push**, because what is pushed stays public.
 - **A security problem in code already on `master` isn't described on GitHub.** The PR only says that a private finding exists. Read it with `status`, then mark it with `seen`. Until then, that PR waits for approval. Problems in a PR's own new code are discussed on the PR.
 
