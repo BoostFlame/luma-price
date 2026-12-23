@@ -2,7 +2,7 @@
 
 The agents that build LumaPrice are moving from GitHub Actions to the project owner's MacBook. This page explains how the local version works and what the project owner does.
 
-> **Status (December 23, 2026): being built.** The instructions in [`local-agents/`](../../local-agents/) are written. The program that runs them and the dashboard are not built yet, so no agent picks up tickets today. The GitHub agents are **paused** with the `AGENTS_PAUSED` switch. Their files stay in the repo ([how they work](agent-pipeline.md), [how to pause or resume](agent-pipeline.md#pause-all-agents)). Don't resume them while the local ones run: both would act on the same PRs.
+> **Status (December 23, 2026): being built.** The instructions in [`local-agents/`](../../local-agents/) are written. The first half of the runner is built: it takes a ticket from `ready` to a **draft PR** with the architect and developer agents, once the project owner turns it on ([how](#run-it)). Code review, Security, QA, the designer, merging and the dashboard are not built yet, so a person still reviews and merges those PRs. The GitHub agents are **paused** with the `AGENTS_PAUSED` switch. Their files stay in the repo ([how they work](agent-pipeline.md), [how to pause or resume](agent-pipeline.md#pause-all-agents)). Don't resume them while the local ones run: both would act on the same PRs.
 
 Approved plan: https://claude.ai/artifact/TEsDWoBpQPKm31KgnAh2MA
 
@@ -11,7 +11,7 @@ Approved plan: https://claude.ai/artifact/TEsDWoBpQPKm31KgnAh2MA
 - **Agents** think, write code and report. Each one starts fresh and reads the ticket, the plan and the code itself. They have no GitHub access: they can't push, comment, label or merge.
 - **The runner** is a plain program with no AI. It starts each agent, checks its answer, runs the tests itself, posts on GitHub, counts rounds and decides what's next.
 - **GitHub** keeps the tickets, the pull requests (PRs) and one last test run before each merge.
-- **The project owner** decides on a private dashboard: marking a ticket `ready`, answering questions, approving designs and high-risk plans, and approving merges that need it.
+- **The project owner** decides on a private dashboard (until it exists, with the [commands below](#commands)): marking a ticket `ready`, answering questions, approving designs and high-risk plans, and approving merges that need it.
 
 ## The path of a ticket
 
@@ -96,6 +96,95 @@ New tickets never get `ready`. A serious security hole or a risk of losing data 
 **When GitHub's free minutes run out**, or GitHub refuses to start its checks, the MacBook's own checks are enough to merge. The runner leaves a note on the PR saying so. If GitHub's checks ran and failed, the PR doesn't merge.
 
 Merging publishes nothing: [Deploy](../operations/deploy.md) stays a separate button.
+
+## Run it
+
+### Once, before the first start
+
+1. **Turn off paid extra usage** at claude.ai, under Settings > Usage. The runner never asks for it, but only this switch makes sure that nothing beyond the subscription can be charged.
+2. **Create the Claude sign-in token.** This needs [Claude Code in the terminal](https://code.claude.com/docs/en/setup); the desktop app alone isn't enough. In a terminal, run `claude setup-token`, sign in with the subscription and copy the token it shows. Then save it in the Mac's Keychain. Paste the token when it asks (nothing appears while you paste):
+
+   ```bash
+   security add-generic-password -U -s luma-agents-claude-token -a "$USER" -w
+   ```
+
+   Never put the token in a file, a ticket or a chat.
+3. Have **Docker Desktop** open, `gh` signed in to GitHub, and Node 22 installed (`nvm install 22`).
+
+### Start and stop
+
+In the project folder, run `local-agents/luma start` and leave the window open. The first start takes several minutes, because it builds the container. The Mac stays awake while the runner is on, but closing the lid still stops it.
+
+Press Ctrl+C to stop. Nothing is lost: progress is saved after every step, and the next start goes on from there. Only the step that was running starts again.
+
+The runner always uses the code on `master`, whatever the project folder has checked out. There is one exception, for building the runner itself: `start --development-use-this-unapproved-folder`. Don't use it for real tickets.
+
+### Commands
+
+Write `local-agents/luma` before each one.
+
+| Command | What it does |
+|---|---|
+| `status` | Shows what is running and what waits for you |
+| `answer 17 "1: only Admins"` | Answers the architect's questions on ticket 17. `"OK to all"` accepts every recommendation. A comment on the ticket from the project owner's account works too |
+| `approve 17 2` | Approves Plan v2 of ticket 17. An older version is refused |
+| `changes 17 "Use green"` | Asks for a new version of the plan |
+| `retry 17` | Tries again after a problem was fixed |
+| `stop 17` | Stops the ticket. To start it again, remove the `ready` label and add it back |
+| `pause`, `resume` | Stops working after the current step, and goes on |
+
+### Which tickets it takes
+
+Open tickets with the `ready` label, only when the project owner's account added it. The oldest one goes first. A ticket with the `design` label waits for `design:approved`.
+
+### When it stops
+
+| What you see | What to do |
+|---|---|
+| "The Claude plan limit is reached" | Nothing. It goes on by itself after the reset |
+| "usage credits are on" | Turn them off (step 1 above), then `resume` |
+| "Claude refused the sign-in token" | Create a new token (step 2 above), then `resume` |
+| "Stopped: the project owner needs to look", on the ticket | Read the reason there. Then `retry` or `changes` |
+| "Docker isn't running" | Open Docker Desktop and start again |
+
+An agent gets 3 tries for a step before the runner asks. If Docker, GitHub or the test database fails, the runner tries again after 5 minutes, 3 times at most.
+
+### Where things are
+
+Everything is in the folder `.luma-agents` in the Mac's home folder, outside the project:
+
+- `logs/runner.log`: what happened, in plain sentences.
+- `runs/`: for each step, what the agent got and the full output of the agent and the checks.
+- `state.db`: tickets, plans, approvals and comments still to post. **Don't delete it**: it is the runner's memory.
+- `approved/`: copies of the approved code. Old ones can be deleted while the runner is off.
+
+## How the agents are locked in
+
+Each agent runs in a Docker container: a small closed computer inside the Mac, made new for every run.
+
+- It gets a fresh copy of the ticket's branch and a folder with the ticket, the plan and the rules. It sees no other file on the Mac.
+- It isn't an administrator, and has no Docker, no GitHub access and no production keys.
+- It has no internet. One small program, the gateway, passes on only questions to Claude and package downloads. The gateway adds the sign-in token on the way out, so **the agent never has the token**.
+- Its work comes back as plain git data. What an agent wrote never runs on the Mac itself: the runner's checks run in a container too.
+- The runner pushes only to the ticket's branch and never overwrites commits there. Changes to the agents' rules need the `allow:pipeline` label from the project owner, and workflow files are never pushed.
+
+**What is left.** An agent can still send text to Claude and ask for any public package. During the checks, the test database can reach the internet, and a ticket's SQL runs in it. It holds only made-up data and no keys.
+
+The checks use their own database (ports 55321 and up), so the project owner's local one is never touched. It runs only during the checks.
+
+### For developers
+
+The code is in `local-agents/runner/`: plain TypeScript that Node 22 runs directly, with no packages of its own. `worker.ts` handles the queue, `steps.ts` holds one function per step, `store.ts` the saved state and `sandbox.ts` the containers.
+
+`pnpm test` covers it with a stand-in Claude and GitHub, so it costs nothing. The tests with real containers need Docker and run only with `LUMA_DOCKER_TESTS=1`, and not in CI. Don't run them while the runner is on: both use the same container names.
+
+```bash
+LUMA_DOCKER_TESTS=1 pnpm test local-agents/runner/isolation.test.ts
+```
+
+```bash
+LUMA_DOCKER_TESTS=1 pnpm test local-agents/runner/docker-flow.test.ts
+```
 
 ## Changing an agent
 
