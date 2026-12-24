@@ -176,5 +176,11 @@ print({
   subtype: "success",
   is_error: false,
   result: "",
+  duration_ms: 60_000,
+  usage: {
+    input_tokens: 100,
+    output_tokens: 900,
+    cache_read_input_tokens: 5e6,
+  },
   structured_output: JSON.parse(answer),
 });

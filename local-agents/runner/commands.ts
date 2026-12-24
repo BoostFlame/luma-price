@@ -1,10 +1,14 @@
+import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 
 import { ToolError } from "./exec.ts";
-import type { Store, Ticket } from "./store.ts";
+import type { Step, Store, Ticket } from "./store.ts";
 
 export const HELP = `How to use it:
   luma start                         work on ready tickets until you press Ctrl+C
+  luma dashboard                     keep the dashboard on until you press Ctrl+C
+  luma open                          open the dashboard in the browser, signed in
+  luma login on                      start the runner and the dashboard with the Mac ("off" undoes it)
   luma status                        what is running, and what waits for you
   luma answer 17 "1: only Admins"    answer the architect's questions ("OK to all" also works)
   luma approve 17 2                  approve Plan v2 of ticket 17
@@ -84,9 +88,73 @@ export function sendCommand(store: Store, command: Command): string {
   return key;
 }
 
-const when = (time: number) =>
+/** Names one running program. The start time tells it apart from a later one with the same number. */
+export function identity(pid: number): string {
+  try {
+    const started = execFileSync("ps", ["-o", "lstart=", "-p", String(pid)], {
+      env: { ...process.env, LC_ALL: "C", TZ: "UTC" },
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    return `${pid} ${started.toString().trim().replace(/\s+/g, " ")}`;
+  } catch {
+    return "";
+  }
+}
+/** Whether the runner is on. After a crash or a restart of the Mac its name is still saved. */
+export function isOn(store: Store): boolean {
+  const saved = store.meta("worker");
+  return !!saved && saved === identity(Number(saved.split(" ")[0]));
+}
+
+/** Waits and problems, for the status and the dashboard. */
+export function notices(store: Store): string[] {
+  const lines: string[] = [];
+  const start = store.meta("start_problem");
+  if (start)
+    lines.push(
+      `The runner couldn't start, or stopped on a problem: ${(JSON.parse(start) as { text: string }).text}`,
+    );
+  const paused = store.meta("paused");
+  if (paused) lines.push(`Paused: ${paused}`);
+  const limit = store.timer("limit");
+  if (limit)
+    lines.push(
+      `The Claude plan limit is reached. Work goes on by itself at ${when(limit.due)}.`,
+    );
+  const trouble = store.timer("trouble");
+  if (trouble)
+    lines.push(
+      `A tool failed. Next try at ${when(trouble.due)}: ${trouble.reason.split("\n")[0]}`,
+    );
+  const github = store.meta("github_problem");
+  if (github) lines.push(github);
+  const checks = store.timer("checks");
+  if (checks)
+    lines.push(
+      `Waiting for ${checks.reason}. Next look at ${when(checks.due)}.`,
+    );
+  for (const ticket of store.tickets()) {
+    const others = Number(store.meta(`others:${ticket.issue}`) ?? 0);
+    if (others && ticket.step !== "merged" && ticket.step !== "stopped")
+      lines.push(
+        `Ticket ${ticket.issue}: ${others} comment(s) by other people were left out. Agents never see them.`,
+      );
+  }
+  const unsent = store.unsent().length;
+  if (unsent) lines.push(`${unsent} comment(s) still to post on GitHub.`);
+  return lines;
+}
+
+/** Steps where nothing happens until the project owner does something. */
+export const NEEDS_OWNER: readonly Step[] = [
+  "answers",
+  "approval",
+  "merge_approval",
+  "needs_owner",
+];
+export const when = (time: number) =>
   new Date(time).toLocaleString("sv-SE").slice(0, 16);
-const DOING: Record<string, string> = {
+export const DOING: Record<string, string> = {
   architect: "the architect is planning",
   tests: "the developer agent writes the tests",
   verify_tests: "the runner checks the new tests",
@@ -129,32 +197,7 @@ export function status(store: Store, running: boolean): string {
       ),
       "",
     );
-  const paused = store.meta("paused");
-  if (paused) lines.push(`Paused: ${paused}`);
-  const limit = store.timer("limit");
-  if (limit)
-    lines.push(
-      `The Claude plan limit is reached. Work goes on by itself at ${when(limit.due)}.`,
-    );
-  const trouble = store.timer("trouble");
-  if (trouble)
-    lines.push(
-      `A tool failed. Next try at ${when(trouble.due)}: ${trouble.reason.split("\n")[0]}`,
-    );
-  const checks = store.timer("checks");
-  if (checks)
-    lines.push(
-      `Waiting for ${checks.reason}. Next look at ${when(checks.due)}.`,
-    );
-  for (const ticket of tickets) {
-    const others = Number(store.meta(`others:${ticket.issue}`) ?? 0);
-    if (others && ticket.step !== "merged" && ticket.step !== "stopped")
-      lines.push(
-        `Ticket ${ticket.issue}: ${others} comment(s) by other people were left out. Agents never see them.`,
-      );
-  }
-  const unsent = store.unsent().length;
-  if (unsent) lines.push(`${unsent} comment(s) still to post on GitHub.`);
+  lines.push(...notices(store));
 
   const section = (
     title: string,
@@ -172,9 +215,7 @@ export function status(store: Store, running: boolean): string {
   const current = store.meta("current");
   section(
     "Needs you",
-    tickets.filter((t) =>
-      ["answers", "approval", "merge_approval", "needs_owner"].includes(t.step),
-    ),
+    tickets.filter((t) => NEEDS_OWNER.includes(t.step)),
     (t) => {
       if (t.step === "answers")
         return `${store.openQuestions(t.issue).length} question(s) to answer\n${store

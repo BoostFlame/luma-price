@@ -11,6 +11,9 @@ export function stateDir(): string {
   return process.env.LUMA_AGENTS_HOME ?? path.join(homedir(), ".luma-agents");
 }
 
+/** Where the dashboard is on this Mac. */
+export const DASHBOARD_PORT = Number(process.env.LUMA_DASHBOARD_PORT ?? 4747);
+
 export const POLL_MS = 60_000;
 export const IDLE_MS = 2_000;
 /** Tries an agent gets for one step before the project owner is asked. */

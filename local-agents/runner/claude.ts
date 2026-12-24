@@ -16,6 +16,8 @@ export type AgentOutcome = {
     | { kind: "failed"; reason: string };
   /** Claude said the account can go on to paid usage credits. */
   creditsOn: boolean;
+  /** What the run took. Text that Claude had already read (its cache) isn't counted. */
+  used?: { tokens: number; ms: number };
 };
 
 const READ_TOOLS = [
@@ -91,6 +93,8 @@ type Message = {
   result?: string;
   subtype?: string;
   structured_output?: unknown;
+  duration_ms?: number;
+  usage?: Record<string, unknown>;
   error?: string;
   rate_limit_info?: {
     status?: string;
@@ -127,6 +131,22 @@ export function resetTime(text: string, now: number): number | null {
   return at.getTime();
 }
 
+/** Later results of one run repeat what came before them, so the highest number is the total. */
+function used(results: Message[]): { tokens: number; ms: number } {
+  const number = (value: unknown) =>
+    typeof value === "number" && value > 0 ? Math.round(value) : 0;
+  const most = (read: (m: Message) => number) => Math.max(...results.map(read));
+  return {
+    tokens: most(
+      ({ usage = {} }) =>
+        number(usage.input_tokens) +
+        number(usage.cache_creation_input_tokens) +
+        number(usage.output_tokens),
+    ),
+    ms: most((m) => number(m.duration_ms)),
+  };
+}
+
 /** Turns what `claude` printed into one outcome. */
 export function readClaude(
   stdout: string,
@@ -158,6 +178,7 @@ export function readClaude(
   const done = (result: AgentOutcome["result"]): AgentOutcome => ({
     result,
     creditsOn,
+    used: results.length ? used(results) : undefined,
   });
 
   if (last && !last.is_error && last.structured_output !== undefined)

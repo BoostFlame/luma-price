@@ -3,7 +3,7 @@
 // tests, code, the five checks with a real database, the scanners, the reviews, a fix, QA in the real
 // browser, and the merge. Only Claude and GitHub
 // are stand-ins, so it costs nothing. Needs Docker: runs only with LUMA_DOCKER_TESTS=1.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import {
   appendFileSync,
   cpSync,
@@ -15,7 +15,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -161,9 +161,14 @@ exec node /opt/stand-in/fake-claude.mjs "$@"
 
 describe.skipIf(process.env.LUMA_DOCKER_TESTS !== "1")(
   "a ticket in real containers",
-  { timeout: 1_800_000 },
+  // It takes about 25 minutes on a MacBook.
+  { timeout: 2_700_000 },
   () => {
     it("goes from ready to merged, with a finding, a fix and a master that moved", async () => {
+      // As the runner does: when the Mac sleeps, the checks inside run out of time.
+      spawn("caffeinate", ["-i", "-w", String(process.pid)], {
+        stdio: "ignore",
+      }).on("error", () => {});
       const dir = mkdtempSync(path.join(homedir(), ".luma-flow-"));
       const origin = path.join(dir, "origin.git");
       execFileSync("git", ["init", "-q", "--bare", origin]);
@@ -307,6 +312,15 @@ describe.skipIf(process.env.LUMA_DOCKER_TESTS !== "1")(
               "name=luma-agents-run-",
             ]).toString(),
           ).toBe("");
+      } catch (error) {
+        // The last problem often hides the first one, so the logs stay.
+        const kept = mkdtempSync(path.join(tmpdir(), "luma-flow-failed-"));
+        for (const folder of ["logs", "runs"])
+          cpSync(path.join(world.home, folder), path.join(kept, folder), {
+            recursive: true,
+          });
+        console.error(`The logs of this run are in ${kept}`);
+        throw error;
       } finally {
         await box?.shutDown();
         // Only this test's own image, by its exact name.

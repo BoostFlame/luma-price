@@ -1,15 +1,27 @@
 import { spawn } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { approvedCode } from "./approved.ts";
-import { HELP, readCommand, sendCommand, status } from "./commands.ts";
-import { IDLE_MS, stateDir } from "./config.ts";
+import {
+  HELP,
+  identity,
+  isOn,
+  readCommand,
+  sendCommand,
+  status,
+} from "./commands.ts";
+import { DASHBOARD_PORT, IDLE_MS, stateDir } from "./config.ts";
+import { loginOff, loginOn } from "./dashboard/login.ts";
+import { Notifier } from "./dashboard/notify.ts";
+import { Dashboard } from "./dashboard/server.ts";
+import { Keys } from "./dashboard/keys.ts";
 import { TestDatabase } from "./database.ts";
-import { ToolError } from "./exec.ts";
+import { must, ToolError } from "./exec.ts";
 import { GitHub } from "./github.ts";
 import { Logger } from "./log.ts";
+import { clean } from "./render.ts";
 import { Repo } from "./repo.ts";
 import { DockerSandbox } from "./sandbox.ts";
 import { Store } from "./store.ts";
@@ -26,42 +38,70 @@ const APPROVED = "LUMA_APPROVED_FOLDER";
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function alive(pid: string | null): boolean {
-  if (!pid || Number(pid) === process.pid) return false;
-  try {
-    process.kill(Number(pid), 0);
-    return true;
-  } catch {
+/** Another window has it on. That isn't a problem to tell the project owner about. */
+class AlreadyOn extends ToolError {}
+
+/**
+ * Hands a command over to the approved copy, so what runs is what was merged. Returns false
+ * when this is that copy, or when the runner itself is being built.
+ */
+async function handOver(command: string, args: string[]): Promise<boolean> {
+  const home = stateDir();
+  mkdirSync(home, { recursive: true, mode: 0o700 });
+  if (args.includes(DEVELOPMENT) || process.env[APPROVED] === HERE)
     return false;
+  const repo = new Repo(home);
+  await repo.init();
+  const folder = await approvedCode(repo, home);
+  const child = spawn(
+    process.execPath,
+    [
+      "--disable-warning=ExperimentalWarning",
+      path.join(folder, "local-agents/runner/main.ts"),
+      command,
+    ],
+    { stdio: "inherit", env: { ...process.env, [APPROVED]: folder } },
+  );
+  process.on("SIGINT", () => {});
+  process.on("SIGTERM", () => child.kill("SIGTERM"));
+  process.exitCode = await new Promise<number>((resolve) =>
+    child.on("close", (code) => resolve(code ?? 1)),
+  );
+  return true;
+}
+
+/** Keeps a problem for the dashboard: nobody sees this window when macOS started the runner. */
+async function start(args: string[]): Promise<void> {
+  const home = stateDir();
+  const save = (text: string | null) => {
+    const store = new Store(home);
+    try {
+      store.setMeta(
+        "start_problem",
+        text && JSON.stringify({ text: clean(text) }),
+      );
+    } finally {
+      store.close();
+    }
+  };
+  try {
+    if (await handOver("start", args)) return;
+    await run(args, home, () => save(null));
+  } catch (error) {
+    if (!(error instanceof AlreadyOn))
+      save(error instanceof Error ? error.message : String(error));
+    throw error;
   }
 }
 
-async function start(args: string[]): Promise<void> {
-  const home = stateDir();
-  mkdirSync(home, { recursive: true, mode: 0o700 });
+async function run(
+  args: string[],
+  home: string,
+  started: () => void,
+): Promise<void> {
+  const development = args.includes(DEVELOPMENT);
   const repo = new Repo(home);
   await repo.init();
-  const development = args.includes(DEVELOPMENT);
-  if (!development && process.env[APPROVED] !== HERE) {
-    // Hands over to the approved copy, so what runs is what was merged.
-    const folder = await approvedCode(repo, home);
-    const child = spawn(
-      process.execPath,
-      [
-        "--disable-warning=ExperimentalWarning",
-        path.join(folder, "local-agents/runner/main.ts"),
-        "start",
-      ],
-      { stdio: "inherit", env: { ...process.env, [APPROVED]: folder } },
-    );
-    process.on("SIGINT", () => {});
-    process.on("SIGTERM", () => child.kill("SIGTERM"));
-    process.exitCode = await new Promise<number>((resolve) =>
-      child.on("close", (code) => resolve(code ?? 1)),
-    );
-    return;
-  }
-
   const log = new Logger(home);
   if (development)
     log.say(null, `DEVELOPMENT: using the unapproved code in ${HERE}`);
@@ -70,9 +110,9 @@ async function start(args: string[]): Promise<void> {
   await github.checkAccount();
   const store = new Store(home);
   store.transaction(() => {
-    if (alive(store.meta("worker")))
-      throw new ToolError("The runner is already on in another window");
-    store.setMeta("worker", String(process.pid));
+    if (isOn(store))
+      throw new AlreadyOn("The runner is already on in another window");
+    store.setMeta("worker", identity(process.pid));
   });
   const box = new DockerSandbox(
     repo,
@@ -109,6 +149,7 @@ async function start(args: string[]): Promise<void> {
       secrets: [token],
       stopping: () => !on,
     });
+    started();
     log.say(null, "The runner is on. Press Ctrl+C to stop it");
     while (on) if (!(await worker.tick())) await wait(IDLE_MS);
   } finally {
@@ -118,14 +159,84 @@ async function start(args: string[]): Promise<void> {
   }
 }
 
+async function dashboard(args: string[]): Promise<void> {
+  try {
+    if (await handOver("dashboard", args)) return;
+  } catch (error) {
+    // Without internet the approved copy that macOS started is good enough to look at.
+    const approved = path.join(realpathSync(stateDir()), "approved") + path.sep;
+    if (!(error instanceof ToolError) || !HERE.startsWith(approved))
+      throw error;
+  }
+  const home = stateDir();
+  mkdirSync(home, { recursive: true, mode: 0o700 });
+  const store = new Store(home);
+  const server = new Dashboard(home, store);
+  await server.listen(DASHBOARD_PORT);
+  console.log(
+    "The dashboard is on. Open it with: luma open. Press Ctrl+C to stop it",
+  );
+  const notifier = new Notifier(store);
+  let on = true;
+  const off = () => (on = false);
+  process.on("SIGINT", off);
+  process.on("SIGTERM", off);
+  let last = "";
+  while (on) {
+    await notifier.look().catch((error: unknown) => {
+      const text = String(error);
+      if (text !== last) console.error(text);
+      last = text;
+    });
+    for (let i = 0; i < 10 && on; i++) await wait(500);
+  }
+  await server.close();
+  store.close();
+}
+
+/** Opens the browser signed in, with a link that works once. */
+async function open(): Promise<void> {
+  const store = new Store(stateDir());
+  try {
+    const at = `http://127.0.0.1:${DASHBOARD_PORT}`;
+    const up = await fetch(`${at}/style.css`).then(
+      (r) => r.ok,
+      () => false,
+    );
+    if (!up)
+      throw new ToolError(
+        "The dashboard is off. Start it with: luma dashboard, or with the Mac: luma login on",
+      );
+    const code = new Keys(stateDir()).oneTimeCode(store);
+    await must("open", [`${at}/enter?code=${code}`]);
+  } finally {
+    store.close();
+  }
+}
+
+async function login(what: string | undefined): Promise<string> {
+  if (what === "off") return loginOff(stateDir());
+  if (what !== "on") throw new ToolError(HELP);
+  const home = stateDir();
+  mkdirSync(home, { recursive: true, mode: 0o700 });
+  const repo = new Repo(home);
+  await repo.init();
+  console.log("Getting the approved version ready");
+  await approvedCode(repo, home);
+  return loginOn(home);
+}
+
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
   if (args[0] === "start") return start(args.slice(1));
+  if (args[0] === "dashboard") return dashboard(args.slice(1));
+  if (args[0] === "open") return open();
+  if (args[0] === "login") return console.log(await login(args[1]));
   if (!args.length || args[0] === "help") return console.log(HELP);
   const command = args[0] === "status" ? null : readCommand(args);
   const store = new Store(stateDir());
   try {
-    const running = alive(store.meta("worker"));
+    const running = isOn(store);
     if (!command) return console.log(status(store, running));
     const key = sendCommand(store, command);
     if (!running)

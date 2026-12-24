@@ -37,16 +37,16 @@ export class Worker {
       const next = store.timer("poll");
       if (!next || next.due <= store.now()) {
         await this.poll();
+        store.setMeta("github_problem", null);
         store.setTimer("poll", store.now() + POLL_MS, "look at GitHub");
       }
     } catch (error) {
       if (!(error instanceof ToolError)) throw error;
       // What wasn't sent stays in the outbox. The commands on the Mac still work without GitHub.
       store.setTimer("poll", store.now() + POLL_MS, "look at GitHub");
-      log.say(
-        null,
-        `GitHub can't be reached, trying again soon: ${error.message.split("\n")[0]}`,
-      );
+      const problem = `GitHub can't be reached, trying again soon: ${clean(error.message, this.c.secrets).split("\n")[0]}`;
+      store.setMeta("github_problem", problem);
+      log.say(null, problem);
     }
     this.handleEvents();
     if (
@@ -126,7 +126,10 @@ export class Worker {
         return this.steps.askOwner(
           ticket,
           `${why} Read it as it is now. If agents may work from exactly this text, run \`luma accept ${ticket.issue} ${error.text}\` on the MacBook.`,
-          { textToAccept: error.text },
+          {
+            textToAccept: error.text,
+            textToRead: { title: error.issue.title, body: error.issue.body },
+          },
         );
       }
       if (!(error instanceof ToolError)) throw error;
@@ -280,6 +283,12 @@ export class Worker {
       return "added";
     }
     if (!ticket) return `Ticket ${event.issue} isn't in the runner`;
+    // The dashboard says which state of the ticket was on the page that was used.
+    if (
+      typeof event.payload.seq === "number" &&
+      event.payload.seq !== ticket.seq
+    )
+      return `Nothing was done: ticket ${ticket.issue} has changed since you opened this page. Look at it again first`;
     if (event.type === "answer")
       return this.answer(
         ticket,
@@ -318,12 +327,16 @@ export class Worker {
         return `Not accepted: the code is ${textToAccept}. Read the ticket again first`;
       store.setMeta(`text:${ticket.issue}`, textToAccept);
       store.move(ticket, ticket.data.retryStep ?? "architect", {
-        data: { textToAccept: undefined },
+        data: { textToAccept: undefined, textToRead: undefined },
       });
       return "Accepted. Agents work from exactly this text";
     }
     if (event.type === "seen") {
-      const count = store.markSeen(ticket.issue);
+      const { ids } = event.payload;
+      const count = store.markSeen(
+        ticket.issue,
+        Array.isArray(ids) ? ids.map(String) : undefined,
+      );
       return count
         ? `${count} urgent finding(s) marked as seen`
         : `Ticket ${ticket.issue} has no urgent findings`;

@@ -65,6 +65,15 @@ function localFolders(): RegExp | null {
     : null;
 }
 
+/** Takes out everything that looks like a key, a token or a password in an address. */
+export const hideKeys = (text: string): string =>
+  text
+    .replace(
+      /sk-ant-[\w-]+|gh[opsur]_\w{20,}|github_pat_\w{20,}|sb_(secret|publishable)_[\w-]+|eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]+/g,
+      "[hidden]",
+    )
+    .replace(/(\w+:\/\/[^\s:/@]+):[^\s@/]+@/g, "$1:[hidden]@");
+
 /**
  * Makes text safe to post on a public repository: no keys, no folders, names or email addresses
  * of this Mac, no hidden markers and no accidental mentions.
@@ -77,12 +86,7 @@ export function clean(
   let safe = text;
   for (const secret of secrets)
     if (secret) safe = safe.replaceAll(secret, "[hidden]");
-  safe = safe
-    .replace(
-      /sk-ant-[\w-]+|gh[opsur]_\w{20,}|github_pat_\w{20,}|sb_(secret|publishable)_[\w-]+|eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]+/g,
-      "[hidden]",
-    )
-    .replace(/(\w+:\/\/[^\s:/@]+):[^\s@/]+@/g, "$1:[hidden]@");
+  safe = hideKeys(safe);
   const folders = localFolders();
   if (folders) safe = safe.replace(folders, "[a folder on the MacBook]");
   safe = safe
