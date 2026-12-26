@@ -79,16 +79,17 @@ export type Sandbox = {
 };
 
 export const LABEL = "luma-agents=1";
+/** Tests use another name, so they never touch the containers of a runner that is on. */
+const NAME = process.env.LUMA_DOCKER_NAME ?? "luma-agents";
 export const NET = {
-  inside: "luma-agents-inside",
-  outside: "luma-agents-outside",
-  checks: "luma-agents-checks",
+  inside: `${NAME}-inside`,
+  outside: `${NAME}-outside`,
+  checks: `${NAME}-checks`,
 };
-export const GATEWAY = "luma-agents-gateway";
-const STORE = "luma-agents-packages";
+export const GATEWAY = `${NAME}-gateway`;
+const STORE = `${NAME}-packages`;
 /** Containers and volumes of one kind of run. Two kinds can run at the same time. */
-const nameOf = (part: string, what: string) =>
-  `luma-agents-run-${part}-${what}`;
+const nameOf = (part: string, what: string) => `${NAME}-run-${part}-${what}`;
 /** The app QA uses. The agent sees it as http://localhost:3000. */
 const APP = nameOf("qa", "app");
 export const SCANNERS = ["gitleaks", "pnpm audit", "semgrep"];
@@ -220,7 +221,7 @@ export class DockerSandbox implements Sandbox {
       "--filter",
       `label=${LABEL}`,
       "--filter",
-      `name=luma-agents-run-${part ? `${part}-` : ""}`,
+      `name=${NAME}-run-${part ? `${part}-` : ""}`,
     ];
     const lines = (text: string) => text.split("\n").filter(Boolean);
     const boxes = lines(await must("docker", ["ps", "-aq", ...mine]));
