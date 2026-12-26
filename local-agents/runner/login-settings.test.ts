@@ -5,7 +5,24 @@ import { describe, expect, it } from "vitest";
 
 import { readJsonc, withLoginSettings } from "./login-settings.ts";
 
-const approved = readFileSync(
+/** Made up, so a ticket that changes the project's own settings doesn't change these tests. */
+const approved = `{
+  // Written like the project's own file, with comments and trailing commas.
+  "project_id": "luma-example",
+  "api": { "enabled": true, "port": 54321 },
+  "db": { "port": 54322, "seed": { "enabled": true, "sql_paths": ["./seed.sql"] } },
+  "studio": { "enabled": true, "openai_api_key": "env(OPENAI_API_KEY)" },
+  "edge_runtime": { "enabled": false },
+  "auth": {
+    "enabled": true,
+    "site_url": "http://127.0.0.1:3000", // the app
+    "minimum_password_length": 6,
+    "rate_limit": { "sign_in_sign_ups": 30, "token_refresh": 150, },
+    "email": { "enable_signup": true, "max_frequency": "1s", "otp_length": 6 },
+    "external": { "google": { "enabled": false, "url": "" } },
+  },
+}`;
+const project = readFileSync(
   path.resolve(import.meta.dirname, "../../supabase/config.jsonc"),
   "utf8",
 );
@@ -32,6 +49,12 @@ describe("a ticket's login settings", () => {
   it("changes nothing when the ticket changes nothing", () => {
     expect(use(approved)).toEqual({ config: now, emails: [], ignored: [] });
     expect(JSON.parse(withLoginSettings(approved, null).config)).toEqual(now);
+  });
+
+  it("can read the project's own file, whatever a ticket puts in it", () => {
+    const { config, ignored } = withLoginSettings(project, project);
+    expect(JSON.parse(config)).toEqual(readJsonc(project));
+    expect(ignored).toEqual([]);
   });
 
   it("takes plain login values and the text of known emails", () => {
