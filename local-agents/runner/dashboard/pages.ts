@@ -37,7 +37,8 @@ const frame = (title: string, body: Html, view?: View): Html =>
         </header>
         <main>
           <p id="offline" class="banner bad" role="status" hidden>
-            The dashboard is off. This page shows how things were.
+            The dashboard is off or out of reach. This page shows how things
+            were.
           </p>
           <p id="news" class="banner" role="status" hidden>
             Something changed since you opened this page.
@@ -105,27 +106,53 @@ export function enterPage(failed: boolean): Html {
         In the project folder on the MacBook, run
         <code>local-agents/luma open</code>. It opens this page signed in.
       </p>
-      ${more(
-        "Use the passcode instead",
-        html`<form method="post" action="/enter">
-          <label for="passcode">Passcode</label
-          ><input
-            id="passcode"
-            name="passcode"
-            type="password"
-            autocomplete="current-password"
-            required
-          />
-          <p class="quiet">
-            It is in the file <code>dashboard.key</code>, in the runner’s
-            folder.
-          </p>
-          <button class="main">Sign in</button>
-        </form>`,
-      )}
+      ${withPasscode()}
     </section>`,
   );
 }
+/** The same on a phone. With the code of a link, one tap signs it in. */
+export function enterPhonePage(failed: boolean, code: string | null): Html {
+  return frame(
+    "Sign in",
+    html`<section class="card glass sign-in">
+      <h1>Sign in on this phone</h1>
+      ${failed && html`<p class="banner bad">That didn’t work. A link works once, for 5 minutes.</p>`}
+      ${
+        code
+          ? html`<p>This phone then stays signed in for 30 days.</p>
+              <form method="post" action="/enter">
+                <input type="hidden" name="code" value="${code}" />
+                <button class="main">Sign in</button>
+              </form>`
+          : html`<p>
+              On the MacBook, in the project folder, run
+              <code>local-agents/luma phone on</code>. Then scan the code it
+              shows with this phone.
+            </p>`
+      }
+      ${withPasscode()}
+    </section>`,
+  );
+}
+const withPasscode = (): Html =>
+  more(
+    "Use the passcode instead",
+    html`<form method="post" action="/enter">
+      <label for="passcode">Passcode</label
+      ><input
+        id="passcode"
+        name="passcode"
+        type="password"
+        autocomplete="current-password"
+        required
+      />
+      <p class="quiet">
+        On the MacBook, it is in the file <code>dashboard.key</code>, in the
+        runner’s folder.
+      </p>
+      <button class="main">Sign in</button>
+    </form>`,
+  );
 export const messagePage = (text: string): Html =>
   frame(
     "LumaPrice agents",

@@ -65,6 +65,19 @@ function localFolders(): RegExp | null {
     : null;
 }
 
+/** Takes out addresses inside a Tailscale network, and its logins that aren't email addresses. */
+export const hideNetwork = (text: string): string =>
+  text
+    .replace(/(?<![\w-])([\w-]+\.)+ts\.net(?![\w-])/gi, "[private address]")
+    .replace(/[\w.+-]+@(github|passkey)\b(?!\.?[\w-])/gi, "[login]");
+
+/** Takes out email addresses. Made-up test ones may stay. */
+export const hideEmails = (text: string): string =>
+  text.replace(
+    /[\w.+-]+@(?!(?:[\w-]+\.)*(?:example\.(?:com|org|net)|invalid|test|localhost)\b)[\w-]+(\.[\w-]+)*\.[a-z]{2,}/gi,
+    "[email address]",
+  );
+
 /** Takes out everything that looks like a key, a token or a password in an address. */
 export const hideKeys = (text: string): string =>
   text
@@ -89,16 +102,12 @@ export function clean(
   safe = hideKeys(safe);
   const folders = localFolders();
   if (folders) safe = safe.replace(folders, "[a folder on the MacBook]");
-  safe = safe
-    .replace(
+  safe = hideEmails(
+    hideNetwork(safe).replace(
       /(?<![\w.])(\/private)?\/(Users|home|tmp|var\/folders)\/[^\s"'`)\]:,;]+/g,
       "[a folder on the MacBook]",
-    )
-    // Made-up test addresses may stay.
-    .replace(
-      /[\w.+-]+@(?!(?:[\w-]+\.)*(?:example\.(?:com|org|net)|invalid|test|localhost)\b)[\w-]+(\.[\w-]+)*\.[a-z]{2,}/gi,
-      "[email address]",
-    );
+    ),
+  );
   if (names) safe = safe.replace(names, "[hidden]");
   // Repeats, because removing one marker can join two halves into a new one.
   while (/<!--|-->/.test(safe)) safe = safe.replace(/<!--|-->/g, "");

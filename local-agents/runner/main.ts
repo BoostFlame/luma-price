@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { mkdirSync, realpathSync } from "node:fs";
 import path from "node:path";
+import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 
 import { approvedCode } from "./approved.ts";
@@ -14,7 +15,9 @@ import {
 } from "./commands.ts";
 import { DASHBOARD_PORT, IDLE_MS, stateDir } from "./config.ts";
 import { loginOff, loginOn } from "./dashboard/login.ts";
+import { phoneOff, phoneOn } from "./dashboard/phone.ts";
 import { Notifier } from "./dashboard/notify.ts";
+import { qrText } from "./dashboard/qr.ts";
 import { Dashboard } from "./dashboard/server.ts";
 import { Keys } from "./dashboard/keys.ts";
 import { TestDatabase } from "./database.ts";
@@ -214,6 +217,45 @@ async function open(): Promise<void> {
   }
 }
 
+/** Lets the project owner's own phone in, or shuts it out. The steps are in the docs. */
+async function phone(what: string | undefined): Promise<void> {
+  if (what !== "on" && what !== "off") throw new ToolError(HELP);
+  const target = `http://127.0.0.1:${DASHBOARD_PORT}`;
+  const store = new Store(stateDir());
+  try {
+    if (what === "off") {
+      await phoneOff(store, target);
+      return console.log(
+        "Done. Every phone is signed out, and the address is closed.",
+      );
+    }
+    const { link } = await phoneOn({
+      store,
+      keys: new Keys(stateDir()),
+      port: DASHBOARD_PORT,
+      target,
+      confirm: yes,
+    });
+    console.log(
+      `\n${qrText(link)}\n\nScan this with your phone's camera, with Tailscale on. It works once, for 5 minutes:\n${link}\n\nThe first time, the page can take a minute to open. For another phone, run this again. To undo it: luma phone off`,
+    );
+  } finally {
+    store.close();
+  }
+}
+/** Asks in this window. Without one, the answer is no. */
+async function yes(question: string): Promise<boolean> {
+  if (!process.stdin.isTTY) return false;
+  const lines = createInterface(process.stdin, process.stdout);
+  try {
+    return /^y(es)?$/i.test(
+      (await lines.question(`${question} (y/n) `)).trim(),
+    );
+  } finally {
+    lines.close();
+  }
+}
+
 async function login(what: string | undefined): Promise<string> {
   if (what === "off") return loginOff(stateDir());
   if (what !== "on") throw new ToolError(HELP);
@@ -231,6 +273,7 @@ async function main(): Promise<void> {
   if (args[0] === "start") return start(args.slice(1));
   if (args[0] === "dashboard") return dashboard(args.slice(1));
   if (args[0] === "open") return open();
+  if (args[0] === "phone") return phone(args[1]);
   if (args[0] === "login") return console.log(await login(args[1]));
   if (!args.length || args[0] === "help") return console.log(HELP);
   const command = args[0] === "status" ? null : readCommand(args);

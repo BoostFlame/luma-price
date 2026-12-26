@@ -8,6 +8,7 @@ export const HELP = `How to use it:
   luma start                         work on ready tickets until you press Ctrl+C
   luma dashboard                     keep the dashboard on until you press Ctrl+C
   luma open                          open the dashboard in the browser, signed in
+  luma phone on                      open the dashboard to your phone, through Tailscale ("off" undoes it)
   luma login on                      start the runner and the dashboard with the Mac ("off" undoes it)
   luma status                        what is running, and what waits for you
   luma answer 17 "1: only Admins"    answer the architect's questions ("OK to all" also works)

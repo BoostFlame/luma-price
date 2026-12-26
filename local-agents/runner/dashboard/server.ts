@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import {
   createServer,
+  type IncomingHttpHeaders,
   type IncomingMessage,
   type ServerResponse,
 } from "node:http";
@@ -18,9 +19,17 @@ import { ToolError } from "../exec.ts";
 import type { Store } from "../store.ts";
 import { Html } from "./html.ts";
 import { Keys } from "./keys.ts";
-import { enterPage, homePage, messagePage, ticketPage } from "./pages.ts";
+import {
+  enterPage,
+  enterPhonePage,
+  homePage,
+  messagePage,
+  ticketPage,
+} from "./pages.ts";
+import { type Phone, savedPhone } from "./phone.ts";
 
-const COOKIE = "luma";
+/** Browsers take a `__Host-` cookie only over HTTPS, and never share it with another address. */
+const cookieName = (phone: Phone | null) => (phone ? "__Host-luma" : "luma");
 const MAX_FORM = 100_000;
 const HEADERS = {
   "content-security-policy": [
@@ -61,7 +70,7 @@ export class Dashboard {
   private readonly home: string;
   private readonly store: Store;
   private readonly waitMs: number;
-  /** The only address browsers may use. Phone access will add its own here. */
+  /** The address on this Mac. The only other one is the phone's, saved by `luma phone on`. */
   private host = "";
   private readonly server = createServer((request, response) => {
     this.handle(request, response).catch((error: unknown) => {
@@ -114,11 +123,10 @@ export class Dashboard {
 
   private async handle(request: IncomingMessage, response: ServerResponse) {
     const { method = "", headers, url = "/" } = request;
-    // A website can point its own name at this Mac (DNS rebinding), but it can't change this header.
-    if (headers.host !== this.host)
-      throw new Refusal(403, `Open the dashboard at http://${this.host}`);
+    const phone = this.phoneOf(headers);
+    const origin = phone ? `https://${phone.host}` : `http://${this.host}`;
     if (headers.origin !== undefined || method === "POST")
-      if (headers.origin !== `http://${this.host}`)
+      if (headers.origin !== origin)
         throw new Refusal(403, "This request came from somewhere else.");
     if (method !== "GET" && method !== "POST")
       throw new Refusal(405, "That isn't possible here.");
@@ -131,24 +139,30 @@ export class Dashboard {
       return;
     }
     if (at === "/enter") {
-      const good =
-        method === "POST"
-          ? this.keys.isPasscode(
-              (await readForm(request)).get("passcode") ?? "",
-            )
-          : this.keys.takeCode(this.store, asked.get("code") ?? "");
-      if (good) return this.go(response, "/", this.keys.session());
+      const code = asked.get("code");
+      if (await this.letIn(request, phone, code))
+        return this.go(response, "/", {
+          phone,
+          session: this.keys.session(Date.now(), phone?.id),
+        });
+      // On a phone the link only shows a button, so a preview of it can't use it up.
+      const failed = method === "POST" || (code !== null && !phone);
       return this.page(
         response,
         method === "POST" ? 401 : 200,
-        enterPage(method === "POST" || asked.has("code")),
+        phone
+          ? enterPhonePage(failed, failed ? null : code)
+          : enterPage(failed),
       );
     }
 
-    const session = cookie(headers.cookie);
-    if (!this.keys.isSession(session)) {
+    const session = cookie(cookieName(phone), headers.cookie);
+    if (!this.keys.isSession(session, phone?.id)) {
       if (method === "POST")
-        throw new Refusal(401, "Sign in again: run `luma open`.");
+        throw new Refusal(
+          401,
+          `Sign in again: run \`luma ${phone ? "phone on" : "open"}\` on the Mac.`,
+        );
       return this.go(response, "/enter");
     }
     if (method === "POST") {
@@ -180,6 +194,49 @@ export class Dashboard {
     if (!picture) throw new Refusal(404, "This page doesn't exist.");
     response.writeHead(200, { ...HEADERS, "content-type": picture.type });
     response.end(picture.bytes);
+  }
+
+  /**
+   * Which of the two addresses a request is for: null for the one on this Mac. Refuses the rest.
+   * A website can point its own name at this Mac (DNS rebinding), but it can't change the Host.
+   */
+  private phoneOf(headers: IncomingHttpHeaders): Phone | null {
+    if (headers.host === this.host) {
+      // Tailscale adds these to all it passes on, so this came from another device.
+      if (
+        Object.keys(headers).some((h) => /^(tailscale-|(x-)?forwarded)/.test(h))
+      )
+        throw new Refusal(403, "This address only works on the Mac itself.");
+      return null;
+    }
+    const phone = savedPhone(this.store);
+    if (!phone || headers.host !== phone.host)
+      throw new Refusal(403, `Open the dashboard at http://${this.host}`);
+    // Only ever a reason to refuse. A program on this Mac can make this header up, so it signs
+    // nobody in. Requests from the internet (Funnel) and from other people don't have it.
+    if (
+      headers["tailscale-user-login"] !== phone.login ||
+      headers["tailscale-funnel-request"] !== undefined
+    )
+      throw new Refusal(
+        403,
+        "This works only on a device signed in to the same Tailscale account as the Mac.",
+      );
+    return phone;
+  }
+  /** Checks the passcode, or the one-time code for that address. */
+  private async letIn(
+    request: IncomingMessage,
+    phone: Phone | null,
+    code: string | null,
+  ): Promise<boolean> {
+    const { keys, store } = this;
+    if (request.method !== "POST")
+      return !phone && keys.takeCode(store, code ?? "");
+    const form = await readForm(request);
+    if (phone && form.has("code"))
+      return keys.takeCode(store, form.get("code") ?? "", "phone_code");
+    return keys.isPasscode(form.get("passcode") ?? "");
   }
 
   /** Sends one command, the same way `luma` does. Returns the page to show next. */
@@ -216,13 +273,17 @@ export class Dashboard {
     });
     response.end(page.text.replace("<body", `<body data-version="${version}"`));
   }
-  private go(response: ServerResponse, to: string, session?: string) {
+  private go(
+    response: ServerResponse,
+    to: string,
+    enter?: { session: string; phone: Phone | null },
+  ) {
     response.writeHead(303, {
       ...HEADERS,
       location: to,
-      ...(session
+      ...(enter
         ? {
-            "set-cookie": `${COOKIE}=${session}; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000`,
+            "set-cookie": `${cookieName(enter.phone)}=${enter.session}; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000${enter.phone ? "; Secure" : ""}`,
           }
         : {}),
     });
@@ -230,12 +291,12 @@ export class Dashboard {
   }
 }
 
-const cookie = (header = "") =>
+const cookie = (name: string, header = "") =>
   header
     .split(";")
     .map((c) => c.trim())
-    .find((c) => c.startsWith(`${COOKIE}=`))
-    ?.slice(COOKIE.length + 1) ?? "";
+    .find((c) => c.startsWith(`${name}=`))
+    ?.slice(name.length + 1) ?? "";
 
 async function readForm(request: IncomingMessage): Promise<URLSearchParams> {
   if (

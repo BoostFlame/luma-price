@@ -1,6 +1,8 @@
 // Shows what is new without losing something the project owner is writing.
 const version = async () => {
   const answer = await fetch(location.href, { credentials: "same-origin" });
+  // Tailscale answers by itself when the dashboard behind it is off.
+  if (answer.status >= 500) throw new Error("out of reach");
   return answer.redirected ? "signed out" : answer.headers.get("x-version");
 };
 let used = false;
