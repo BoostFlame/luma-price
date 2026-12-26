@@ -17,10 +17,7 @@ export async function LocaleSwitcher({ locale, href = "/" }: Props) {
   const t = await getTranslations({ locale, namespace: "LocaleSwitcher" });
 
   return (
-    <nav
-      aria-label={t("label")}
-      className="glass ml-auto flex rounded-full p-1"
-    >
+    <nav aria-label={t("label")} className="glass flex rounded-full p-1">
       {routing.locales.map((target) => (
         <Link
           key={target}

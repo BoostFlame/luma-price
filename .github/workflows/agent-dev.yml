@@ -218,7 +218,7 @@ jobs:
             Issue: #${{ env.ISSUE }}. Risk: ${{ steps.plan.outputs.risk }}. Question rounds answered so far: ${{ steps.plan.outputs.asked }} (ROUND is that plus 1).
           claude_args: >-
             --model opus
-            --max-turns 60
+            --max-turns 120
             --permission-mode dontAsk
             --allowedTools "Read,Glob,Grep,Bash(gh issue view:*),Bash(git log:*),Bash(git show:*),Bash(bash /tmp/trusted/progress.sh:*)"
             --disallowedTools "Edit,Write,Bash(git push:*)"
@@ -299,11 +299,11 @@ jobs:
         if: (failure() || cancelled()) && steps.start.outputs.extra != 'true'
         env:
           PROJECTS_TOKEN: ${{ secrets.PROJECTS_TOKEN }}
-          PR: ${{ steps.branch.outputs.pr }}
         run: |
           summary=$(cat "$RUNNER_TEMP/summary.txt" 2>/dev/null \
             || echo "The dev run failed before the agent started (see the run log).")
-          "$S/stuck.sh" "$ISSUE" "$PR" "Dev agent: $summary" "$(cat "$RUNNER_TEMP/stop.txt" 2>/dev/null || echo restart)"
+          # No PR number: this job's token can't comment on a PR, so the reason goes on the ticket.
+          "$S/stuck.sh" "$ISSUE" "" "Dev agent: $summary" "$(cat "$RUNNER_TEMP/stop.txt" 2>/dev/null || echo restart)"
 
   # The dev agent. Its token can only read, and it holds no secret but the Claude key.
   dev:

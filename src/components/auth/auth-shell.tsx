@@ -13,7 +13,7 @@ type ShellProps = {
 export function AuthShell({ locale, href, children }: ShellProps) {
   return (
     <div className="flex flex-1 flex-col px-4.5 pt-3.5 pb-8">
-      <div className="form-width flex min-h-13.5 items-center">
+      <div className="form-width flex min-h-13.5 items-center justify-end">
         <LocaleSwitcher locale={locale} href={href} />
       </div>
       <main className="form-width flex flex-1 flex-col justify-center gap-4 py-5">

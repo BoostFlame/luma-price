@@ -1,0 +1,142 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "status",
+    "blocked_reason",
+    "departures",
+    "test_changes",
+    "replies",
+    "pr_title",
+    "pr_body",
+    "handoff",
+    "summary"
+  ],
+  "properties": {
+    "status": {
+      "enum": ["done", "blocked"]
+    },
+    "blocked_reason": {
+      "type": ["string", "null"]
+    },
+    "departures": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["plan_part", "what", "why"],
+        "properties": {
+          "plan_part": {
+            "type": "string",
+            "minLength": 1
+          },
+          "what": {
+            "type": "string",
+            "minLength": 1
+          },
+          "why": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "test_changes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["file", "what", "why"],
+        "properties": {
+          "file": {
+            "type": "string",
+            "minLength": 1
+          },
+          "what": {
+            "type": "string",
+            "minLength": 1
+          },
+          "why": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "replies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "thread_id",
+          "answer",
+          "reply",
+          "commit",
+          "test",
+          "evidence"
+        ],
+        "properties": {
+          "thread_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "answer": {
+            "enum": ["valid", "not_valid", "not_this_ticket"]
+          },
+          "reply": {
+            "type": "string",
+            "minLength": 1
+          },
+          "commit": {
+            "type": ["string", "null"]
+          },
+          "test": {
+            "type": ["string", "null"]
+          },
+          "evidence": {
+            "type": ["string", "null"]
+          }
+        }
+      }
+    },
+    "pr_title": {
+      "type": ["string", "null"]
+    },
+    "pr_body": {
+      "type": ["string", "null"]
+    },
+    "handoff": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["what_changed", "risky_spots", "suggested_test_areas"],
+      "properties": {
+        "what_changed": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "risky_spots": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "suggested_test_areas": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}

@@ -13,6 +13,7 @@ supabase/seed.sql
 # Workflows, agent prompts and agent rules
 .github/
 .claude/
+local-agents/
 CLAUDE.md
 AGENTS.md
 

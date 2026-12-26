@@ -20,7 +20,7 @@ A deactivated account is sent to sign in with a message.
 
 ## What it shows
 
-- The app name as the title, with the language switch (Español / English) next to it.
+- The app name as the title, with the language switch (Español / English). On phones (under 768 px wide) the switch sits under the name, lined up on the left with it. On tablets and computers the name is on the left and the switch is on the right, on one row.
 - A one-line tagline and a "coming soon" note. From 768 px wide they sit in two columns.
 
 ## Data
@@ -43,4 +43,5 @@ Uses the Ledger Glass theme ([design system](../designs/design-system.md)). It f
 
 - `e2e/home.spec.ts`: signed in, the page loads in Spanish and English, the language switch works, and nothing scrolls sideways, on phone and desktop.
 - `e2e/theme.spec.ts`: light and dark follow the device.
+- `e2e/home-header.spec.ts`: the header fits the screen at 360 and 390 px, the buttons sit under the name on phones and on the right on bigger screens, in Spanish and English, light and dark.
 - `messages/messages.test.ts`: Spanish and English have the same texts.
