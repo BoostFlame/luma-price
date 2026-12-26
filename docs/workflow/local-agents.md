@@ -296,13 +296,17 @@ Each agent runs in a Docker container: a small closed computer inside the Mac, m
 - It has no internet. One small program, the gateway, passes on only questions to Claude and package downloads. The gateway adds the sign-in token on the way out, so **the agent never has the token**.
 - Its work comes back as plain git data. What an agent wrote never runs on the Mac itself: the runner's checks run in a container too.
 - **It can't reach the dashboard**, so an agent can't approve its own work. That includes the address for the phone. Neither can the checks, the scanners or the app that QA tests.
-- Agents that only read (all but the developer) can't change a file. QA gets the built app at `localhost:3000` with sample data, and a browser, but not the database.
+- Agents that only read (all but the developer) can't change a file. QA gets the built app at `localhost:3000` with sample data, a browser and the emails the app sends, but not the database.
+- **No real email is sent.** During the checks and QA, the app's emails land in a small inbox in its own container. It has no internet and can't reach the Mac, not even when it is asked to open a link in an email.
+- **A ticket can change only plain login settings of its own test database**, such as the shortest password or how often someone can sign in, and the text of the app's emails. They come from the ticket's `supabase/config.jsonc` and `supabase/templates/`. Everything else in that file is ignored: addresses, keys, mail servers, other services and anything that reads the Mac. The list is in `local-agents/runner/login-settings.ts`. When a check fails, its log names what was ignored.
 - The security scanners run in their own containers and never run the code. Only the check for known holes in packages uses the network, through the gateway.
 - The runner pushes only to the ticket's branch and never overwrites commits there. Changes to the agents' rules need the `allow:pipeline` label from the project owner, and workflow files are never pushed.
 
 **What is left.** An agent can still send text to Claude and ask for any public package. During the checks, the test database can reach the internet, and a ticket's SQL runs in it. It holds only made-up data and no keys. Because Docker lets a container with internet reach programs on the Mac, that SQL could also connect to the dashboard, but without the passcode it is refused. With phone access on, the same is true through Tailscale: it would see only the sign-in page.
 
-The checks use their own database (ports 55321 and up), so the project owner's local one is never touched. It runs only during the checks and QA.
+The checks use their own database (ports 55321 and up), so the project owner's local one is never touched. It runs only during the checks and QA. Inside the containers, the database and the inbox have the same addresses as on a developer's computer (`127.0.0.1:54321` and `127.0.0.1:54324`). The browser tests refuse any other address, so they can never touch a real database.
+
+**After an update of the runner**, `git pull` isn't enough: a runner that is on keeps the version it started with. Stop it and start it again when it isn't working on a ticket.
 
 ### For developers
 
@@ -312,10 +316,14 @@ The code is in `local-agents/runner/`: plain TypeScript that Node 22 runs direct
 node local-agents/runner/dashboard/sample.ts
 ```
 
-`pnpm test` covers it with a stand-in Claude and GitHub, so it costs nothing. The tests with real containers need Docker and run only with `LUMA_DOCKER_TESTS=1`, and not in CI. The first uses containers of its own. Don't run the second while the runner is on: both use the same container names.
+`pnpm test` covers it with a stand-in Claude and GitHub, so it costs nothing. The tests with real containers need Docker and run only with `LUMA_DOCKER_TESTS=1`, and not in CI. They use containers of their own, so they can run while the runner is on. Run them one after the other: two of them share ports.
 
 ```bash
 LUMA_DOCKER_TESTS=1 pnpm test local-agents/runner/isolation.test.ts
+```
+
+```bash
+LUMA_DOCKER_TESTS=1 pnpm test local-agents/runner/database.docker.test.ts
 ```
 
 ```bash
