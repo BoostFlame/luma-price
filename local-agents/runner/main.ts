@@ -5,6 +5,7 @@ import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 
 import { approvedCode } from "./approved.ts";
+import { keepAwake } from "./awake.ts";
 import {
   HELP,
   identity,
@@ -123,10 +124,7 @@ async function run(
     path.join(HERE, "local-agents/runner/container"),
     token,
   );
-  // Keeps the Mac awake while the runner is on. Closing the lid still puts it to sleep.
-  spawn("caffeinate", ["-i", "-w", String(process.pid)], {
-    stdio: "ignore",
-  }).on("error", () => {});
+  keepAwake();
   let on = true;
   const off = () => {
     if (!on) process.exit(1);
