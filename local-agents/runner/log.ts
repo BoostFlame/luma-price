@@ -1,6 +1,8 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 
+import { hideEmails, hideNetwork } from "./render.ts";
+
 /** Plain sentences for the project owner, on screen and in logs/runner.log. */
 export class Logger {
   private readonly file: string;
@@ -12,7 +14,8 @@ export class Logger {
     this.quiet = quiet;
   }
   say(issue: number | null, text: string): void {
-    const what = issue ? `Ticket ${issue}: ${text}` : text;
+    const safe = hideEmails(hideNetwork(text));
+    const what = issue ? `Ticket ${issue}: ${safe}` : safe;
     // A problem that repeats every few minutes is written once.
     if (what === this.last) return;
     this.last = what;

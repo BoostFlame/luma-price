@@ -2,10 +2,15 @@
 // Proves for real what an agent's container can't reach. Needs Docker, so it only runs with
 // LUMA_DOCKER_TESTS=1. It uses a made-up token and never spends Claude usage.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { createServer, type Server } from "node:http";
-import { homedir } from "node:os";
+import { createServer, request, type Server } from "node:http";
+import { homedir, networkInterfaces } from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+// Its own containers, so it can run while the project owner's runner is on.
+vi.hoisted(() => {
+  process.env.LUMA_DOCKER_NAME = "luma-isolation";
+});
 
 import { Desk, mergeData } from "./dashboard/testing.ts";
 import { TestDatabase } from "./database.ts";
@@ -42,7 +47,7 @@ describe.skipIf(process.env.LUMA_DOCKER_TESTS !== "1")(
       (await run(box.agentBox(dir, []), "bash", "-c", script)).stdout.trim();
     /** An ordinary container with internet. It shows that a check would notice an open door. */
     const ordinary = [
-      ...limits("luma-agents-run-control", NET.outside).filter(
+      ...limits("luma-isolation-run-control", NET.outside).filter(
         (a) => a !== "--dns" && a !== "127.0.0.1",
       ),
       box.image,
@@ -85,6 +90,7 @@ describe.skipIf(process.env.LUMA_DOCKER_TESTS !== "1")(
     afterAll(async () => {
       server.close();
       await box.shutDown();
+      await exec("docker", ["network", "rm", ...Object.values(NET)]);
       rmSync(dir, { recursive: true, force: true });
     });
 
@@ -212,7 +218,7 @@ describe.skipIf(process.env.LUMA_DOCKER_TESTS !== "1")(
         for (const network of [NET.inside, NET.checks])
           expect(
             await reachable(
-              [...limits("luma-agents-run-control", network), box.image],
+              [...limits("luma-isolation-run-control", network), box.image],
               targets,
             ),
           ).toEqual([]);
@@ -237,6 +243,98 @@ describe.skipIf(process.env.LUMA_DOCKER_TESTS !== "1")(
         ]);
         expect(desk.events()).toEqual([]);
       } finally {
+        await desk.remove();
+      }
+    });
+
+    it("can't reach it through the phone's address either", async () => {
+      const desk = new Desk();
+      const phone = {
+        host: "mac-1.made-up.ts.net",
+        login: "owner@example.com",
+        id: "made-up",
+      };
+      // Stands in for Tailscale: like it, this listens on the Mac's other addresses, passes
+      // requests on, and says they come from the project owner, whose Mac it is.
+      const door = createServer((incoming, outgoing) => {
+        const headers = {
+          ...incoming.headers,
+          "tailscale-user-login": phone.login,
+          "x-forwarded-for": "100.64.0.7",
+        };
+        incoming.pipe(
+          request(
+            {
+              host: "127.0.0.1",
+              port: desk.port,
+              path: incoming.url,
+              method: incoming.method,
+              headers,
+            },
+            (answer) => {
+              outgoing.writeHead(answer.statusCode ?? 0, answer.headers);
+              answer.pipe(outgoing);
+            },
+          ),
+        );
+      });
+      try {
+        await desk.start();
+        desk.ticket(17, "merge_approval", mergeData());
+        desk.store.setMeta("phone", JSON.stringify(phone));
+        await new Promise<void>((resolve) =>
+          door.listen(0, "0.0.0.0", resolve),
+        );
+        const address = door.address();
+        const at = typeof address === "object" && address ? address.port : 0;
+        // With Tailscale on, its address of this Mac is one of these too.
+        const own = Object.values(networkInterfaces())
+          .flat()
+          .filter((a) => a && !a.internal && a.family === "IPv4")
+          .map((a) => a!.address);
+        const targets = [...own, "host.docker.internal"].map(
+          (host) => `${host}:${at}`,
+        );
+        expect(await reachable(ordinary, targets)).toEqual(targets);
+        const closed = [
+          ...targets,
+          `${phone.host}:443`,
+          // Where Tailscale answers on a device that has it.
+          "100.100.100.100:53",
+          "100.100.100.100:80",
+        ];
+        expect(await reachable(box.agentBox(dir, []), closed)).toEqual([]);
+        for (const network of [NET.inside, NET.checks])
+          expect(
+            await reachable(
+              [...limits("luma-isolation-run-control", network), box.image],
+              closed,
+            ),
+          ).toEqual([]);
+
+        // The test database has internet, so it could get this far. Tailscale would even vouch
+        // for it, and still it only sees the sign-in page.
+        const script = `const http = require("node:http");
+        const ask = (path, method = "GET", body) => new Promise((done) => {
+          const headers = { host: "${phone.host}", ...(method === "POST" ? { origin: "https://${phone.host}", "content-type": "application/x-www-form-urlencoded" } : {}) };
+          http.request({ host: "host.docker.internal", port: ${at}, path, method, headers }, (r) => {
+            let text = ""; r.on("data", (d) => (text += d)); r.on("end", () => done([r.statusCode, text.includes("price"), !!r.headers["set-cookie"]]));
+          }).on("error", (e) => done([e.message])).end(body);
+        });
+        Promise.all([ask("/"), ask("/ticket/17"), ask("/do", "POST", "type=merge&issue=17&seq=2&commit=1a2b3c4"), ask("/enter", "POST", "code=guess"), ask("/enter", "POST", "passcode=guess")])
+          .then((all) => { console.log(JSON.stringify(all)); process.exit(0); });`;
+        const answer = await run(ordinary, "node", "-e", script);
+        expect(JSON.parse(answer.stdout)).toEqual([
+          [303, false, false],
+          [303, false, false],
+          [401, false, false],
+          [401, false, false],
+          [401, false, false],
+        ]);
+        expect(desk.events()).toEqual([]);
+      } finally {
+        door.closeAllConnections();
+        door.close();
         await desk.remove();
       }
     });
