@@ -1,21 +1,28 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+import { limits, NAME, NET } from "./docker.ts";
 import { exec, must, ToolError } from "./exec.ts";
+import { withLoginSettings } from "./login-settings.ts";
 import type { Repo } from "./repo.ts";
 
-export const PROJECT = "luma-agents";
+/** Tests with real containers have their own name and ports, next to a runner that is on. */
+export const PROJECT = NAME;
+const PORTS = NAME === "luma-agents" ? "5532" : "5632";
+/** The email inbox: the same program Supabase uses on a developer's computer. */
+export const INBOX = `${NAME}-inbox`;
+export const INBOX_IMAGE = "public.ecr.aws/supabase/mailpit:v1.31.3";
 
-/** Gives the approved database settings another name and other ports (55320-55329). */
+/** Gives the approved database settings another name and other ports (55320-55329, or 56320-56329 in tests). */
 export function ownSettings(config: string): string {
   const changed = config
     .replace('"project_id": "luma-price"', `"project_id": "${PROJECT}"`)
-    .replace(/\b5432(\d)\b/g, "5532$1");
+    .replace(/\b5432(\d)\b/g, `${PORTS}$1`);
   // Never start with the project owner's own database settings.
   if (
     !changed.includes(`"project_id": "${PROJECT}"`) ||
-    !/\b55321\b/.test(changed) ||
-    !/\b55322\b/.test(changed)
+    !changed.includes(`${PORTS}1`) ||
+    !changed.includes(`${PORTS}2`)
   )
     throw new ToolError(
       "The database settings changed shape, so the runner can't give its test database its own name and ports",
@@ -27,6 +34,16 @@ export function ownSettings(config: string): string {
 export class TestDatabase {
   private readonly rules: string;
   private readonly dir: string;
+  private ignored: string[] = [];
+  /**
+   * Where a container finds the login and the inbox, for with-local.sh: at the same addresses as
+   * on a developer's computer. The second port is the one in the links Supabase writes in emails.
+   */
+  readonly doors = [
+    `54321=supabase_kong_${PROJECT}:8000`,
+    `${PORTS}1=supabase_kong_${PROJECT}:8000`,
+    `54324=${INBOX}:8025`,
+  ].join(" ");
 
   /** @param rules folder with the approved code and its packages */
   constructor(rules: string, home: string) {
@@ -55,13 +72,27 @@ export class TestDatabase {
     const folder = path.join(this.dir, "supabase");
     rmSync(folder, { recursive: true, force: true });
     mkdirSync(path.join(folder, "migrations"), { recursive: true });
-    // Settings come from the approved code. Only SQL comes from the ticket.
+    // Settings come from the approved code. A ticket brings its SQL, its emails' text, and only
+    // the login settings that login-settings.ts allows.
+    const approved = readFileSync(
+      path.join(this.rules, "supabase/config.jsonc"),
+      "utf8",
+    );
+    const settings = withLoginSettings(
+      approved,
+      await repo.file(commit, "supabase/config.jsonc"),
+    );
+    this.ignored = settings.ignored;
     writeFileSync(
       path.join(folder, "config.jsonc"),
-      ownSettings(
-        readFileSync(path.join(this.rules, "supabase/config.jsonc"), "utf8"),
-      ),
+      ownSettings(settings.config),
     );
+    mkdirSync(path.join(folder, "templates"));
+    for (const name of settings.emails)
+      writeFileSync(
+        path.join(this.dir, name),
+        (await repo.file(commit, name)) ?? "",
+      );
     for (const name of await repo.list(commit, "supabase/migrations"))
       if (/^supabase\/migrations\/\d+_\w+\.sql$/.test(name))
         writeFileSync(
@@ -76,7 +107,17 @@ export class TestDatabase {
     const leaveOut =
       "realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor";
     await this.supabase("start", "--workdir", this.dir, "-x", leaveOut);
-    for (const part of ["kong", "db"])
+    // Supabase's own inbox would have internet, and it can open links. This one has none. Login
+    // sends every email to the first name below; a ticket can't change that.
+    await must("docker", [
+      ...limits(INBOX, network),
+      ...["-d", "--tmpfs", "/tmp"],
+      ...["--network-alias", `supabase_inbucket_${PROJECT}`],
+      INBOX_IMAGE,
+      "--disable-version-check",
+      "--smtp-disable-rdns",
+    ]);
+    for (const part of ["kong", "db", "auth"])
       await must("docker", [
         "network",
         "connect",
@@ -97,17 +138,26 @@ export class TestDatabase {
       return found;
     };
     return {
-      NEXT_PUBLIC_SUPABASE_URL: `http://supabase_kong_${PROJECT}:8000`,
+      NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321",
+      E2E_MAILPIT_URL: "http://127.0.0.1:54324",
       NEXT_PUBLIC_SUPABASE_ANON_KEY: key("ANON_KEY"),
       SUPABASE_SERVICE_ROLE_KEY: key("SERVICE_ROLE_KEY"),
       LUMA_TEST_DB_HOST: `supabase_db_${PROJECT}`,
     };
   }
 
+  /** For a failed check: which of the ticket's settings its test database doesn't have. */
+  note(): string {
+    if (!this.ignored.length) return "";
+    const names = this.ignored.slice(0, 20).join(", ");
+    return `\n\nThe test database ignored these settings from the ticket's supabase/config.jsonc: ${names}. Only plain login settings are used (local-agents/runner/login-settings.ts).`;
+  }
+
   /** Stops it and removes its data. Only ever this project's. */
   async stop(): Promise<void> {
-    for (const network of ["luma-agents-checks", "luma-agents-inside"])
-      for (const part of ["kong", "db"])
+    await exec("docker", ["rm", "-f", INBOX]);
+    for (const network of [NET.checks, NET.inside])
+      for (const part of ["kong", "db", "auth"])
         await exec("docker", [
           "network",
           "disconnect",

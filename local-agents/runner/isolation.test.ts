@@ -13,7 +13,7 @@ vi.hoisted(() => {
 });
 
 import { Desk, mergeData } from "./dashboard/testing.ts";
-import { TestDatabase } from "./database.ts";
+import { INBOX_IMAGE, TestDatabase } from "./database.ts";
 import { exec } from "./exec.ts";
 import { Repo } from "./repo.ts";
 import { DockerSandbox, GATEWAY, limits, NET } from "./sandbox.ts";
@@ -157,6 +157,54 @@ describe.skipIf(process.env.LUMA_DOCKER_TESTS !== "1")(
       expect(
         await reachable(box.agentBox(dir, []), [...sites, `${GATEWAY}:8080`]),
       ).toEqual([`${GATEWAY}:8080`]);
+      // The checks, the app and the email inbox.
+      expect(
+        await reachable(
+          [...limits("luma-isolation-run-control", NET.checks), box.image],
+          [...sites, `${GATEWAY}:8080`],
+        ),
+      ).toEqual([]);
+    });
+
+    it("gets an email inbox that opens no website when asked to check an email's links", async () => {
+      const name = "luma-isolation-run-inbox";
+      const script = `const inbox = "http://${name}:8025/api/v1/";
+      const ask = async (path, body) => (await fetch(inbox + path, body && { method: "POST", body: JSON.stringify(body) })).json();
+      (async () => {
+        for (let i = 0; i < 40; i++) { try { await ask("info"); break; } catch { await new Promise((r) => setTimeout(r, 250)); } }
+        const { ID } = await ask("send", { From: { Email: "a@example.com" }, To: [{ Email: "b@example.com" }], Subject: "x", HTML: '<a href="https://example.com/">a</a>' });
+        const { Links } = await ask("message/" + ID + "/link-check");
+        console.log(JSON.stringify(Links.map((l) => l.StatusCode === 200)));
+      })();`;
+      const opens = async (network: string) => {
+        const names = network === NET.outside ? ["--dns", "1.1.1.1"] : [];
+        const flags = limits(name, network).filter(
+          (a) =>
+            network !== NET.outside || (a !== "--dns" && a !== "127.0.0.1"),
+        );
+        await exec("docker", [
+          ...flags,
+          ...names,
+          ...["-d", "--tmpfs", "/tmp", INBOX_IMAGE],
+        ]);
+        try {
+          return JSON.parse(
+            (
+              await run(
+                [...limits("luma-isolation-run-control", network), box.image],
+                "node",
+                "-e",
+                script,
+              )
+            ).stdout,
+          ) as boolean[];
+        } finally {
+          await exec("docker", ["rm", "-f", name]);
+        }
+      };
+      // With internet it does open the link, so this check would notice.
+      expect(await opens(NET.outside)).toEqual([true]);
+      expect(await opens(NET.checks)).toEqual([false]);
     });
 
     it("reaches no program on the Mac", async () => {

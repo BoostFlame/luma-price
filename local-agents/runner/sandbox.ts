@@ -11,10 +11,13 @@ import {
   WRITERS,
 } from "./claude.ts";
 import { AGENTS } from "./config.ts";
-import { PROJECT, type TestDatabase } from "./database.ts";
+import { INBOX, PROJECT, type TestDatabase } from "./database.ts";
+import { LABEL, limits, NAME, NET } from "./docker.ts";
 import { exec, must, ToolError } from "./exec.ts";
 import { clean } from "./render.ts";
 import type { Repo } from "./repo.ts";
+
+export { LABEL, limits, NET };
 
 export type AgentJob = {
   kind: AgentKind;
@@ -78,14 +81,6 @@ export type Sandbox = {
   cleanUp(): Promise<void>;
 };
 
-export const LABEL = "luma-agents=1";
-/** Tests use another name, so they never touch the containers of a runner that is on. */
-const NAME = process.env.LUMA_DOCKER_NAME ?? "luma-agents";
-export const NET = {
-  inside: `${NAME}-inside`,
-  outside: `${NAME}-outside`,
-  checks: `${NAME}-checks`,
-};
 export const GATEWAY = `${NAME}-gateway`;
 const STORE = `${NAME}-packages`;
 /** Containers and volumes of one kind of run. Two kinds can run at the same time. */
@@ -93,33 +88,6 @@ const nameOf = (part: string, what: string) => `${NAME}-run-${part}-${what}`;
 /** The app QA uses. The agent sees it as http://localhost:3000. */
 const APP = nameOf("qa", "app");
 export const SCANNERS = ["gitleaks", "pnpm audit", "semgrep"];
-
-/** Limits every container gets. No extra rights, no way to gain any, no names from outside. */
-export function limits(name: string, network: string): string[] {
-  return [
-    ...[
-      "run",
-      "--rm",
-      "--init",
-      "--name",
-      name,
-      "--label",
-      LABEL,
-      "--network",
-      network,
-    ],
-    ...[
-      "--user",
-      "1000:1000",
-      "--cap-drop",
-      "ALL",
-      "--security-opt",
-      "no-new-privileges",
-    ],
-    ...["--pids-limit", "1024", "--memory", "4g", "--shm-size", "512m"],
-    ...(network === "none" ? [] : ["--dns", "127.0.0.1"]),
-  ];
-}
 
 export class DockerSandbox implements Sandbox {
   readonly repo: Repo;
@@ -345,7 +313,12 @@ export class DockerSandbox implements Sandbox {
         "docker",
         [
           ...this.agentBox(job.dir, mounted, job.kind),
-          ...(job.app ? ["/opt/luma/with-app.sh", APP] : []),
+          ...(job.app
+            ? [
+                "/opt/luma/with-local.sh",
+                `3000=${APP}:3000 ${this.database.doors}`,
+              ]
+            : []),
           "claude",
           ...claudeArgs(job.kind, job.schema),
         ],
@@ -375,7 +348,12 @@ export class DockerSandbox implements Sandbox {
     }
   }
 
-  /** Builds the app and runs it next to the test database. The agent's container reaches both, but not the database itself. */
+  /** Runs a command that finds the test database and the inbox at its own address. */
+  private atHome(...command: string[]): string[] {
+    return ["/opt/luma/with-local.sh", this.database.doors, ...command];
+  }
+
+  /** Builds the app and runs it next to the test database. The agent's container reaches the app, the login and the inbox, but not the database itself. */
   private async startApp(job: AgentJob, volumes: string[]): Promise<void> {
     const env = Object.entries(
       await this.database.start(this.repo, job.start, NET.checks),
@@ -387,8 +365,7 @@ export class DockerSandbox implements Sandbox {
         ...volumes,
         ...env,
         this.image,
-        "pnpm",
-        "build",
+        ...this.atHome("pnpm", "build"),
       ],
       { signal: job.signal, timeoutMs: 10 * 60_000 },
     );
@@ -398,10 +375,9 @@ export class DockerSandbox implements Sandbox {
       ...volumes,
       ...env,
       this.image,
-      "pnpm",
-      "start",
+      ...this.atHome("pnpm", "start"),
     ]);
-    for (const name of [APP, `supabase_kong_${PROJECT}`])
+    for (const name of [APP, `supabase_kong_${PROJECT}`, INBOX])
       await must("docker", ["network", "connect", NET.inside, name]);
     const ask =
       'fetch("http://localhost:3000").then(() => process.exit(0), () => process.exit(1))';
@@ -576,11 +552,13 @@ export class DockerSandbox implements Sandbox {
               `PLAYWRIGHT_JSON_OUTPUT_FILE=/output/${command.report ?? "e2e.json"}`,
             ],
             this.image,
-            ...command.run,
+            ...this.atHome(...command.run),
           ],
           { signal: job.signal, timeoutMs: 15 * 60_000 },
         );
-        const log = `${run.stdout}\n${run.stderr}`.trim();
+        const output = `${run.stdout}\n${run.stderr}`.trim();
+        // At the end, because an agent gets the last part of a long log.
+        const log = run.code === 0 ? output : output + this.database.note();
         writeFileSync(path.join(job.dir, `${command.name}.log`), log);
         let report: string | null = null;
         if (command.report) {
