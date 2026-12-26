@@ -12,7 +12,7 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-6 px-4 py-8">
-      <header className="flex items-center justify-between gap-4">
+      <header className="flex flex-col items-start gap-4 md:flex-row md:items-center md:justify-between">
         <h1 className="text-2xl font-semibold tracking-tight">{t("title")}</h1>
         <LocaleSwitcher locale={locale} />
       </header>
