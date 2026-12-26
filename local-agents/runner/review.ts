@@ -363,6 +363,7 @@ export class ReviewSteps extends AgentSteps {
           `Commit to test: ${head}`,
           ...news,
           "The app: http://localhost:3000 (Spanish) and http://localhost:3000/en (English)",
+          "Emails the app sends arrive only in a local inbox: http://localhost:54324",
           "Folder for screenshots: /output/screens. The browser saves there by itself when you give a file name such as `ac-1.png`.",
           `Last commit you looked at (<last-commit>): ${looked.qa ?? "none, this is your first look"}`,
           `Answers to check in \`reply_checks\`: ${

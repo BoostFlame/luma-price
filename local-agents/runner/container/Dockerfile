@@ -18,7 +18,7 @@ RUN apt-get update \
   && ln -s /opt/browsers/chromium-*/chrome-linux*/chrome /opt/browsers/chrome \
   && rm -rf /var/lib/apt/lists/* /root/.npm
 
-COPY gateway.mjs load.sh export.sh audit.sh with-app.sh browser.json /opt/luma/
+COPY gateway.mjs load.sh export.sh audit.sh with-local.sh browser.json /opt/luma/
 COPY docker-psql.sh /opt/luma/db-only/docker
 RUN chmod 755 /opt/luma/*.sh /opt/luma/db-only/docker \
   && mkdir -p /workspace /store /output && chown node:node /workspace /store /output
