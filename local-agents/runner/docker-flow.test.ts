@@ -17,10 +17,16 @@ import {
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+// Its own containers and ports, so it can run while the project owner's runner is on.
+vi.hoisted(() => {
+  process.env.LUMA_DOCKER_NAME = "luma-flow";
+});
 
 import { PROJECT, TestDatabase } from "./database.ts";
-import { DockerSandbox } from "./sandbox.ts";
+import { DockerSandbox, NET } from "./sandbox.ts";
+import { exec } from "./exec.ts";
 import { built, finding, fixes, plan, World } from "./testing/world.ts";
 
 const root = path.resolve(import.meta.dirname, "../..");
@@ -148,7 +154,10 @@ const open = (host, port) => new Promise((done) => {
   for (const [name, host, port] of [["database", "DATABASE", 5432], ["website", "example.com", 443], ["mac", "host.docker.internal", 54321]])
     if (!(await open(host, port))) closed.push(name);
   const app = await open("localhost", 3000);
-  console.log(["app", app ? "open" : "closed", "page", /price in seconds/.test(page) ? "shows its text" : "unknown", "workspace", readOnly ? "read only" : "writable", "closed", ...closed].join(" "));
+  const answers = async (url) => { try { return (await fetch(url)).ok ? "answers" : "refuses"; } catch { return "is closed"; } };
+  const login = await answers("http://127.0.0.1:54321/auth/v1/health?apikey=x");
+  const inbox = await answers("http://127.0.0.1:54324/api/v1/messages");
+  console.log(["app", app ? "open" : "closed", "page", /price in seconds/.test(page) ? "shows its text" : "unknown", "login", login, "inbox", inbox, "workspace", readOnly ? "read only" : "writable", "closed", ...closed].join(" "));
   process.exit(0);
 })();
 `;
@@ -242,7 +251,7 @@ describe.skipIf(process.env.LUMA_DOCKER_TESTS !== "1")(
         }
         // QA used the built app in the browser, and only that.
         expect(world.posts(101).find((p) => p.startsWith("## QA"))).toContain(
-          "app open page shows its text workspace read only closed database website mac",
+          "app open page shows its text login answers inbox answers workspace read only closed database website mac",
         );
         const screen = readdirSync(path.join(world.home, "runs"), {
           recursive: true,
@@ -309,7 +318,7 @@ describe.skipIf(process.env.LUMA_DOCKER_TESTS !== "1")(
             execFileSync("docker", [
               ...list,
               "--filter",
-              "name=luma-agents-run-",
+              "name=luma-flow-run-",
             ]).toString(),
           ).toBe("");
       } catch (error) {
@@ -323,6 +332,7 @@ describe.skipIf(process.env.LUMA_DOCKER_TESTS !== "1")(
         throw error;
       } finally {
         await box?.shutDown();
+        await exec("docker", ["network", "rm", ...Object.values(NET)]);
         // Only this test's own image, by its exact name.
         if (box)
           execFileSync("docker", ["image", "rm", box.image], {
