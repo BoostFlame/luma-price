@@ -2,7 +2,7 @@
 
 The agents that build LumaPrice are moving from GitHub Actions to the project owner's MacBook. This page explains how the local version works and what the project owner does.
 
-> **Status (December 23, 2026): being built.** The instructions in [`local-agents/`](../../local-agents/) are written. The runner is built: once the project owner turns it on ([how](#run-it)), it takes a ticket from `ready` to **merged**, and asks when a person has to decide, on a [private dashboard](#the-dashboard). It hasn't worked on a real ticket yet. The designer and access from a phone are not built yet. The GitHub agents are **paused** with the `AGENTS_PAUSED` switch. Their files stay in the repo ([how they work](agent-pipeline.md), [how to pause or resume](agent-pipeline.md#pause-all-agents)). Don't resume them while the local ones run: both would act on the same PRs.
+> **Status (December 25, 2026): being built.** The instructions in [`local-agents/`](../../local-agents/) are written. The runner is built: once the project owner turns it on ([how](#run-it)), it takes a ticket from `ready` to **merged**, and asks when a person has to decide, on a [private dashboard](#the-dashboard), also [from their phone](#on-your-phone). It has taken its first real ticket all the way to merged. The designer is not built yet. The GitHub agents are **paused** with the `AGENTS_PAUSED` switch. Their files stay in the repo ([how they work](agent-pipeline.md), [how to pause or resume](agent-pipeline.md#pause-all-agents)). Don't resume them while the local ones run: both would act on the same PRs.
 
 Approved plan: https://claude.ai/artifact/TEsDWoBpQPKm31KgnAh2MA
 
@@ -173,9 +173,60 @@ A private web page on the MacBook. Start it with `local-agents/luma dashboard` a
 - The page updates by itself, but never while you are writing.
 - **Notifications** appear on the Mac, once for each thing: when something needs you, a ticket is merged, or the runner is stuck for 3 minutes. They name only the ticket's number. They come from the dashboard, so it has to be on. If you see none, allow **Script Editor** in System Settings > Notifications.
 
-**Who can open it.** Only programs on this Mac can connect, and only a signed-in browser sees or does anything. The passcode is in `dashboard.key`, in the [runner's folder](#where-things-are): only your Mac user can read it. To sign every browser out, delete that file and start the dashboard again.
+**Who can open it.** Only programs on this Mac can connect, plus [your phone](#on-your-phone) if you turn that on, and only a signed-in browser sees or does anything. The passcode is in `dashboard.key`, in the [runner's folder](#where-things-are): only your Mac user can read it. To sign every browser and phone out, delete that file and start the dashboard again.
 
 Other websites can't read the page or press its buttons. Text from tickets and agents is shown as plain text: it can't run, and hidden characters are made visible, such as `[U+200B]`. Keys are taken out.
+
+### On your phone
+
+You can open the dashboard on your phone from anywhere. It uses [Tailscale](https://tailscale.com), an app that joins your own devices in a private network. Nothing becomes public: only devices signed in to your Tailscale account can open the address, and the phone also has to sign in to the dashboard once.
+
+The Mac must be on, awake and online, with the runner and the dashboard on. The easiest way is [`login on`](#start-with-the-mac). With the lid closed the Mac sleeps, and the phone can't reach it.
+
+**At the Mac, once**
+
+1. Install Tailscale: choose the **Standalone** version at https://pkgs.tailscale.com/stable/#macos. Open it, allow what it asks, and sign in. The free Personal plan is enough; it is for non-commercial use.
+2. **Give the Mac a name that says nothing about you**, such as `mac-1`. Open https://console.tailscale.com/admin/machines, find the Mac, and choose **Edit machine name** in the menu on the right. Turn off "Auto-generate from OS hostname". Do this before step 3: HTTPS puts the name into public lists of certificates, and it can't be taken out again.
+3. Open https://console.tailscale.com/admin/dns. Turn on **MagicDNS** if it is off, then **HTTPS Certificates**.
+
+**On the phone, once**
+
+4. Install **Tailscale** from the App Store or Google Play, and allow the VPN it asks for. Sign in with the **same account** as on the Mac, and check that it is connected.
+
+**At the Mac, to let the phone in**
+
+5. With the dashboard on, run this in the project folder. The first time it shows the Mac's name and asks if it may become public:
+
+   ```bash
+   local-agents/luma phone on
+   ```
+
+   It shows a QR code that works once, for 5 minutes. If that is too late, run it again.
+
+**On the phone, to sign in**
+
+6. Scan the code with the camera, open the link and tap **Sign in**. The first time, the page can take a minute to open.
+7. Keep the page: add it to your home screen or bookmarks. The phone stays signed in for 30 days. After that, repeat steps 5 and 6.
+
+| What you see | What to do |
+|---|---|
+| The page doesn't open | Check that Tailscale is connected on the phone, and that the Mac is awake |
+| It worked for months and then stopped | Tailscale asks each device to sign in again after about 180 days. Do that in its app |
+| "This works only on a device signed in to the same Tailscale account" | Sign in to Tailscale on the phone with the Mac's account |
+| "Open the dashboard at http://127.0.0.1…" | Phone access is off, or the Mac has a new name. Run `phone on` again |
+
+**If you lose the phone**, run `local-agents/luma phone off` at the Mac. It signs every phone out at once, even without internet, and closes the address. Then remove the phone in Tailscale's admin page.
+
+Notifications still appear only on the Mac.
+
+**How it is protected**
+
+- The dashboard itself still listens only on the Mac. `phone on` asks Tailscale Serve to pass on requests from your private network, over HTTPS.
+- **It never uses Funnel**, the part of Tailscale that makes addresses public. `phone on` refuses while Funnel is on. If Funnel is turned on later, its requests are refused, because they carry no login.
+- The dashboard accepts exactly one address besides the Mac's own. It is saved by `phone on` and never taken from a request.
+- Each request must come from your Tailscale login. That can only shut someone out, never let them in, because a program on the Mac could make it up. The link or the passcode is always needed.
+- The phone's sign-in works only on the phone's address, and the Mac's only on the Mac's.
+- The private address and the login are taken out of the runner's posts and its log.
 
 ### Commands
 
@@ -184,6 +235,7 @@ Write `local-agents/luma` before each one.
 | Command | What it does |
 |---|---|
 | `dashboard`, `open` | Keeps the [dashboard](#the-dashboard) on, and opens it in the browser |
+| `phone on`, `phone off` | Lets [your phone](#on-your-phone) open the dashboard, and signs every phone out |
 | `login on`, `login off` | [Starts both with the Mac](#start-with-the-mac), and undoes it |
 | `status` | Shows what is running and what waits for you |
 | `answer 17 "1: only Admins"` | Answers the architect's questions on ticket 17. `"OK to all"` accepts every recommendation. A comment on the ticket from the project owner's account works too |
@@ -243,24 +295,24 @@ Each agent runs in a Docker container: a small closed computer inside the Mac, m
 - It isn't an administrator, and has no Docker, no GitHub access and no production keys.
 - It has no internet. One small program, the gateway, passes on only questions to Claude and package downloads. The gateway adds the sign-in token on the way out, so **the agent never has the token**.
 - Its work comes back as plain git data. What an agent wrote never runs on the Mac itself: the runner's checks run in a container too.
-- **It can't reach the dashboard**, so an agent can't approve its own work. Neither can the checks, the scanners or the app that QA tests.
+- **It can't reach the dashboard**, so an agent can't approve its own work. That includes the address for the phone. Neither can the checks, the scanners or the app that QA tests.
 - Agents that only read (all but the developer) can't change a file. QA gets the built app at `localhost:3000` with sample data, and a browser, but not the database.
 - The security scanners run in their own containers and never run the code. Only the check for known holes in packages uses the network, through the gateway.
 - The runner pushes only to the ticket's branch and never overwrites commits there. Changes to the agents' rules need the `allow:pipeline` label from the project owner, and workflow files are never pushed.
 
-**What is left.** An agent can still send text to Claude and ask for any public package. During the checks, the test database can reach the internet, and a ticket's SQL runs in it. It holds only made-up data and no keys. Because Docker lets a container with internet reach programs on the Mac, that SQL could also connect to the dashboard, but without the passcode it is refused.
+**What is left.** An agent can still send text to Claude and ask for any public package. During the checks, the test database can reach the internet, and a ticket's SQL runs in it. It holds only made-up data and no keys. Because Docker lets a container with internet reach programs on the Mac, that SQL could also connect to the dashboard, but without the passcode it is refused. With phone access on, the same is true through Tailscale: it would see only the sign-in page.
 
 The checks use their own database (ports 55321 and up), so the project owner's local one is never touched. It runs only during the checks and QA.
 
 ### For developers
 
-The code is in `local-agents/runner/`: plain TypeScript that Node 22 runs directly, with no packages of its own. `worker.ts` handles the queue, `steps.ts` holds the steps up to the PR and `review.ts` the ones after it, `rules.ts` decides about merging, `store.ts` the saved state and `sandbox.ts` the containers. The dashboard is in `dashboard/`: a plain Node web server with no framework, because it has two pages and every package it used could approve merges. To look at it with made-up tickets, run this and open the link it shows:
+The code is in `local-agents/runner/`: plain TypeScript that Node 22 runs directly, with no packages of its own. `worker.ts` handles the queue, `steps.ts` holds the steps up to the PR and `review.ts` the ones after it, `rules.ts` decides about merging, `store.ts` the saved state and `sandbox.ts` the containers. The dashboard is in `dashboard/`: a plain Node web server with no framework, because it has two pages and every package it used could approve merges. `phone.ts` is the only file that runs Tailscale's command, and the tests use a stand-in for it. To look at the dashboard with made-up tickets, run this and open the link it shows:
 
 ```bash
 node local-agents/runner/dashboard/sample.ts
 ```
 
-`pnpm test` covers it with a stand-in Claude and GitHub, so it costs nothing. The tests with real containers need Docker and run only with `LUMA_DOCKER_TESTS=1`, and not in CI. Don't run them while the runner is on: both use the same container names.
+`pnpm test` covers it with a stand-in Claude and GitHub, so it costs nothing. The tests with real containers need Docker and run only with `LUMA_DOCKER_TESTS=1`, and not in CI. The first uses containers of its own. Don't run the second while the runner is on: both use the same container names.
 
 ```bash
 LUMA_DOCKER_TESTS=1 pnpm test local-agents/runner/isolation.test.ts
