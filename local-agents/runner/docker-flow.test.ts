@@ -333,6 +333,7 @@ describe.skipIf(process.env.LUMA_DOCKER_TESTS !== "1")(
       } finally {
         await box?.shutDown();
         await exec("docker", ["network", "rm", ...Object.values(NET)]);
+        await exec("docker", ["volume", "rm", "luma-flow-packages"]);
         // Only this test's own image, by its exact name.
         if (box)
           execFileSync("docker", ["image", "rm", box.image], {

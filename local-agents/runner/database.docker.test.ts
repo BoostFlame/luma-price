@@ -119,6 +119,7 @@ describe.skipIf(process.env.LUMA_DOCKER_TESTS !== "1")(
     afterAll(async () => {
       await box.shutDown();
       await exec("docker", ["network", "rm", ...Object.values(NET)]);
+      await exec("docker", ["volume", "rm", "luma-signin-packages"]);
       rmSync(dir, { recursive: true, force: true });
     });
 
