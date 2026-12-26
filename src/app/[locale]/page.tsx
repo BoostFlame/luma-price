@@ -11,13 +11,17 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
   const t = await getTranslations({ locale, namespace: "Home" });
 
   return (
-    <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-6 px-4 py-8">
-      <header className="flex flex-col items-start gap-4 md:flex-row md:items-center md:justify-between">
-        <h1 className="text-2xl font-semibold tracking-tight">{t("title")}</h1>
+    <main className="flex flex-1 flex-col px-4.5 pt-3.5 pb-8 md:px-[clamp(24px,2.5vw,32px)]">
+      <header className="flex min-h-13.5 flex-col items-start gap-4 md:flex-row md:items-center md:justify-between">
+        <h1 className="text-[length:var(--text-size-title)] leading-tight font-bold">
+          {t("title")}
+        </h1>
         <LocaleSwitcher locale={locale} />
       </header>
-      <p className="text-lg">{t("tagline")}</p>
-      <p className="text-muted-foreground">{t("comingSoon")}</p>
+      <div className="grid flex-1 content-start gap-4 py-5 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] xl:grid-cols-2">
+        <p className="text-lg md:text-[17px]">{t("tagline")}</p>
+        <p className="text-muted-foreground">{t("comingSoon")}</p>
+      </div>
     </main>
   );
 }

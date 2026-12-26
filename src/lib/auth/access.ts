@@ -1,0 +1,51 @@
+import { isPublicPath, safeNextPath, SIGN_IN } from "./paths";
+
+export type SessionStatus =
+  "signed-out" | "active" | "inactive" | "unavailable";
+
+export type Access =
+  | { type: "allow" }
+  /** `to` has no language prefix; the caller adds it. */
+  | { type: "redirect"; to: string; clearSession: boolean };
+
+type Request = {
+  status: SessionStatus;
+  /** The page, without the language prefix. */
+  path: string;
+  /** The query string, with its "?", or "". */
+  search: string;
+};
+
+const ALLOW: Access = { type: "allow" };
+
+function redirect(to: string, clearSession = false): Access {
+  return { type: "redirect", to, clearSession };
+}
+
+function signInUrl(params: Record<string, string>): string {
+  const query = new URLSearchParams(params).toString();
+  return query ? `${SIGN_IN}?${query}` : SIGN_IN;
+}
+
+/** Who may open which page (#17). */
+export function decideAccess({ status, path, search }: Request): Access {
+  const isPublic = isPublicPath(path);
+  const wanted = safeNextPath(`${path}${search}`);
+  const next: Record<string, string> = wanted === "/" ? {} : { next: wanted };
+
+  switch (status) {
+    case "signed-out":
+      return isPublic ? ALLOW : redirect(signInUrl(next));
+    case "active": {
+      if (path !== SIGN_IN) return ALLOW;
+      return redirect(safeNextPath(new URLSearchParams(search).get("next")));
+    }
+    case "inactive":
+      if (isPublic && path !== SIGN_IN) return ALLOW;
+      return redirect(signInUrl({ reason: "deactivated" }), true);
+    case "unavailable":
+      return isPublic
+        ? ALLOW
+        : redirect(signInUrl({ reason: "unavailable", ...next }));
+  }
+}

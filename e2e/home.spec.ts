@@ -1,5 +1,18 @@
 import { expect, test } from "@playwright/test";
 
+import { expectNoSidewaysScroll } from "./support/accounts";
+
+// These run signed in, with the session made by auth.setup.ts.
+
+for (const width of [360, 1280]) {
+  test(`home doesn't scroll sideways at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/");
+    await expect(page.locator("main")).toBeVisible();
+    await expectNoSidewaysScroll(page);
+  });
+}
+
 // Playwright devices send Accept-Language: en-US, so this also proves the
 // browser language does not override the Spanish default.
 test("home page is in Spanish by default", async ({ page }) => {

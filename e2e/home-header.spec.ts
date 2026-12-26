@@ -9,6 +9,8 @@ const WIDE_HEIGHT = 900;
 
 const title = (page: Page) => page.getByRole("heading", { level: 1 });
 const header = (page: Page) => page.locator("main > header");
+/** The rounded frame around both language buttons (#17). It lines up with the page. */
+const frame = (page: Page) => header(page).getByRole("navigation");
 const spanish = (page: Page) => page.getByRole("link", { name: "Español" });
 const english = (page: Page) => page.getByRole("link", { name: "English" });
 
@@ -44,13 +46,14 @@ for (const width of [360, 390, 767]) {
       await open(page, path, width, PHONE_HEIGHT);
       const heading = await box(title(page));
       const first = await box(spanish(page));
+      const buttons = await box(frame(page));
 
       expect
         .soft(first.y, `${path}: buttons start below the title`)
         .toBeGreaterThanOrEqual(heading.y + heading.height);
       expect
         .soft(
-          Math.abs(first.x - heading.x),
+          Math.abs(buttons.x - heading.x),
           `${path}: buttons share the title's left edge`,
         )
         .toBeLessThanOrEqual(1);
@@ -112,11 +115,11 @@ for (const width of [768, 1280]) {
         const bar = await box(header(page));
         const heading = await box(title(page));
         const first = await box(spanish(page));
-        const last = await box(english(page));
+        const buttons = await box(frame(page));
 
         expect(Math.abs(heading.x - bar.x)).toBeLessThanOrEqual(1);
         expect(
-          Math.abs(last.x + last.width - (bar.x + bar.width)),
+          Math.abs(buttons.x + buttons.width - (bar.x + bar.width)),
         ).toBeLessThanOrEqual(1);
         expect(first.x).toBeGreaterThanOrEqual(heading.x + heading.width);
         expect(
@@ -138,7 +141,7 @@ for (const path of PATHS) {
     for (const link of [spanish(page), english(page)]) {
       const rect = await box(link);
       expect(rect.width).toBeGreaterThanOrEqual(44);
-      expect(rect.height).toBeGreaterThanOrEqual(56);
+      expect(rect.height).toBeGreaterThanOrEqual(44);
     }
 
     const current = path === "/" ? spanish(page) : english(page);

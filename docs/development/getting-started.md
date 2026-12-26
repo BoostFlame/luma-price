@@ -24,6 +24,22 @@ To look at the data, open Supabase Studio at http://127.0.0.1:54323. When you ar
 
 The local keys are the same public demo keys on every computer; they only work against your own local database. Keys for the real (hosted) Supabase projects never go in a file in the repo: see [Environments](../operations/environments.md).
 
+## Local accounts and email
+
+The first `pnpm db:start` loads three made-up accounts from `supabase/seed.sql`, all with the password `tienda123`:
+
+| Email | Account |
+|---|---|
+| `admin@tienda.bo` | Admin |
+| `ayudante@tienda.bo` | Helper |
+| `inactiva@tienda.bo` | Deactivated Helper |
+
+They exist only locally and in CI. Never load `seed.sql` into a hosted project.
+
+If your local database is older than these accounts, `pnpm exec supabase db reset` loads them (it deletes your local data). After a change in `supabase/config.jsonc`, run `pnpm db:stop` and `pnpm db:start`.
+
+No email leaves your computer: password reset emails land in the local inbox at http://127.0.0.1:54324.
+
 ## Everyday commands
 
 | Command | What it does |
@@ -34,7 +50,7 @@ The local keys are the same public demo keys on every computer; they only work a
 | `pnpm test` | Runs the unit tests. `pnpm test:watch` reruns them as you save. |
 | `pnpm build` then `pnpm start` | Builds and serves the production version on port 3000. |
 | `pnpm check:bundle` | After `pnpm build`: fails if the secret service-role key ended up in any file sent to the browser. |
-| `pnpm test:e2e` | Runs the browser tests on a phone and a desktop screen. Run `pnpm build` first. |
+| `pnpm test:e2e` | Runs the browser tests on a phone and a desktop screen. Needs the local database running and `.env.local`; run `pnpm build` first. Set `E2E_MAILPIT_URL=http://127.0.0.1:54324` to also test the real reset email. |
 
 These are the same checks CI runs on every PR (see [CI](../operations/ci.md)). If they pass on your computer, they should pass on GitHub.
 

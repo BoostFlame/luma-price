@@ -47,5 +47,14 @@ The app works locally without these. Before previews and production can use a da
 6. Do the one-time backup setup in [Backups](backups.md) (the `BACKUP_PASSPHRASE` secret).
 7. In **both** Supabase projects, open the Auth settings and turn off new sign-ups. Accounts are created by an Admin. `supabase/config.jsonc` turns sign-ups off only locally and in CI, and every new account gets an active Helper profile, so do this before the store's data goes in.
 8. Create the first Admin: see [The first Admin](first-admin.md).
+9. Set up sign-in and password reset in **each** Supabase project, under Authentication:
+   1. URL Configuration: set the Site URL to that app's address (the reset email links to it).
+   2. Connect your own email sending service (SMTP). Supabase's built-in sender is only for testing and won't reach store workers.
+   3. Email templates > Reset password: set the subject to `Crea tu contraseña nueva / Create your new password` and paste the whole of `supabase/templates/recovery.html`.
+   4. Set the minimum password length to 8, with no extra character rules.
+   5. Leave session time limits off, so people stay signed in.
+   6. Test one reset from start to finish.
+
+Every page needs the Supabase variables, previews included: without them the app shows an error.
 
 Database changes reach production only when the project owner runs the Deploy workflow (see [Deploys](deploy.md)). The nightly backup is described in [Backups](backups.md). The daily keep-alive is a separate ticket; its doc will go in this folder.
