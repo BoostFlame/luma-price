@@ -35,7 +35,7 @@ Other values are ignored. Switching language keeps `next` and `reason`.
 
 ## Data
 
-Writes nothing to the database. Reads the person's own `profiles.active`. The session is kept in cookies that last 400 days and are renewed by `src/proxy.ts`, so people stay signed in until their account is deactivated (a Sign out button comes with #18).
+Writes nothing to the database. Reads the person's own `profiles.active`. The session is kept in cookies that last 400 days and are renewed by `src/proxy.ts`, so people stay signed in until their account is deactivated (a Sign out button comes with #18). If the login service is down or too busy (a rate limit), the page shows the server error and the session is kept.
 
 ## Actions
 

@@ -24,6 +24,9 @@ export async function readSession(request: NextRequest): Promise<Session> {
   const env = getPublicEnv();
   const cookies = new Map<string, Session["cookies"][number]>();
   const headers: Record<string, string> = {};
+  const originals = new Map(
+    request.cookies.getAll().map(({ name, value }) => [name, value]),
+  );
 
   const supabase = createServerClient<Database>(
     env.NEXT_PUBLIC_SUPABASE_URL,
@@ -51,7 +54,9 @@ export async function readSession(request: NextRequest): Promise<Session> {
     const { data, error } = await supabase.auth.getClaims();
     if (error) {
       const temporary =
-        isAuthRetryableFetchError(error) || (error.status ?? 0) >= 500;
+        isAuthRetryableFetchError(error) ||
+        error.status === 429 ||
+        (error.status ?? 0) >= 500;
       return temporary ? "unavailable" : "signed-out";
     }
     if (!data) return "signed-out";
@@ -74,6 +79,17 @@ export async function readSession(request: NextRequest): Promise<Session> {
   } catch {
     // Refuse entry rather than crash, and keep the cookie for the next try.
     result = "unavailable";
+  }
+
+  // The library removes the session on a rate limit. Don't pass that on. A
+  // renewed session is still sent, with the removal of its leftover chunks.
+  const onlyRemovals = [...cookies.values()].every((cookie) => !cookie.value);
+  if (result === "unavailable" && onlyRemovals) {
+    for (const name of cookies.keys()) {
+      const original = originals.get(name);
+      if (original !== undefined) request.cookies.set(name, original);
+    }
+    cookies.clear();
   }
 
   return { status: result, cookies: [...cookies.values()], headers };
