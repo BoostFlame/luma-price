@@ -79,9 +79,9 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - name: Start a local Supabase
-        # Only the database, API and login services. The CLI's demo keys only work
-        # against this throwaway database, so CI needs no real secrets.
-        run: pnpm db:start -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+        # Only the database, API, login services and the email inbox. The CLI's demo
+        # keys only work against this throwaway database, so CI needs no real secrets.
+        run: pnpm db:start -x realtime,storage-api,imgproxy,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
       - name: Pass its address and keys to the next steps
         # `supabase status -o env` prints NAME="value"; GITHUB_ENV wants NAME=value.
         run: pnpm --silent db:env | sed -E 's/^([A-Z0-9_]+)="(.*)"$/\1=\2/' >> "$GITHUB_ENV"
@@ -90,6 +90,9 @@ jobs:
       - run: pnpm build
       - run: pnpm check:bundle
       - run: pnpm test:e2e
+        env:
+          # The local email inbox, for the password reset test.
+          E2E_MAILPIT_URL: http://127.0.0.1:54324
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:

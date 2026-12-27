@@ -1,31 +1,37 @@
 import { getTranslations } from "next-intl/server";
-import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
 import { routing, type Locale } from "@/i18n/routing";
+import { cn } from "@/lib/utils";
 
-type Props = { locale: Locale };
+export type LocaleHref =
+  string | { pathname: string; query: Record<string, string> };
+
+type Props = {
+  locale: Locale;
+  /** The current page, so switching language stays on it. */
+  href?: LocaleHref;
+};
 
 /** Links to the current page in each supported language. */
-export async function LocaleSwitcher({ locale }: Props) {
+export async function LocaleSwitcher({ locale, href = "/" }: Props) {
   const t = await getTranslations({ locale, namespace: "LocaleSwitcher" });
 
   return (
-    <nav aria-label={t("label")} className="flex gap-1">
+    <nav aria-label={t("label")} className="glass flex rounded-full p-1">
       {routing.locales.map((target) => (
-        <Button
+        <Link
           key={target}
-          asChild
-          size="lg"
-          variant={target === locale ? "default" : "ghost"}
+          href={href}
+          locale={target}
+          lang={target}
+          aria-current={target === locale ? "true" : undefined}
+          className={cn(
+            "focus-visible:outline-ring flex min-h-11 items-center rounded-full px-4 text-[15px] font-semibold focus-visible:outline-[3px] focus-visible:outline-offset-2 max-[379px]:px-2.5",
+            target === locale && "bg-primary text-primary-foreground",
+          )}
         >
-          <Link
-            href="/"
-            locale={target}
-            aria-current={target === locale ? "true" : undefined}
-          >
-            {t(target)}
-          </Link>
-        </Button>
+          {t(target)}
+        </Link>
       ))}
     </nav>
   );

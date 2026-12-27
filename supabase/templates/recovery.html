@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LumaPrice</title>
+  </head>
+  <body
+    style="
+      margin: 0;
+      padding: 20px 12px;
+      background: #f5f6fb;
+      color: #111827;
+      font-family:
+        -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto,
+        sans-serif;
+      font-size: 17px;
+      line-height: 1.35;
+    "
+  >
+    <div
+      style="
+        max-width: 480px;
+        margin: 0 auto;
+        padding: 20px 18px;
+        background: #ffffff;
+        border: 1px solid #c9ceda;
+        border-radius: 24px;
+      "
+    >
+      <p style="margin: 0 0 14px; color: #4b5563; font-size: 15px">LumaPrice</p>
+      <h1 style="margin: 0 0 14px; font-size: 20px; line-height: 1.25">
+        Crea tu contraseña nueva<br /><span lang="en"
+          >Create your new password</span
+        >
+      </h1>
+      <hr style="border: 0; border-top: 1px solid #c9ceda" />
+
+      <div lang="es">
+        <p>
+          Pediste cambiar tu contraseña de LumaPrice. Toca el botón para crear
+          una nueva.
+        </p>
+        <p>
+          <a
+            href="{{ .SiteURL }}/reset-password/new?token_hash={{ .TokenHash }}"
+            style="
+              display: block;
+              padding: 16px 20px;
+              background: #3730a3;
+              color: #ffffff;
+              border-radius: 16px;
+              font-weight: 700;
+              text-align: center;
+              text-decoration: none;
+            "
+            >Crear contraseña</a
+          >
+        </p>
+        <p style="color: #4b5563; font-size: 15px">
+          El enlace sirve una sola vez y vence pronto. Si no lo pediste, no
+          hagas nada: tu contraseña sigue igual.
+        </p>
+      </div>
+      <hr style="border: 0; border-top: 1px solid #c9ceda" />
+
+      <div lang="en">
+        <p>
+          You asked to change your LumaPrice password. Tap the button to create
+          a new one.
+        </p>
+        <p>
+          <a
+            href="{{ .SiteURL }}/en/reset-password/new?token_hash={{ .TokenHash }}"
+            style="
+              display: block;
+              padding: 16px 20px;
+              background: #3730a3;
+              color: #ffffff;
+              border-radius: 16px;
+              font-weight: 700;
+              text-align: center;
+              text-decoration: none;
+            "
+            >Create password</a
+          >
+        </p>
+        <p style="color: #4b5563; font-size: 15px">
+          The link works once and expires soon. If you didn't ask for it, do
+          nothing: your password stays the same.
+        </p>
+      </div>
+    </div>
+  </body>
+</html>

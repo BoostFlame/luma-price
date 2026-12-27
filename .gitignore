@@ -172,3 +172,7 @@ next-env.d.ts
 /playwright-report/
 /blob-report/
 /playwright/.cache/
+# Saved test sessions.
+/e2e/.auth/
+# Throwaway local test files.
+zz-tmp*

@@ -38,6 +38,17 @@
   --blob-1: #c7d2fe;
   --blob-2: #e9d5ff;
   --blob-3: #bae6fd;
+  --logo-from: #4f46e5;
+  /* Text is one step smaller from 768 px up (design-system.md, Screen sizes). */
+  --text-size-body: 1.0625rem;
+  --text-size-title: 1.375rem;
+}
+
+@media (min-width: 48rem) {
+  :root {
+    --text-size-body: 1rem;
+    --text-size-title: 1.25rem;
+  }
 }
 
 /* Dark follows the device setting (prefers-color-scheme). No class, no script, no flash. */
@@ -71,6 +82,7 @@
     --blob-1: #2e2a8a;
     --blob-2: #4c1d95;
     --blob-3: #0c4a6e;
+    --logo-from: #c7d2fe;
   }
 }
 
@@ -113,6 +125,9 @@
   }
   body {
     @apply bg-background text-foreground;
+    font-size: var(--text-size-body);
+    line-height: 1.35;
+    overflow-wrap: break-word;
   }
   /* Soft colour behind the glass so the blur has something to show. */
   body::before {
@@ -127,6 +142,12 @@
       radial-gradient(380px 340px at 100% 30%, var(--blob-2), transparent 70%),
       radial-gradient(420px 380px at 0% 100%, var(--blob-3), transparent 70%);
   }
+}
+
+/* Centered forms and single cards: always growing with the screen. */
+@utility form-width {
+  width: min(100%, max(412px, 240px + 22vw));
+  margin-inline: auto;
 }
 
 /* Glass surface: blur, thin light border, soft shadow. Solid fallback below. */

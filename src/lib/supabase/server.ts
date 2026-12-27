@@ -6,6 +6,8 @@ import { cookies } from "next/headers";
 import type { Database } from "@/lib/database.types";
 import { getPublicEnv } from "@/lib/env";
 
+import { authCookieOptions } from "./cookies";
+
 /**
  * Supabase client for server components, server actions and route handlers.
  * Uses the anon key and the signed-in person's cookies, so Row Level Security
@@ -19,6 +21,7 @@ export async function createClient() {
     env.NEXT_PUBLIC_SUPABASE_URL,
     env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
     {
+      cookieOptions: authCookieOptions,
       cookies: {
         getAll() {
           return cookieStore.getAll();
@@ -29,8 +32,8 @@ export async function createClient() {
               cookieStore.set(name, value, options);
             }
           } catch {
-            // Server components can't set cookies. Session refresh will run
-            // in src/proxy.ts once login exists (#16), so this is safe to skip.
+            // Server components can't set cookies. src/proxy.ts renews the
+            // session on every page request, so this is safe to skip.
           }
         },
       },
