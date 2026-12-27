@@ -11,6 +11,8 @@ import {
   createAccount,
   deleteAccount,
   expectHome,
+  expectTitle,
+  PASSWORD,
   setActive,
   signInThroughPage,
   visit,
@@ -34,6 +36,12 @@ test.afterEach(async () => {
 
 const wrongText = (page: Page) =>
   page.getByText("El correo o la contraseña no son correctos.");
+
+async function signInInEnglish(page: Page, email: string) {
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+}
 
 for (const role of ["helper", "admin"] as const) {
   // AC-5.1
@@ -104,10 +112,27 @@ test("signed-out people are sent to sign in, in their language", async ({
 test("signing in returns to the page that was wanted", async ({ page }) => {
   const { email } = await account();
   await visit(page, "/reset-password/done?x=1");
-  await expect(page.getByText("Entra para continuar")).toBeVisible();
+  await expect(
+    page.getByText("Entra para continuar"),
+    'the check for "Entra para continuar" failed',
+  ).toBeVisible();
   await signInThroughPage(page, email);
   await expect(page).toHaveURL(/\/reset-password\/done\?x=1$/);
-  await expect(page.getByText("Contraseña guardada")).toBeVisible();
+  await expectTitle(page, "Contraseña guardada");
+});
+
+test("signing in from an English link returns to that page in English", async ({
+  page,
+}) => {
+  const { email } = await account();
+  await visit(page, "/en/reset-password/done?x=1");
+  await expect(
+    page.getByText("Sign in to continue"),
+    'the check for "Sign in to continue" failed',
+  ).toBeVisible();
+  await signInInEnglish(page, email);
+  await expect(page).toHaveURL(/\/en\/reset-password\/done\?x=1$/);
+  await expectTitle(page, "Password saved");
 });
 
 for (const next of ["https://example.com", "//example.com"]) {
@@ -134,6 +159,14 @@ for (const role of ["helper", "admin"] as const) {
     expect(await authCookies(page)).toEqual([]);
   });
 }
+
+test("the deactivated message follows the language", async ({ page }) => {
+  const { email } = await account({ active: false });
+  await visit(page, "/en/sign-in");
+  await signInInEnglish(page, email);
+  await expect(page.getByText("Your account is deactivated")).toBeVisible();
+  expect(await authCookies(page)).toEqual([]);
+});
 
 for (const { prefix, message } of [
   { prefix: "", message: "Cerramos tu sesión" },

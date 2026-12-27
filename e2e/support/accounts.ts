@@ -104,6 +104,14 @@ export async function expectHome(page: Page) {
   ).toBeVisible();
 }
 
+// Next.js can repeat the title in a hidden announcer for screen readers, so a search by text can match twice.
+export async function expectTitle(page: Page, name: string) {
+  await expect(
+    page.getByRole("heading", { level: 1, name, exact: true }),
+    `the check for the page title "${name}" failed`,
+  ).toBeVisible();
+}
+
 export async function authCookies(page: Page) {
   const cookies = await page.context().cookies();
   return cookies.filter((cookie) => /^sb-.*-auth-token/.test(cookie.name));

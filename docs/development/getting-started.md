@@ -81,7 +81,7 @@ If a migration went wrong locally, `pnpm exec supabase db reset` rebuilds the lo
 
 ## Database tests
 
-Tests that need a running database are named `*.db.test.ts`. `pnpm test` skips them unless `SUPABASE_DB_TESTS=1` is set. To run them on your computer, start the database and add the line `SUPABASE_DB_TESTS=1` to `.env.local`. CI runs them against a local Supabase it starts itself, once the CI change from PR #41 is applied (see [CI](../operations/ci.md#the-local-supabase-in-ci)). The rollback test also uses Docker: it runs SQL inside the local database's container, in a transaction that is always undone.
+Tests that need a running database are named `*.db.test.ts`. `pnpm test` skips them unless `SUPABASE_DB_TESTS=1` is set. To run them on your computer, start the database and add the line `SUPABASE_DB_TESTS=1` to `.env.local`. CI runs them against a local Supabase it starts itself (see [CI](../operations/ci.md#the-local-supabase-in-ci)). The rollback test also uses Docker: it runs SQL inside the local database's container, in a transaction that is always undone.
 
 ## Which Supabase client to use
 

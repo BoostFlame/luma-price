@@ -4,6 +4,7 @@ import {
   createAccount,
   deleteAccount,
   expectHome,
+  expectTitle,
   recoveryTokenHash,
   signInThroughPage,
   visit,
@@ -97,7 +98,7 @@ test("switching language keeps the reset token", async ({ page }) => {
   await visit(page, "/reset-password/new?token_hash=abc");
   await page.getByRole("link", { name: "English" }).click();
   await expect(page).toHaveURL(/\/en\/reset-password\/new\?token_hash=abc$/);
-  await expect(page.getByText("Create your new password")).toBeVisible();
+  await expectTitle(page, "Create your new password");
 });
 
 for (const { url, title, button } of [
