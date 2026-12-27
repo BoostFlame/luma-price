@@ -13,6 +13,7 @@ import {
   newPasswordSchema,
   resetRequestSchema,
   signInSchema,
+  tokenHashSchema,
   type FieldErrors,
 } from "./schemas";
 
@@ -136,16 +137,14 @@ export async function saveNewPassword(
   if (!parsed.success) {
     return { status: "invalid", errors: fieldErrors(parsed.error) };
   }
-  const tokenHash = formData.get("token_hash");
-  if (typeof tokenHash !== "string" || !tokenHash) {
-    return { status: "expired" };
-  }
+  const tokenHash = tokenHashSchema.safeParse(formData.get("token_hash"));
+  if (!tokenHash.success) return { status: "expired" };
   const locale = localeFrom(formData);
 
   const supabase = await createClient();
   const { data, error } = await supabase.auth.verifyOtp({
     type: "recovery",
-    token_hash: tokenHash,
+    token_hash: tokenHash.data,
   });
   if (error || !data.user) {
     // A network problem or a rate limit says nothing about the link.

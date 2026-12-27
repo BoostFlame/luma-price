@@ -7,17 +7,27 @@ import { z } from "zod";
 export const PASSWORD_MIN_LENGTH = 8;
 /** The login service (bcrypt) reads no more than this. */
 export const PASSWORD_MAX_BYTES = 72;
+// Far above any real value: they only stop huge input reaching the service.
+const EMAIL_MAX_LENGTH = 254;
+const SIGN_IN_PASSWORD_MAX_LENGTH = 1024;
+const TOKEN_HASH_MAX_LENGTH = 256;
 
 const email = z
   .string("emailInvalid")
   .trim()
   .toLowerCase()
-  .pipe(z.email("emailInvalid"));
+  .pipe(z.email("emailInvalid").max(EMAIL_MAX_LENGTH, "emailInvalid"));
+
+/** The one-time code in a reset link. */
+export const tokenHashSchema = z.string().min(1).max(TOKEN_HASH_MAX_LENGTH);
 
 export const signInSchema = z.object({
   email,
   // Never trimmed: spaces can be part of a password.
-  password: z.string("passwordMissing").min(1, "passwordMissing"),
+  password: z
+    .string("passwordMissing")
+    .min(1, "passwordMissing")
+    .max(SIGN_IN_PASSWORD_MAX_LENGTH, "passwordLong"),
 });
 
 export const resetRequestSchema = z.object({ email });

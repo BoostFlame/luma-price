@@ -175,6 +175,14 @@ describe("saveNewPassword", () => {
     });
   });
 
+  it.each(["", "a".repeat(257)])(
+    "answers expired for a bad token without asking the login service",
+    async (token_hash) => {
+      expect(await run({ token_hash })).toEqual({ status: "expired" });
+      expect(auth.verifyOtp).not.toHaveBeenCalled();
+    },
+  );
+
   it("treats the same password as saved", async () => {
     auth.updateUser.mockResolvedValue({
       error: apiError(422, "same_password"),

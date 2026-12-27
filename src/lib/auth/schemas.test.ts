@@ -23,6 +23,17 @@ describe("signInSchema", () => {
     ).toEqual({ email: "ayudante@tienda.bo", password: " secreto " });
   });
 
+  it("refuses huge values", () => {
+    expect(
+      errorsOf(
+        signInSchema.safeParse({
+          email: `${"a".repeat(250)}@tienda.bo`,
+          password: "x".repeat(1025),
+        }),
+      ),
+    ).toEqual({ email: "emailInvalid", password: "passwordLong" });
+  });
+
   it("reports each field", () => {
     expect(
       errorsOf(signInSchema.safeParse({ email: "ayudante@", password: "" })),
