@@ -1,3 +1,4 @@
+import { googleFailure } from "./google-return";
 import { isPublicPath, safeNextPath, SIGN_IN } from "./paths";
 
 export type SessionStatus =
@@ -34,8 +35,13 @@ export function decideAccess({ status, path, search }: Request): Access {
   const next: Record<string, string> = wanted === "/" ? {} : { next: wanted };
 
   switch (status) {
-    case "signed-out":
+    case "signed-out": {
+      // Supabase can send a failed Google sign-in to the home address (#114).
+      const reason =
+        path === "/" ? googleFailure(new URLSearchParams(search)) : null;
+      if (reason) return redirect(signInUrl({ reason }));
       return isPublic ? ALLOW : redirect(signInUrl(next));
+    }
     case "active": {
       if (path !== SIGN_IN) return ALLOW;
       return redirect(safeNextPath(new URLSearchParams(search).get("next")));
