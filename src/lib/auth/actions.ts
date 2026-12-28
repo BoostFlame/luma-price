@@ -5,8 +5,10 @@ import { hasLocale } from "next-intl";
 
 import { redirect } from "@/i18n/navigation";
 import { routing, type Locale } from "@/i18n/routing";
+import { passwordSignIn } from "@/lib/supabase/password-sign-in";
 import { createClient } from "@/lib/supabase/server";
 
+import { checkActive } from "./check-active";
 import { PASSWORD_SAVED, safeNextPath, SIGN_IN } from "./paths";
 import {
   fieldErrors,
@@ -32,34 +34,16 @@ export type NewPasswordState =
   | { status: "idle" | "expired" | "error" }
   | { status: "invalid"; errors: FieldErrors };
 
-type Supabase = Awaited<ReturnType<typeof createClient>>;
-
 function localeFrom(formData: FormData): Locale {
   const locale = formData.get("locale");
   return hasLocale(routing.locales, locale) ? locale : routing.defaultLocale;
 }
 
-/**
- * Whether the account that just proved who it is may come in. When it may not,
- * or we can't tell, this device's session is closed again.
- */
-async function checkActive(
-  supabase: Supabase,
-  userId: string,
-): Promise<"active" | "deactivated" | "error"> {
-  const { data, error } = await supabase
-    .from("profiles")
-    .select("active")
-    .eq("id", userId)
-    .maybeSingle();
-  if (!error && data?.active) return "active";
-
-  await supabase.auth.signOut({ scope: "local" });
-  if (error) {
-    console.error("auth: profile read failed", error.code);
-    return "error";
-  }
-  return "deactivated";
+/** Back to sign in, when password sign-in is off (#114). */
+function toSignIn(locale: Locale, next = "/") {
+  const href =
+    next === "/" ? SIGN_IN : `${SIGN_IN}?${new URLSearchParams({ next })}`;
+  return redirect({ href, locale });
 }
 
 export async function signIn(
@@ -74,9 +58,19 @@ export async function signIn(
     return { status: "invalid", errors: fieldErrors(parsed.error) };
   }
 
+  const locale = localeFrom(formData);
+  const next = safeNextPath(formData.get("next"));
+  const setting = await passwordSignIn();
+  if (setting === "off") return toSignIn(locale, next);
+  if (setting === "unknown") return { status: "error" };
+
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signInWithPassword(parsed.data);
   if (error) {
+    // Turned off between the check above and this call.
+    if (error.code === "email_provider_disabled") {
+      return toSignIn(locale, next);
+    }
     if (error.status === 429) return { status: "many" };
     if (isAuthRetryableFetchError(error) || (error.status ?? 0) >= 500) {
       console.error("auth: sign in failed", error.code);
@@ -89,10 +83,7 @@ export async function signIn(
   const account = await checkActive(supabase, data.user.id);
   if (account !== "active") return { status: account };
 
-  return redirect({
-    href: safeNextPath(formData.get("next")),
-    locale: localeFrom(formData),
-  });
+  return redirect({ href: next, locale });
 }
 
 export async function requestReset(
@@ -105,6 +96,10 @@ export async function requestReset(
   if (!parsed.success) {
     return { status: "invalid", errors: fieldErrors(parsed.error) };
   }
+
+  const setting = await passwordSignIn();
+  if (setting === "off") return toSignIn(localeFrom(formData));
+  if (setting === "unknown") return { status: "error" };
 
   const supabase = await createClient();
   // No redirect address: the email template builds the link from the Site URL.
@@ -140,6 +135,9 @@ export async function saveNewPassword(
   const tokenHash = tokenHashSchema.safeParse(formData.get("token_hash"));
   if (!tokenHash.success) return { status: "expired" };
   const locale = localeFrom(formData);
+  const setting = await passwordSignIn();
+  if (setting === "off") return toSignIn(locale);
+  if (setting === "unknown") return { status: "error" };
 
   const supabase = await createClient();
   const { data, error } = await supabase.auth.verifyOtp({

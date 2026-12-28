@@ -13,7 +13,11 @@ const auth = {
 };
 const profile = vi.fn();
 const redirect = vi.fn();
+const setting = vi.fn();
 
+vi.mock("@/lib/supabase/password-sign-in", () => ({
+  passwordSignIn: () => setting(),
+}));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     auth,
@@ -40,6 +44,7 @@ const idle = { status: "idle" } as const;
 beforeEach(() => {
   vi.resetAllMocks();
   vi.spyOn(console, "error").mockImplementation(() => {});
+  setting.mockResolvedValue("on");
   auth.signInWithPassword.mockResolvedValue(user);
   auth.resetPasswordForEmail.mockResolvedValue({ error: null });
   auth.verifyOtp.mockResolvedValue(user);
@@ -126,6 +131,99 @@ describe("requestReset", () => {
       expect(await run()).toEqual({ status: "error" });
     },
   );
+});
+
+// #114: email and password sign-in is a backup that is off by default.
+describe("while password sign-in is off or unknown", () => {
+  const signInForm = (values: Record<string, string> = {}) =>
+    form({
+      email: "a@tienda.bo",
+      password: "tienda123",
+      locale: "en",
+      ...values,
+    });
+  const resetForm = () => form({ email: "a@tienda.bo", locale: "en" });
+  const newPasswordForm = () =>
+    form({
+      password: "nueva-clave",
+      repeat: "nueva-clave",
+      token_hash: "abc",
+      locale: "en",
+    });
+  const toSignIn = { href: "/sign-in", locale: "en" };
+
+  const expectNoLoginCalls = () => {
+    for (const call of Object.values(auth)) expect(call).not.toHaveBeenCalled();
+  };
+
+  // The real redirect never returns.
+  const redirects = () =>
+    redirect.mockImplementation(() => {
+      throw new Error("NEXT_REDIRECT");
+    });
+
+  it("with password sign-in off, signIn never sends the password and redirects to sign in", async () => {
+    redirects();
+    setting.mockResolvedValue("off");
+
+    await expect(signIn(idle, signInForm())).rejects.toThrow("NEXT_REDIRECT");
+    expectNoLoginCalls();
+    expect(redirect).toHaveBeenLastCalledWith(toSignIn);
+
+    await expect(
+      signIn(idle, signInForm({ next: "/products" })),
+    ).rejects.toThrow("NEXT_REDIRECT");
+    expectNoLoginCalls();
+    expect(redirect).toHaveBeenLastCalledWith({
+      href: "/sign-in?next=%2Fproducts",
+      locale: "en",
+    });
+  });
+
+  it("treats email_provider_disabled from the login service as off", async () => {
+    redirects();
+    auth.signInWithPassword.mockResolvedValue(
+      failed(apiError(422, "email_provider_disabled")),
+    );
+
+    await expect(signIn(idle, signInForm())).rejects.toThrow("NEXT_REDIRECT");
+    expect(redirect).toHaveBeenCalledWith(toSignIn);
+  });
+
+  it("with password sign-in off, requestReset and saveNewPassword call nothing and redirect to sign in", async () => {
+    redirects();
+    setting.mockResolvedValue("off");
+
+    for (const run of [
+      () => requestReset(idle, resetForm()),
+      () => saveNewPassword(idle, newPasswordForm()),
+    ]) {
+      redirect.mockClear();
+      await expect(run()).rejects.toThrow("NEXT_REDIRECT");
+      expect(redirect).toHaveBeenCalledWith(toSignIn);
+    }
+    expectNoLoginCalls();
+  });
+
+  it("signIn answers error and calls nothing when the setting is unknown", async () => {
+    setting.mockResolvedValue("unknown");
+    expect(await signIn(idle, signInForm())).toEqual({ status: "error" });
+    expectNoLoginCalls();
+  });
+
+  it("requestReset answers error and calls nothing when the setting is unknown", async () => {
+    setting.mockResolvedValue("unknown");
+    expect(await requestReset(idle, resetForm())).toEqual({ status: "error" });
+    expectNoLoginCalls();
+  });
+
+  it("saveNewPassword answers error and calls nothing when the setting is unknown", async () => {
+    setting.mockResolvedValue("unknown");
+    expect(await saveNewPassword(idle, newPasswordForm())).toEqual({
+      status: "error",
+    });
+    expectNoLoginCalls();
+  });
 });
 
 describe("saveNewPassword", () => {
