@@ -5,6 +5,17 @@
 import type { ReactNode } from "react";
 import { Link } from "@/i18n/navigation";
 
+export function AuthCard({ children }: { children: ReactNode }) {
+  return (
+    <div
+      data-testid="auth-card"
+      className="glass flex flex-col gap-4 rounded-3xl p-4.5"
+    >
+      {children}
+    </div>
+  );
+}
+
 export function AuthTitle({ children }: { children: ReactNode }) {
   return (
     <h1 className="text-[length:var(--text-size-title)] leading-tight font-bold text-balance">

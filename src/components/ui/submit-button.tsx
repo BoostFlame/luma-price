@@ -9,6 +9,15 @@ type Props = {
   disabled?: boolean;
 };
 
+export function Spinner() {
+  return (
+    <span
+      aria-hidden="true"
+      className="size-5 animate-spin rounded-full border-[3px] border-current border-r-transparent"
+    />
+  );
+}
+
 /** The full-width button of a form, with its sending and offline looks. */
 export function SubmitButton({
   children,
@@ -32,12 +41,7 @@ export function SubmitButton({
           "bg-muted text-muted-foreground border-border border disabled:opacity-100",
       )}
     >
-      {pending && (
-        <span
-          aria-hidden="true"
-          className="size-5 animate-spin rounded-full border-[3px] border-current border-r-transparent"
-        />
-      )}
+      {pending && <Spinner />}
       {pending ? pendingText : children}
     </Button>
   );
