@@ -1,16 +1,23 @@
 import { notFound } from "next/navigation";
 import { hasLocale } from "next-intl";
-import { getTranslations, setRequestLocale } from "next-intl/server";
+import { setRequestLocale } from "next-intl/server";
 import { Suspense } from "react";
-import { TextLink } from "@/components/auth/auth-parts";
-import {
-  AuthCard,
-  AuthCardSkeleton,
-  AuthShell,
-} from "@/components/auth/auth-shell";
-import { SignInForm, type SignInNotice } from "@/components/auth/sign-in-form";
+import { AuthCardSkeleton, AuthShell } from "@/components/auth/auth-shell";
+import type { SignInNotice } from "@/components/auth/sign-in-banner";
+import { SignInCard } from "@/components/auth/sign-in-card";
 import { routing, type Locale } from "@/i18n/routing";
-import { RESET, safeNextPath, SIGN_IN } from "@/lib/auth/paths";
+import { parseReason, type SignInReason } from "@/lib/auth/google-return";
+import { safeNextPath, SIGN_IN } from "@/lib/auth/paths";
+import { passwordSignIn } from "@/lib/supabase/password-sign-in";
+
+const NOTICES: Record<SignInReason, SignInNotice> = {
+  deactivated: "ended",
+  refused: "deactivated",
+  "no-access": "noAccess",
+  unavailable: "unavailable",
+  unfinished: "unfinished",
+  many: "many",
+};
 
 type SearchParams = PageProps<"/[locale]/sign-in">["searchParams"];
 
@@ -45,15 +52,9 @@ async function SignIn({
 }) {
   const query = await searchParams;
   const next = safeNextPath(query.next);
-  const reason =
-    query.reason === "deactivated" || query.reason === "unavailable"
-      ? query.reason
-      : null;
-  const notice: SignInNotice =
-    reason === "deactivated"
-      ? "ended"
-      : (reason ?? (next === "/" ? null : "continue"));
-  const t = await getTranslations({ locale, namespace: "SignIn" });
+  const reason = parseReason(query.reason);
+  const notice = reason ? NOTICES[reason] : next === "/" ? null : "continue";
+  const setting = await passwordSignIn();
 
   // Switching language keeps why the person is here and where they go next.
   const keep: Record<string, string> = {};
@@ -73,13 +74,12 @@ async function SignIn({
           LumaPrice
         </h1>
       </div>
-      <AuthCard>
-        <SignInForm locale={locale} next={next} initialNotice={notice} />
-      </AuthCard>
-      <TextLink href={RESET}>{t("forgot")}</TextLink>
-      <p className="text-muted-foreground text-center text-[15px]">
-        {t("accounts")}
-      </p>
+      <SignInCard
+        locale={locale}
+        next={next}
+        initialNotice={notice}
+        passwordSignIn={setting === "on"}
+      />
     </AuthShell>
   );
 }
