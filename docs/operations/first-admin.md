@@ -4,6 +4,8 @@ Accounts in LumaPrice are created by an Admin, so the very first one is made by 
 
 The command is `pnpm db:first-admin <email>`. It needs the project set up as in [Getting started](../development/getting-started.md).
 
+Use the Admin's **Google email**: this Admin normally signs in with [Google](environments.md#google-sign-in). **Keep the password the command shows somewhere safe.** It is the way in if Google sign-in fails and the project owner turns email and password on.
+
 ## On your own computer (local database)
 
 1. Start the database and set up `.env.local` as in [Getting started](../development/getting-started.md).

@@ -36,6 +36,8 @@ The first `pnpm db:start` loads three made-up accounts from `supabase/seed.sql`,
 
 They exist only locally and in CI. Never load `seed.sql` into a hosted project.
 
+Google sign-in is not set up locally, so the Google button doesn't work there. Sign in with "Entrar con correo y contraseña" and one of these accounts.
+
 If your local database is older than these accounts, `pnpm exec supabase db reset` loads them (it deletes your local data). After a change in `supabase/config.jsonc`, run `pnpm db:stop` and `pnpm db:start`.
 
 No email leaves your computer: password reset emails land in the local inbox at http://127.0.0.1:54324.
