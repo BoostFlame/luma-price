@@ -5,8 +5,10 @@ LumaPrice runs in three places. Each needs the same three settings (environment 
 | Environment | What it is | Database |
 |---|---|---|
 | Local | A developer's computer, and CI | Local Supabase in Docker (`pnpm db:start`) |
-| Preview | The Vercel link on every PR | Dev Supabase project (hosted) |
-| Production | The app the store uses | Production Supabase project (hosted) |
+| Preview | The Vercel link on every PR | **SpeedSix-Dev**, the dev Supabase project (hosted) |
+| Production | The app the store uses (https://luma-price.vercel.app) | **SpeedSix-Prod**, the production Supabase project (hosted) |
+
+SpeedSix-Prod is the permanent production project and holds the store's real data. Never put its values in `.env.local`: the database tests, when turned on, create and delete accounts in whatever database that file points to.
 
 ## The variables
 
@@ -15,6 +17,15 @@ LumaPrice runs in three places. Each needs the same three settings (environment 
 | `NEXT_PUBLIC_SUPABASE_URL` | The address of the Supabase project. | Public: sent to the phone. |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | The anon key. It lets the app talk to Supabase; Row Level Security in the database decides what each person may read or change. | Public: sent to the phone. |
 | `SUPABASE_SERVICE_ROLE_KEY` | The service-role key. It skips Row Level Security, so anyone who has it can read and change everything. | **Secret, server only.** |
+
+Supabase now calls these keys by new names. The variables keep their old names, so match them like this:
+
+| Variable | Key to copy from Supabase (Project Settings > API Keys) |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | The **publishable** key (starts with `sb_publishable_`) |
+| `SUPABASE_SERVICE_ROLE_KEY` | A **secret** key (starts with `sb_secret_`) |
+
+All three values of an environment must come from the same Supabase project. To check the address, compare the letters before `.supabase.co` with the ones in the browser's address bar when that project is open in Supabase.
 
 `.env.example` lists them with placeholder values, and a unit test fails if the list and the code disagree.
 
@@ -30,8 +41,8 @@ Rules for the secret key:
 |---|---|
 | Local | `.env.local` in the project folder, copied from `pnpm db:env` (see [Getting started](../development/getting-started.md)). Never committed. |
 | CI | Set by the workflow itself: the `unit` and `e2e` jobs read them from the local Supabase they start; the `build` job uses dummy values. CI needs no real secrets. See [CI](ci.md). |
-| Preview | Vercel > Project > Settings > Environment Variables, scope "Preview", with the dev project's values. |
-| Production | Same page, scope "Production", with the production project's values. |
+| Preview | Vercel > Project > Settings > Environment Variables, scope "Preview", with SpeedSix-Dev's values. |
+| Production | Same page, scope "Production", with SpeedSix-Prod's values. A change here reaches the live app only with the next Deploy. |
 | Deploy (GitHub Actions) | Repository secrets `SUPABASE_DB_URL`, `VERCEL_TOKEN`, `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`, used only by the Deploy workflow. See [Deploys](deploy.md). |
 | Backup (GitHub Actions) | Repository secret `BACKUP_PASSPHRASE`, which encrypts each backup, plus the same `SUPABASE_DB_URL` as Deploy. Used only by the Backup workflow. Keep a copy of the passphrase outside GitHub. See [Backups](backups.md). |
 
@@ -39,10 +50,10 @@ Rules for the secret key:
 
 The app works locally without these. Before previews and production can use a database:
 
-1. Create two Supabase projects (free plan) at https://supabase.com: one for dev, one for production. Pick a region close to Bolivia (for example São Paulo).
-2. For each, open Project Settings > API and copy the Project URL, the anon key and the service-role key.
-3. Add them in Vercel as described above: dev values for Preview, production values for Production.
-4. Never paste these keys, `SUPABASE_DB_URL`, `BACKUP_PASSPHRASE` or `VERCEL_TOKEN` in an issue, PR, chat or file in the repo. If one leaks, rotate it (Supabase: Project Settings > API or Database; Vercel: Account Settings > Tokens) and update Vercel and the GitHub secret.
+1. Create two Supabase projects (free plan) at https://supabase.com: one for dev, one for production. Both exist: SpeedSix-Dev and SpeedSix-Prod.
+2. For each, copy the project's address (`https://<project>.supabase.co`), the publishable key and a secret key (see [The variables](#the-variables)).
+3. Add them in Vercel as described above: SpeedSix-Dev's values for Preview, SpeedSix-Prod's for Production.
+4. Never paste these keys, `SUPABASE_DB_URL`, `BACKUP_PASSPHRASE` or `VERCEL_TOKEN` in an issue, PR, chat or file in the repo. If one leaks, rotate it (Supabase: Project Settings > API Keys, or Database > Settings for the password; Vercel: Account Settings > Tokens) and update Vercel and the GitHub secret.
 5. Do the one-time deploy setup in [Deploys](deploy.md) (the four GitHub repository secrets).
 6. Do the one-time backup setup in [Backups](backups.md) (the `BACKUP_PASSPHRASE` secret).
 7. In **both** Supabase projects, open the Auth settings and turn off new sign-ups. Accounts are created by an Admin. `supabase/config.jsonc` turns sign-ups off only locally and in CI, and every new account gets an active Helper profile, so do this before the store's data goes in.

@@ -14,13 +14,13 @@ The command is `pnpm db:first-admin <email>`. It needs the project set up as in 
 
 Do this once, after the database changes are live.
 
-1. In the **production** Supabase project, open the Auth settings and turn off new sign-ups. Do this first, so no stranger can register your email before you do.
+1. In the **production** Supabase project (SpeedSix-Prod), open the Auth settings and turn off new sign-ups. Do this first, so no stranger can register your email before you do.
 2. Run **Deploy** (see [Deploys](deploy.md)) so the production database has the `profiles` table.
-3. In the project folder, create a file named `.env.first-admin` with these two lines, using the production project's values (Supabase > Project Settings > API):
+3. In the project folder, create a file named `.env.first-admin` with these two lines, using SpeedSix-Prod's address and a secret key (Supabase > Project Settings > API Keys):
 
    ```
    NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
-   SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
+   SUPABASE_SERVICE_ROLE_KEY=your-secret-key
    ```
 
    Git ignores this file. **Don't name it `.env.production.local`**: the app loads that name by itself.
@@ -33,7 +33,7 @@ Do this once, after the database changes are live.
 
 5. Check that the `Database:` line shows the production address.
 6. Save the password in a password manager. It is shown only once.
-7. **Delete `.env.first-admin`.** The service-role key in it skips every access rule.
+7. **Delete `.env.first-admin`.** The secret key in it skips every access rule.
 
 ## If the account already exists
 
