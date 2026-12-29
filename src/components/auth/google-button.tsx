@@ -31,7 +31,8 @@ export function GoogleButton({ opening, offline, disabled, onClick }: Props) {
           "bg-muted text-muted-foreground border-border dark:bg-muted dark:text-muted-foreground dark:border-border disabled:opacity-100",
       )}
     >
-      {opening ? <Spinner /> : <GoogleLogo />}
+      {/* A size class, or Button shrinks the logo to 16 px. */}
+      {opening ? <Spinner /> : <GoogleLogo className="size-5" />}
       {opening ? t("googleOpening") : t("google")}
     </Button>
   );

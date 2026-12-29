@@ -99,6 +99,15 @@ test("the button opens Google with the account chooser and the app's return addr
   );
 });
 
+// Design: the shared Button shrinks an icon that has no size of its own.
+test("Google's logo shows at 20 px", async ({ page }) => {
+  await visit(page, "/sign-in");
+
+  const logo = googleButton(page).locator("svg");
+  await expect(logo).toHaveCSS("width", "20px");
+  await expect(logo).toHaveCSS("height", "20px");
+});
+
 // AC-2
 test("an account that was not added sees the no-access message, in Spanish and English", async ({
   page,

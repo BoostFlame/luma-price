@@ -21,8 +21,17 @@ function Icon({ size = 24, children }: IconProps & { children: ReactNode }) {
 }
 
 /** Google's "G". Its four colors are Google's and stay the same in dark mode. */
-export const GoogleLogo = ({ size = 20 }: IconProps) => (
-  <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true">
+export const GoogleLogo = ({
+  size = 20,
+  className,
+}: IconProps & { className?: string }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 48 48"
+    aria-hidden="true"
+    className={className}
+  >
     <path
       fill="#EA4335"
       d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
