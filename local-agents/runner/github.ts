@@ -10,6 +10,8 @@ export type Issue = {
   state: string;
   /** The repository is public, so anyone can open a ticket. */
   byOwner: boolean;
+  /** Open tickets that block it, from GitHub's own list of dependencies. */
+  blockedBy: number;
 };
 export type Comment = {
   id: number;
@@ -60,11 +62,19 @@ export class GitHub {
         `gh is signed in as ${user?.login}, but the runner needs ${OWNER}`,
       );
   }
-  async readyIssues(): Promise<Issue[]> {
-    const raw = await this.pages<RawIssue>(
-      `repos/${REPO}/issues?state=open&labels=ready`,
-    );
-    return raw.filter((i) => !i.pull_request).map(toIssue);
+  /** Every open ticket, and the numbers of all that is open: tickets and PRs. */
+  async openIssues(): Promise<{ issues: Issue[]; open: Set<number> }> {
+    const raw = await this.pages<RawIssue>(`repos/${REPO}/issues?state=open`);
+    return {
+      issues: raw.filter((i) => !i.pull_request).map(toIssue),
+      open: new Set(raw.map((i) => i.number)),
+    };
+  }
+  /** Only for a ticket the project owner chose: the label then counts as theirs. */
+  async markTicketReady(number: number): Promise<void> {
+    await this.send(`repos/${REPO}/issues/${number}/labels`, "POST", {
+      labels: ["ready"],
+    });
   }
   async issue(number: number): Promise<Issue> {
     return toIssue(await this.api<RawIssue>(`repos/${REPO}/issues/${number}`));
@@ -497,6 +507,7 @@ type RawIssue = {
   labels: { name: string }[];
   user?: RawUser;
   pull_request?: unknown;
+  issue_dependencies_summary?: { blocked_by: number };
 };
 const toIssue = (raw: RawIssue): Issue => ({
   number: raw.number,
@@ -505,4 +516,5 @@ const toIssue = (raw: RawIssue): Issue => ({
   labels: raw.labels.map((l) => l.name),
   state: raw.state,
   byOwner: isOwner(raw.user ?? null),
+  blockedBy: raw.issue_dependencies_summary?.blocked_by ?? 0,
 });

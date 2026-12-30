@@ -180,7 +180,7 @@ export type OutboxRow = {
   key: string;
   issue: number;
   body: string;
-  kind: "comment" | "thread" | "reply" | "resolve" | "reopen";
+  kind: "comment" | "ready" | "thread" | "reply" | "resolve" | "reopen";
   /** For a new thread its place, for the others the key of their thread. */
   extra: {
     commit?: string;

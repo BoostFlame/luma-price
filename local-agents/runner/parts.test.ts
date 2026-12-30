@@ -182,6 +182,11 @@ describe("commands", () => {
       issue: 17,
       payload: { text: "1: yes" },
     });
+    expect(readCommand(["queue", "17", "18"])).toEqual({
+      type: "queue",
+      issue: null,
+      payload: { issues: [17, 18] },
+    });
     expect(readCommand(["pause"])).toEqual({
       type: "pause",
       issue: null,
@@ -202,6 +207,8 @@ describe("commands", () => {
     ["answer", "17"],
     ["changes", "x", "y"],
     ["stop"],
+    ["queue"],
+    ["queue", "17", "x"],
     ["delete", "17"],
   ])("explains what is missing in %s %s %s", (...args) => {
     expect(() =>
