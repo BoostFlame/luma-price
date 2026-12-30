@@ -23,6 +23,8 @@ The language switch, the "Lp" logo and app name, a card with the "Continue with 
 
 Only while email and password sign-in is on, a text button under the card opens the email and password fields inside the card, under the Google button. The same button then closes them ("Back to Google only"). There is no "forgot password" link.
 
+The theme picked on the device in the [account menu](shell.md) also applies here.
+
 States, each as a banner in the card or a note under a field: opening Google (the button is disabled), this account has no access, you didn't finish signing in, deactivated account, "we signed you out" (an open session was deactivated), "sign in to continue", too many attempts, offline (the buttons are disabled), server error, and for the password form: fields to fix, sending, and wrong email or password (never says which).
 
 ### Values in the address
@@ -48,7 +50,7 @@ Other values are ignored. Switching language keeps `next` and `reason`.
 
 ## Data
 
-Writes nothing to the database. Reads the person's own `profiles.active`. Asks Supabase on every visit, and before every password action, whether its Email provider is on; if it can't tell, password sign-in counts as off. The session is kept in cookies that last 400 days and are renewed by `src/proxy.ts`, so people stay signed in until their account is deactivated (a Sign out button comes with #18). If the login service is down or too busy (a rate limit), the page shows an error and an existing session is kept.
+Writes nothing to the database. Reads the person's own `profiles.active`. Asks Supabase on every visit, and before every password action, whether its Email provider is on; if it can't tell, password sign-in counts as off. The session is kept in cookies that last 400 days and are renewed by `src/proxy.ts`, so people stay signed in until they sign out from the [account menu](shell.md) or their account is deactivated. If the login service is down or too busy (a rate limit), the page shows an error and an existing session is kept.
 
 ## Actions
 
