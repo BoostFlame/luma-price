@@ -41,11 +41,12 @@ const tests = {
   "src/lib/sum.test.ts":
     'import { expect, it } from "vitest";\n\nimport { sum } from "./sum";\n\nit("adds", () => expect(sum(1, 2)).toBe(3));\n',
   "e2e/sum.spec.ts":
-    'import { expect, test } from "@playwright/test";\n\ntest("serves the sum file", async ({ request }) => {\n  expect((await request.get("/sum.txt")).status()).toBe(200);\n});\n',
+    'import { expect, test } from "@playwright/test";\n\ntest("serves the sum file", async ({ request }) => {\n  expect((await request.get("/designs/sum.txt")).status()).toBe(200);\n});\n',
 };
 const code = {
   "src/lib/sum.ts": "export const sum = (a: number, b: number) => a + b;\n",
-  "public/sum.txt": "3\n",
+  // Under designs/, which people see without signing in.
+  "public/designs/sum.txt": "3\n",
 };
 const planned = [
   {
@@ -165,7 +166,7 @@ const open = (host, port) => new Promise((done) => {
   const answers = async (url) => { try { return (await fetch(url)).ok ? "answers" : "refuses"; } catch { return "is closed"; } };
   const login = await answers("http://127.0.0.1:54321/auth/v1/health?apikey=x");
   const inbox = await answers("http://127.0.0.1:54324/api/v1/messages");
-  console.log(["app", app ? "open" : "closed", "page", /price in seconds/.test(page) ? "shows its text" : "unknown", "login", login, "inbox", inbox, "workspace", readOnly ? "read only" : "writable", "closed", ...closed].join(" "));
+  console.log(["app", app ? "open" : "closed", "page", /Sign in/.test(page) ? "shows its text" : "unknown", "login", login, "inbox", inbox, "workspace", readOnly ? "read only" : "writable", "closed", ...closed].join(" "));
   process.exit(0);
 })();
 `;
