@@ -1,5 +1,9 @@
 import "server-only";
 
+import {
+  isAuthRetryableFetchError,
+  type AuthError,
+} from "@supabase/supabase-js";
 import { io } from "next/cache";
 import { cache } from "react";
 
@@ -16,6 +20,15 @@ type Result =
   | { account: Account }
   | { account: null; reason: "signed-out" | "deactivated" | "unavailable" };
 
+/** A login service problem that says nothing about the session, as in the proxy. */
+function isTemporary(error: AuthError) {
+  return (
+    isAuthRetryableFetchError(error) ||
+    error.status === 429 ||
+    (error.status ?? 0) >= 500
+  );
+}
+
 /** Read once per request: the header, the tabs and the page share it. */
 const readAccount = cache(async (): Promise<Result> => {
   // Never while Next.js prerenders a page to prefetch it: the login library
@@ -23,7 +36,11 @@ const readAccount = cache(async (): Promise<Result> => {
   // read and would send a signed-in person to sign in.
   await io();
   const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getClaims();
+  const { data: auth, error: authError } = await supabase.auth.getClaims();
+  if (authError && isTemporary(authError)) {
+    console.error("auth: login check failed", authError.code);
+    return { account: null, reason: "unavailable" };
+  }
   if (!auth) return { account: null, reason: "signed-out" };
 
   const { data, error } = await supabase

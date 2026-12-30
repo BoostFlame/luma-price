@@ -20,6 +20,8 @@ Lets a signed-in person move around the app, change the language or the theme, a
 | Helper | Header and account menu. No navigation: they have only the home page. |
 | Admin | Header, account menu and links to Home, [Users](users.md) and [Settings](settings.md) |
 
+If the app can't check who is signed in (the login service is down or too busy), it sends the person to sign in with the "couldn't check the account" message, not as if they had signed out.
+
 ## What it shows
 
 - A header with the app name (goes home) and a round account button with the first letter of the person's email.

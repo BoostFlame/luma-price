@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { AuthApiError, AuthRetryableFetchError } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { requireAccount } from "./account";
@@ -72,6 +73,36 @@ describe("requireAccount", () => {
     expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain(
       person.email,
     );
+  });
+
+  it.each([
+    [
+      "a network failure",
+      "/sign-in?reason=unavailable",
+      new AuthRetryableFetchError("offline", 0),
+    ],
+    [
+      "a rate limit",
+      "/sign-in?reason=unavailable",
+      new AuthApiError("slow down", 429, "over_request_rate_limit"),
+    ],
+    [
+      "a server error",
+      "/sign-in?reason=unavailable",
+      new AuthApiError("boom", 500, "unexpected_failure"),
+    ],
+    [
+      "a refused session",
+      "/sign-in",
+      new AuthApiError("gone", 403, "session_not_found"),
+    ],
+  ])("sends a login check that hit %s to %s", async (_name, href, error) => {
+    getClaims.mockResolvedValue({ data: null, error });
+
+    await expect(requireAccount("en")).rejects.toThrow("NEXT_REDIRECT");
+
+    expect(redirect).toHaveBeenCalledWith({ href, locale: "en" });
+    expect(profile).not.toHaveBeenCalled();
   });
 
   it("reads nothing while the page is only being prerendered", async () => {
