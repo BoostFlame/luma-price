@@ -4,6 +4,7 @@ Status: Approved
 Changed 2026-12-20 (the project owner): production deploys are started by hand, with pre-deploy checks (#15).
 Changed 2026-12-22 (the project owner): people stay signed in after closing the app, with no "remember me" option (#17).
 Changed 2026-12-22 (the project owner): screens grow with the device instead of staying at phone width (#17, design system).
+Changed 2026-12-28 (the project owner): Google is the main way to sign in, and email and password is an optional backup (#114).
 Brief section: Constraints and technical direction (stack); Users and roles; Decisions (Login, Merging PRs)
 Risk: high (adds the database, auth, secrets and new GitHub Actions workflows)
 
@@ -15,7 +16,7 @@ The app today is a scaffold: a home page in Spanish and English, with lint, test
 - **US-2** As a developer, I want a Supabase project wired into the app (local database, typed clients, env vars, migrations) so that later tickets can store data safely.
 - **US-3** As a user, I want each new version of the app to go live only after its database changes are in place so that the app never breaks after an update.
 - **US-4** As an Admin, I want every account to have a role (Admin or Helper) stored in the database, with the first admin created at setup, so that permissions can be enforced on the server and in RLS.
-- **US-5** As a store worker (Admin or Helper), I want to sign in with my email so that only people the store registered can see prices.
+- **US-5** As a store worker (Admin or Helper), I want to sign in with my Google account (or, as a backup, my email and password) so that only people the store registered can see prices.
 - **US-6** As a signed-in user, I want a simple app shell (header, language switch, my account, sign out) so that I can move around the app on my phone.
 - **US-7** As a user, I want the app's database to stay awake so that the app is available whenever I open it, even after a quiet week.
 - **US-8** As an Admin, I want the database backed up every night so that the catalog and accounts can be restored if something goes wrong.
@@ -54,12 +55,12 @@ The app today is a scaffold: a home page in Spanish and English, with lint, test
 - **AC-4.4** Given setup, when the project owner runs the documented first-admin command with an email, then that account exists with role `admin` and can sign in.
 - **AC-4.5** Given the migration, then it includes a written rollback and is tested on a local database before merge.
 
-### US-5 Email login
-- **AC-5.1** Given a registered, active user, when they enter their email and password on the sign-in page, then they reach the home page signed in.
+### US-5 Sign in
+- **AC-5.1** Given a registered, active user, when they sign in with the Google account that has their email (or with email and password while the backup is on), then they reach the home page signed in.
 - **AC-5.2** Given a wrong email or password, then the sign-in page shows a clear error in the current language and doesn't say which of the two was wrong.
 - **AC-5.3** Given someone who isn't signed in, when they open any page other than sign in or password reset, then they are sent to the sign-in page and back to the page they wanted after signing in.
 - **AC-5.4** Given a deactivated account, when it tries to sign in or use an existing session, then it is refused with a message in the current language.
-- **AC-5.5** Given a user who forgot their password, when they request a reset, then they get an email link to set a new one.
+- **AC-5.5** Given email and password sign-in is on, when a user requests a reset from the reset page (which nothing links to), then they get an email link to set a new one. While it is off, the reset pages lead to sign in and the server refuses a reset.
 - **AC-5.6** Given the sign-in and reset pages, then every text is in `messages/es.json` and `messages/en.json`.
 - **AC-5.7** Given a signed-in user, when they close the app and open it again days later, then they are still signed in, until they sign out or their account is deactivated.
 - **AC-5.8** Given the sign-in and reset pages on any screen from 360 px wide up to a large desktop, then the card keeps growing with the screen instead of stopping at phone width, text is one step smaller from 768 px up, and nothing is cut off or scrolls sideways.
@@ -88,7 +89,7 @@ The app today is a scaffold: a home page in Spanish and English, with lint, test
 - Scripts: `db:migrate` (apply local migrations), `db:types` (generate `src/lib/database.types.ts`). Supabase CLI for local dev; CI starts it with the CLI.
 - Schema: `profiles (id uuid pk → auth.users, email, role enum('admin','helper') default 'helper', active boolean default true, created_at, updated_at)`, created by a trigger on new auth users. SQL helper `is_admin()` (security definer, checks role and active) for later RLS policies. The last-admin guard, invites and role changes belong to epic 002 (Login and roles).
 - First admin: a documented script using the service-role key on the project owner's machine, never in the app.
-- Login: email and password through Supabase Auth (decided 2026-12-19); the account's password is set from the invite link (invites come in epic 002). Session refresh in `src/proxy.ts` next to the locale handling.
+- Login: Google through Supabase Auth with sign-ups off, so only accounts that were already added can enter. Email and password is an optional backup, off by default (#114). Session refresh in `src/proxy.ts` next to the locale handling.
 - Deploy order: a `Deploy` workflow started by hand on `master` (workflow_dispatch, dry run option, only the repo owner) refuses a commit whose CI didn't pass; runs lint, typecheck, unit tests, `pnpm audit --audit-level high` and gitleaks; then runs `supabase db push --dry-run` (listed in the run summary) and `supabase db push` against production; then runs `vercel deploy --prod` for that same commit. Vercel's own deploys of `master` are off in `vercel.json`, the deploy secrets are repository secrets (free plan), and previews use the dev project. See `docs/operations/deploy.md`.
 - Secrets in GitHub (repository secrets) and Vercel: Supabase URL, anon key, service-role key (server only), DB connection string (deploy and backup only).
 - Docs to add or update in the same PRs: `docs/development/getting-started.md`, `docs/operations/deploy.md`, `docs/operations/keep-alive.md`, `docs/operations/backups.md`, `docs/architecture/overview.md`, and page docs for sign in, reset password and the shell.
@@ -129,6 +130,6 @@ F1 has no dependencies and can start at once. F2 → F3 and F4 → F5 → F6. F7
 - Products, categories, prices and the currency setting (epics 003 and 004).
 - Search, CSV import, service worker and offline cache (epics 005 to 007).
 - Moving hosting to Cloudflare Workers (before daily store use, separate ticket).
-- Magic-link or social login (email and password chosen, 2026-12-19).
+- Magic-link login and social logins other than Google.
 
 ## Open questions

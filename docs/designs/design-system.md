@@ -97,6 +97,7 @@ Changed 2026-12-22 (the project owner): content used to stop at about 412 px on 
 | Primary button | `primary` fill, white (light) or near-black (dark) text |
 | Secondary button | `glass` fill, thin border |
 | Destructive button | Transparent, `destructive` text and border |
+| Google button | 56 px high, full width, Google's four-color logo. Light: `#FFFFFF` fill, `#747775` border, `#1F1F1F` text. Dark: `#131314` fill, `#8E918F` border, `#E3E3E3` text. The colors are Google's and are used only on this button |
 | Chips | Pill; `accent` for roles, `muted` for status |
 | Banners | `accent` fill (info, offline); solid card with `destructive` border (errors) |
 | Floating tab bar | `glass`, rounded 32 px, 14 px above the bottom; active tab uses `accent` |

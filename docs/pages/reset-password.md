@@ -8,6 +8,8 @@
 
 A person who forgot their password asks for an email link and sets a new one.
 
+Since #114 these pages are not in use: nothing in the app links to them. While Supabase's Email provider is off (the default for the store's app), all three lead to sign in, and the server refuses to send a link or save a password. The rest of this page describes them while the provider is on. Sending real emails also needs an email sending service ([Environments](../operations/environments.md#google-sign-in)).
+
 ## Who can see it
 
 | Page | Signed out | Helper or Admin | Deactivated |
@@ -41,3 +43,4 @@ The login service sends the email and stores the password. Opening the link does
 
 - `e2e/reset-password.spec.ts` and `e2e/auth-layout.spec.ts`. The test that reads the real email needs `E2E_MAILPIT_URL` ([Getting started](../development/getting-started.md)).
 - `src/lib/auth/actions.test.ts`, `schemas.test.ts`, `recovery-template.test.ts`
+- `src/components/auth/password-gate.test.tsx` (the gate in `src/app/[locale]/reset-password/layout.tsx` that leads to sign in)

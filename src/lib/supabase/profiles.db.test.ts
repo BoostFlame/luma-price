@@ -129,13 +129,25 @@ describe.skipIf(!runDbTests)("profiles and roles", () => {
       expect(await readProfile(account.id)).toBeNull();
     });
 
-    it("cannot be created by the public: sign-up is off", async () => {
+    it("cannot be created by the public: an unknown email leaves no account and no profile", async () => {
+      const email = newEmail();
       const { data, error } = await anonClient().auth.signUp({
-        email: newEmail(),
+        email,
         password: PASSWORD,
       });
       if (data.user) createdIds.push(data.user.id);
       expect(error?.code).toBe("signup_disabled");
+
+      const profiles = await service
+        .from("profiles")
+        .select("id")
+        .eq("email", email);
+      expect(profiles.error).toBeNull();
+      expect(profiles.data).toEqual([]);
+
+      const users = await service.auth.admin.listUsers({ perPage: 1000 });
+      expect(users.error).toBeNull();
+      expect(users.data.users.map((user) => user.email)).not.toContain(email);
     });
   });
 

@@ -4,7 +4,7 @@ LumaPrice is one Next.js app that serves the pages and runs the server logic. Th
 
 ## Today: the scaffold
 
-Everyone signs in with email and password, and can reset a forgotten password. Then the app shows a home page in Spanish (at `/`) or English (at `/en`), with a language switcher. The database knows who is an Admin and who is a Helper; the catalog comes in later tickets.
+Everyone signs in with Google, using an account an Admin added. Email and password is a backup that is off unless the project owner turns it on in Supabase. After signing in the app shows a home page in Spanish (at `/`) or English (at `/en`), with a language switcher. The database knows who is an Admin and who is a Helper; the catalog comes in later tickets.
 
 | Piece | What it does | Where |
 |---|---|---|
@@ -21,6 +21,7 @@ Everyone signs in with email and password, and can reset a forgotten password. T
 
 ```
 src/
+  app/api/auth/callback/  where Google sends a person back after sign-in
   app/[locale]/     pages; [locale] is "es" or "en"
     layout.tsx      page shell: sets the language, title and translations
     page.tsx        home page (each page is described in docs/pages/)
@@ -79,7 +80,9 @@ The service-role key must never reach a phone. Three guards keep it on the serve
 5. Next.js renders `src/app/[locale]/layout.tsx` and the page inside it. The layout loads the right messages file, so every text on the page comes from `messages/es.json` or `messages/en.json`, never from the code.
 6. Pages are pre-built at build time where possible, so they load fast.
 
-The proxy skips API routes, Next.js internals, design previews and the favicon. A new public file (app manifest, service worker, icons) must be added to its list. The proxy is the first door, not the only one: any page that reads data, and every `/api` route and server action, must also check on the server, and every table needs Row Level Security that requires an active account. The login service itself still accepts a deactivated person's password.
+The proxy skips API routes, Next.js internals, design previews and the favicon. A new public file (app manifest, service worker, icons) must be added to its list. The proxy is the first door, not the only one: any page that reads data, and every `/api` route and server action, must also check on the server, and every table needs Row Level Security that requires an active account. The login service itself still accepts a deactivated person's password or Google account.
+
+The Google return address (`/api/auth/callback`) is one of those API routes, so it checks the account itself and closes the session when it isn't active.
 
 ## Planned for the MVP
 

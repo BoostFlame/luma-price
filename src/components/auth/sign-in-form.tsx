@@ -2,105 +2,43 @@
 
 import { useTranslations } from "next-intl";
 import { useState } from "react";
-import {
-  AlertIcon,
-  ClockIcon,
-  LockIcon,
-  OfflineIcon,
-} from "@/components/icons";
-import { Banner } from "@/components/ui/banner";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { PasswordField, TextField } from "@/components/ui/text-field";
 import type { Locale } from "@/i18n/routing";
 import { signIn, type SignInState } from "@/lib/auth/actions";
 import { signInSchema } from "@/lib/auth/schemas";
-import { useOnline } from "@/lib/use-online";
 import { useAuthForm } from "./use-auth-form";
 
-export type SignInNotice = "ended" | "unavailable" | "continue" | null;
+/**
+ * The email and password form's state. It lives with the card, so an answer
+ * stays on screen next to the Google button.
+ */
+export function useSignInForm() {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const form = useAuthForm<SignInState>({
+    action: signIn,
+    schema: signInSchema,
+    // Keep the email, clear the password.
+    onAnswer: () => setPassword(""),
+  });
+  return { ...form, email, setEmail, password, setPassword };
+}
 
 type Props = {
+  form: ReturnType<typeof useSignInForm>;
   locale: Locale;
   /** Where to go afterwards, already checked. */
   next: string;
-  /** Why the person landed here. */
-  initialNotice: SignInNotice;
+  online: boolean;
+  /** True while Google is opening. */
+  disabled: boolean;
 };
 
-export function SignInForm({ locale, next, initialNotice }: Props) {
+export function SignInForm({ form, locale, next, online, disabled }: Props) {
   const t = useTranslations("SignIn");
   const auth = useTranslations("Auth");
-  const online = useOnline();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const { state, formAction, pending, onSubmit, errors } =
-    useAuthForm<SignInState>({
-      action: signIn,
-      schema: signInSchema,
-      // Keep the email, clear the password.
-      onAnswer: () => setPassword(""),
-    });
-
-  const offlineBanner = (
-    <Banner tone="info" title={auth("offlineTitle")} icon={<OfflineIcon />}>
-      {t("offline")}
-    </Banner>
-  );
-  const errorBanner = (
-    <Banner tone="error" title={auth("errorTitle")} icon={<AlertIcon />}>
-      {auth("error")}
-    </Banner>
-  );
-
-  function banner() {
-    if (!online) return offlineBanner;
-    switch (state.status) {
-      case "wrong":
-        return (
-          <Banner tone="error" title={t("wrongTitle")} icon={<AlertIcon />}>
-            {t("wrong")}
-          </Banner>
-        );
-      case "deactivated":
-        return (
-          <Banner
-            tone="error"
-            title={t("deactivatedTitle")}
-            icon={<LockIcon />}
-          >
-            {t("deactivated")}
-          </Banner>
-        );
-      case "many":
-        return (
-          <Banner tone="error" title={t("manyTitle")} icon={<ClockIcon />}>
-            {t("many")}
-          </Banner>
-        );
-      case "error":
-        return errorBanner;
-      case "invalid":
-        return null;
-    }
-    switch (initialNotice) {
-      case "ended":
-        return (
-          <Banner tone="error" title={t("endedTitle")} icon={<LockIcon />}>
-            {t("ended")}
-          </Banner>
-        );
-      case "unavailable":
-        return errorBanner;
-      case "continue":
-        return (
-          <Banner tone="info" title={t("continueTitle")} icon={<LockIcon />}>
-            {t("continue")}
-          </Banner>
-        );
-      default:
-        return null;
-    }
-  }
+  const { formAction, pending, onSubmit, errors } = form;
 
   return (
     <form
@@ -111,7 +49,6 @@ export function SignInForm({ locale, next, initialNotice }: Props) {
     >
       <input type="hidden" name="locale" value={locale} />
       <input type="hidden" name="next" value={next} />
-      {!pending && banner()}
       <TextField
         name="email"
         type="email"
@@ -119,8 +56,8 @@ export function SignInForm({ locale, next, initialNotice }: Props) {
         autoComplete="username"
         autoCapitalize="none"
         spellCheck={false}
-        value={email}
-        onChange={(event) => setEmail(event.target.value)}
+        value={form.email}
+        onChange={(event) => form.setEmail(event.target.value)}
         disabled={pending}
         error={errors.email && auth(errors.email)}
       />
@@ -128,8 +65,8 @@ export function SignInForm({ locale, next, initialNotice }: Props) {
         name="password"
         label={auth("password")}
         autoComplete="current-password"
-        value={password}
-        onChange={(event) => setPassword(event.target.value)}
+        value={form.password}
+        onChange={(event) => form.setPassword(event.target.value)}
         disabled={pending}
         error={errors.password && auth(errors.password)}
         showText={auth("show")}
@@ -141,6 +78,7 @@ export function SignInForm({ locale, next, initialNotice }: Props) {
         pending={pending}
         pendingText={t("submitting")}
         offline={!online}
+        disabled={disabled}
       >
         {t("submit")}
       </SubmitButton>

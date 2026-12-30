@@ -31,6 +31,26 @@ describe("decideAccess", () => {
     );
   });
 
+  // #114: Supabase can send a failed Google sign-in to the home address.
+  it("sends a signed-out person at / with a Google error to sign in with its reason", () => {
+    const refused = "?error=access_denied&error_code=signup_disabled";
+    expect(decide("signed-out", "/", refused)).toEqual(
+      to("/sign-in?reason=no-access"),
+    );
+    expect(
+      decide(
+        "signed-out",
+        "/",
+        "?error=invalid_request&error_code=bad_oauth_state",
+      ),
+    ).toEqual(to("/sign-in?reason=unfinished"));
+    expect(decide("signed-out", "/algo.txt", refused)).toEqual(
+      to(
+        `/sign-in?${new URLSearchParams({ next: `/algo.txt${refused}` }).toString()}`,
+      ),
+    );
+  });
+
   it.each([...PROTECTED, "/reset-password", "/reset-password/new"])(
     "lets an active account open %s",
     (path) => {

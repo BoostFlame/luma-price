@@ -12,6 +12,7 @@ import {
   deleteAccount,
   expectHome,
   expectTitle,
+  openPasswordForm,
   PASSWORD,
   setActive,
   signInThroughPage,
@@ -38,6 +39,7 @@ const wrongText = (page: Page) =>
   page.getByText("El correo o la contraseña no son correctos.");
 
 async function signInInEnglish(page: Page, email: string) {
+  await openPasswordForm(page);
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
@@ -81,7 +83,8 @@ test("a wrong password and an unknown email get the same answer", async ({
 
 test("the wrong-login message follows the language", async ({ page }) => {
   await visit(page, "/en/sign-in");
-  await page.getByLabel("Email").fill("nadie@example.com");
+  await openPasswordForm(page);
+  await page.getByLabel("Email", { exact: true }).fill("nadie@example.com");
   await page.getByLabel("Password", { exact: true }).fill("not-this");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(
@@ -256,10 +259,14 @@ test("offline, the button waits for a connection", async ({
   context,
 }) => {
   await visit(page, "/sign-in");
+  await openPasswordForm(page);
   const button = page.getByRole("button", { name: "Entrar", exact: true });
+  const google = page.getByRole("button", { name: "Continuar con Google" });
   await context.setOffline(true);
   await expect(page.getByText("Sin conexión")).toBeVisible();
   await expect(button).toBeDisabled();
+  await expect(google).toBeDisabled();
   await context.setOffline(false);
   await expect(button).toBeEnabled();
+  await expect(google).toBeEnabled();
 });

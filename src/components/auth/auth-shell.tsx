@@ -23,16 +23,7 @@ export function AuthShell({ locale, href, children }: ShellProps) {
   );
 }
 
-export function AuthCard({ children }: { children: ReactNode }) {
-  return (
-    <div
-      data-testid="auth-card"
-      className="glass flex flex-col gap-4 rounded-3xl p-4.5"
-    >
-      {children}
-    </div>
-  );
-}
+export { AuthCard } from "./auth-parts";
 
 /** Shown while the address values are read. */
 export function AuthCardSkeleton() {

@@ -87,12 +87,23 @@ export async function visit(page: Page, url: string) {
   await page.waitForLoadState("networkidle");
 }
 
-/** Fills and sends the Spanish sign-in form that is already open. */
+/** Opens the email and password form on sign in, when it is behind its option. */
+export async function openPasswordForm(page: Page) {
+  const option = page.getByRole("button", {
+    name: /^(Entrar con correo y contraseña|Sign in with email and password)$/,
+  });
+  const email = page.getByLabel(/^(Correo electrónico|Email)$/);
+  await expect(option.or(email).first()).toBeVisible();
+  if (await option.isVisible()) await option.click();
+}
+
+/** Fills and sends the Spanish sign-in form, opening it first if needed. */
 export async function signInThroughPage(
   page: Page,
   email: string,
   password = PASSWORD,
 ) {
+  await openPasswordForm(page);
   await page.getByLabel("Correo electrónico").fill(email);
   await page.getByLabel("Contraseña", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Entrar", exact: true }).click();

@@ -58,13 +58,60 @@ The app works locally without these. Before previews and production can use a da
 6. Do the one-time backup setup in [Backups](backups.md) (the `BACKUP_PASSPHRASE` secret).
 7. In **both** Supabase projects, open the Auth settings and turn off new sign-ups. Accounts are created by an Admin. `supabase/config.jsonc` turns sign-ups off only locally and in CI, and every new account gets an active Helper profile, so do this before the store's data goes in.
 8. Create the first Admin: see [The first Admin](first-admin.md).
-9. Set up sign-in and password reset in **each** Supabase project, under Authentication:
-   1. URL Configuration: set the Site URL to that app's address (the reset email links to it).
-   2. Connect your own email sending service (SMTP). Supabase's built-in sender is only for testing and won't reach store workers.
-   3. Email templates > Reset password: set the subject to `Crea tu contraseña nueva / Create your new password` and paste the whole of `supabase/templates/recovery.html`.
-   4. Set the minimum password length to 8, with no extra character rules.
-   5. Leave session time limits off, so people stay signed in.
-   6. Test one reset from start to finish.
+9. Set up sign-in in **each** Supabase project: see [Google sign-in](#google-sign-in).
+
+## Google sign-in
+
+People sign in with Google. Only accounts an Admin already added can get in. No email sending service is needed.
+
+### Set it up (each Supabase project)
+
+1. In Supabase, open Authentication > Sign In / Providers > Google and copy the **Callback URL** (`https://<project>.supabase.co/auth/v1/callback`).
+2. In [Google Cloud](https://console.cloud.google.com), set up the consent screen and create an **OAuth client** of type "Web application". Add the callback address from step 1 as an "Authorized redirect URI". Publish the consent screen: while it is in "Testing", only the test users listed there can sign in.
+3. Back in Supabase, turn the Google provider on and paste the client ID and the client secret. **The secret goes only in Supabase**, never in the repo, Vercel, an issue or a chat.
+4. Authentication > URL Configuration: set the Site URL to that app's address, and add `<app address>/api/auth/callback` to the Redirect URLs.
+   - SpeedSix-Prod: only `https://luma-price.vercel.app/api/auth/callback`.
+   - SpeedSix-Dev: also a pattern for the PR previews, limited to this project's own Vercel addresses, such as `https://luma-price-*-<your-vercel-team>.vercel.app/api/auth/callback`. Never allow all of `*.vercel.app`.
+5. Keep **new sign-ups off** ("Allow new users to sign up"). This is what stops a stranger's Google account from getting in.
+6. Leave session time limits off, so people stay signed in.
+
+### Add an account by hand
+
+Until Admins can add people inside the app:
+
+1. Authentication > Users > Add user > Create new user. Type the person's **Google email**, give it a long random password and tick **Auto Confirm User**.
+2. The account starts as an active Helper. For an Admin, set `role` to `admin` in Table Editor > `profiles`.
+
+To remove someone's access, set `active` to `FALSE` in `profiles`.
+
+### Email and password, the backup
+
+The switch is Authentication > Sign In / Providers > Email > **Enable Email provider**. It is off for the store's app. Turn it on only if Google sign-in fails:
+
+- **On**: the sign-in page shows "Entrar con correo y contraseña" under the Google button. It takes effect on the next page load, with no deploy.
+- **Off**: the option is hidden, password sign-ins are refused and the password reset pages lead to sign in.
+
+The backup only works for an account whose password someone knows, such as [the first Admin's](first-admin.md).
+
+### Order in production
+
+Follow this order, or nobody can get in:
+
+1. Set up Google in SpeedSix-Prod, with sign-ups off.
+2. Run **Deploy** (see [Deploys](deploy.md)).
+3. Sign in with Google as an Admin.
+4. Only then turn the Email provider off.
+
+### Check by hand (SpeedSix-Dev, on a PR preview)
+
+- An added email gets in. An email that wasn't added sees the no-access message, and Authentication > Users and `profiles` have no new row. **If a row appears, stop and don't merge.**
+- A deactivated account is refused. An account that already had a password can sign in with Google.
+- Reopening the app days later, the person is still signed in. Repeat the sign-in on an iPhone with the app on the home screen.
+- With the Email provider off: Google sign-in works, adding an account works and the password option is hidden. Turn it on again and the option returns.
+
+### Only if password resets are used again
+
+Nothing in the app links to them. They need your own email sending service (SMTP, because Supabase's built-in sender is only for testing), the "Reset password" email template (subject `Crea tu contraseña nueva / Create your new password`, body from `supabase/templates/recovery.html`) and a minimum password length of 8 with no extra character rules.
 
 Every page needs the Supabase variables, previews included: without them the app shows an error.
 
