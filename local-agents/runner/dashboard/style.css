@@ -417,6 +417,20 @@ legend + * {
 .choice:has(input:checked) {
   box-shadow: inset 0 0 0 2px var(--primary);
 }
+.pick {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+}
+.pick > :first-child {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.about > * {
+  display: block;
+}
 summary {
   min-height: 48px;
   padding: 12px 0;

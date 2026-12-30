@@ -1,7 +1,14 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-import { DOING, isOn, NEEDS_OWNER, notices } from "../commands.ts";
+import {
+  backlog,
+  type BacklogTicket,
+  chosen,
+  needsDesign,
+  whyNot,
+} from "../backlog.ts";
+import { DOING, isOn, NEEDS_OWNER, notices, when } from "../commands.ts";
 import type { Plan, VersionNote } from "../render.ts";
 import type { Question, Store, Thread, Ticket } from "../store.ts";
 import { html, Html, inline, link, prose } from "./html.ts";
@@ -211,8 +218,9 @@ export function homePage(view: View): Html {
           ${section(
             "Queue",
             queue.map((t) => row(t, `Next: ${DOING[t.step]}`)),
-            "Empty. Add the ready label to a ticket on GitHub.",
+            "Empty. Choose a ticket below.",
           )}
+          ${nextUp(view)}
           ${section(
             "Done",
             done.slice(0, 20).map((t) => row(t, summary(store, t))),
@@ -370,6 +378,101 @@ const row = (t: Ticket, text: string) =>
   html`<a class="card glass row" href="/ticket/${t.issue}"
     ><strong>${t.title}</strong
     ><span class="quiet">Ticket ${t.issue}. ${text}</span></a
+  >`;
+
+/** Older than this, the page says when the runner last looked at GitHub. */
+const OLD_MS = 10 * 60_000;
+/** Open tickets that haven't started, to choose which ones the agents work on. */
+function nextUp(view: View): Html {
+  const { store } = view;
+  const all = backlog(store);
+  const sent = chosen(store);
+  const [coming, able, blocked]: BacklogTicket[][] = [[], [], []];
+  for (const t of all?.tickets ?? [])
+    (sent.has(t.number) || t.ready === "owner"
+      ? coming
+      : whyNot(t)
+        ? blocked
+        : able
+    )?.push(t);
+  return html`<section>
+    <h2>Choose what’s next</h2>
+    ${!all && html`<p class="quiet">The open tickets appear here after the runner’s next look at GitHub.</p>`}
+    ${all && !all.tickets.length && html`<p class="quiet">Every open ticket has been started.</p>`}
+    ${
+      all &&
+      store.now() - all.at > OLD_MS &&
+      html`<p class="quiet">
+        As it was on GitHub at ${when(all.at)}. The runner looks again between
+        steps.
+      </p>`
+    }
+    ${
+      coming.length > 0 &&
+      html`<article class="card glass">
+        <h3>On the way to the queue</h3>
+        ${coming.map((t) => html`<div class="pick">${about(t)}${onGitHub(t)}</div>`)}
+      </article>`
+    }
+    ${
+      able.length > 0 &&
+      html`<article class="card glass">
+        ${form(
+          view,
+          "home",
+          { type: "queue" },
+          html`<p class="quiet">
+              The agents take them one at a time. Those chosen together go by
+              number.
+            </p>
+            ${able.map(
+              (t) =>
+                html`<div class="pick">
+                  <label class="choice"
+                    ><input
+                      type="checkbox"
+                      name="pick"
+                      value="${t.number}"
+                    />${about(t)}</label
+                  >${onGitHub(t)}
+                </div>`,
+            )}
+            <div class="buttons">
+              <button class="main">Add to the queue</button>
+            </div>`,
+        )}
+      </article>`
+    }
+    ${
+      blocked.length > 0 &&
+      html`<article class="card glass">
+        <h3>Can’t start yet</h3>
+        ${blocked.map((t) => html`<div class="pick">${about(t, `Not yet: ${whyNot(t)}.`)}${onGitHub(t)}</div>`)}
+      </article>`
+    }
+  </section>`;
+}
+function about(t: BacklogTicket, why?: string): Html {
+  const risk = t.labels.find((l) => l.startsWith("risk:"))?.slice(5);
+  const facts = [
+    `Ticket ${t.number}`,
+    risk && `${risk} risk`,
+    !why && needsDesign(t) && "starts with a design",
+    !t.byOwner && "written by someone else, so you read its text first",
+  ].filter(Boolean);
+  return html`<span class="about"
+    ><strong>${t.title}</strong
+    ><span class="quiet">${facts.join(", ")}</span
+    >${why && html`<span>${why}</span>`}</span
+  >`;
+}
+const onGitHub = (t: BacklogTicket): Html =>
+  html`<a
+    href="https://github.com/BoostFlame/luma-price/issues/${t.number}"
+    target="_blank"
+    rel="noopener noreferrer"
+    aria-label="Read ticket ${t.number} on GitHub"
+    >Read</a
   >`;
 
 const minutes = (ms: number) => `${Math.max(1, Math.round(ms / 60_000))} min`;
