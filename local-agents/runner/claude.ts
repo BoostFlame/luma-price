@@ -5,8 +5,8 @@ export type AgentName = keyof typeof AGENTS;
 export type AgentKind = Exclude<AgentName, "developer"> | "tests" | "build";
 export const agentName = (kind: AgentKind): AgentName =>
   kind === "tests" || kind === "build" ? "developer" : kind;
-/** The only runs that hand back code. */
-export const WRITERS: readonly AgentKind[] = ["tests", "build"];
+/** The only runs that hand back files. */
+export const WRITERS: readonly AgentKind[] = ["designer", "tests", "build"];
 
 export type AgentOutcome = {
   result:
@@ -28,6 +28,20 @@ const READ_TOOLS = [
   "Bash(git show:*)",
   "Bash(git diff:*)",
   "Bash(git status:*)",
+];
+/** The designer writes a page and commits it. It runs none of the project's code. */
+const DESIGN_TOOLS = [
+  "Edit",
+  "Write",
+  ...[
+    "git add",
+    "git restore --staged",
+    "git reset --soft",
+    "git rm docs/designs/",
+    "git commit",
+    "ls",
+    "mkdir",
+  ].map((command) => `Bash(${command}:*)`),
 ];
 const CODE_TOOLS = [
   "Edit",
@@ -55,14 +69,22 @@ const CODE_TOOLS = [
   ].map((command) => `Bash(${command}:*)`),
 ];
 
+/** Browser settings by agent. Only the designer opens files: its prototype isn't served by an app. */
+const BROWSERS: Partial<Record<AgentKind, string>> = {
+  qa: "/opt/luma/browser.json",
+  designer: "/opt/luma/browser-files.json",
+};
+
 /** What `claude` is started with. The project's own settings and hooks are never loaded. */
 export function claudeArgs(kind: AgentKind, schema: string): string[] {
   const agent = AGENTS[agentName(kind)];
   const writes = WRITERS.includes(kind);
+  const browser = BROWSERS[kind];
   const allowed = [
     ...READ_TOOLS,
-    ...(writes ? CODE_TOOLS : []),
-    ...(kind === "qa" ? ["Bash(ls:*)", "mcp__playwright"] : []),
+    ...(kind === "designer" ? DESIGN_TOOLS : writes ? CODE_TOOLS : []),
+    ...(kind === "qa" ? ["Bash(ls:*)"] : []),
+    ...(browser ? ["mcp__playwright"] : []),
   ];
   return [
     "-p",
@@ -72,7 +94,7 @@ export function claudeArgs(kind: AgentKind, schema: string): string[] {
     ...["--permission-mode", "dontAsk"],
     ...["--setting-sources", "user"],
     "--strict-mcp-config",
-    ...(kind === "qa" ? ["--mcp-config", "/opt/luma/browser.json"] : []),
+    ...(browser ? ["--mcp-config", browser] : []),
     "--no-session-persistence",
     ...["--append-system-prompt-file", "/input/system.md"],
     ...[

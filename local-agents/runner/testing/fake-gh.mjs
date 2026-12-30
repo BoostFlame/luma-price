@@ -333,7 +333,23 @@ else if (path.endsWith("/issues") && method === "POST") {
   );
 else if (issue?.[2] === "/events")
   print(state.events.filter((e) => e.issue === Number(issue[1])));
-else if (issue?.[2] === "/comments" && method === "POST") {
+else if (issue?.[2] === "/labels" && method === "POST") {
+  const { labels } = state.issues.find((i) => i.number === Number(issue[1]));
+  for (const name of input.labels)
+    if (!labels.some((l) => l.name === name)) {
+      labels.push({ name });
+      state.events.push({
+        id: state.nextId++,
+        issue: Number(issue[1]),
+        event: "labeled",
+        label: { name },
+        created_at: "2026-12-23T12:00:00Z",
+        actor: owner,
+      });
+    }
+  save();
+  print(labels);
+} else if (issue?.[2] === "/comments" && method === "POST") {
   state.comments.push(comment({ issue: Number(issue[1]) }));
   save();
   print({});

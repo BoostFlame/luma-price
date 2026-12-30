@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "playwright": {
+      "command": "playwright-mcp",
+      "args": [
+        "--executable-path=/opt/browsers/chrome",
+        "--headless",
+        "--no-sandbox",
+        "--isolated",
+        "--allow-unrestricted-file-access",
+        "--viewport-size=390,844",
+        "--output-dir=/output/screens"
+      ]
+    }
+  }
+}
