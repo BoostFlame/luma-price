@@ -3,7 +3,13 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { textOf } from "../context.ts";
-import { goodTicket, plan, questions, World } from "../testing/world.ts";
+import {
+  designs,
+  goodTicket,
+  plan,
+  questions,
+  World,
+} from "../testing/world.ts";
 import { Desk } from "./testing.ts";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -214,4 +220,27 @@ it("says so when nothing was filled in", async () => {
     "Nothing was sent",
   );
   expect(w.store.openEvents()).toEqual([]);
+});
+
+it("shows a design, takes a change, and approves only the version on the page", async () => {
+  w.addIssue(7, { labels: ["feature", "risk:high", "design"] });
+  w.round(1, "designer", designs());
+  await w.run();
+  const page = await d.page();
+  expect(page).toContain("First design.");
+  const picture = /src="(\/screen\/[^"]+)"/.exec(page)?.[1] ?? "";
+  expect((await d.ask(picture)).status).toBe(200);
+
+  w.round(2, "designer", designs("Second"));
+  await d.press("/ticket/7", "changes", { text: "Use green" });
+  await w.run();
+  const both = await d.page("/ticket/7");
+  expect(both).toContain("Second design.");
+  expect(both).toContain("First design.");
+  expect(both).not.toContain("QA’s screenshots");
+
+  w.turns({ answer: plan() });
+  await d.press("/", "approve-design");
+  await w.run();
+  expect(ticket().step).toBe("approval");
 });

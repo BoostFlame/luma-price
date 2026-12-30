@@ -244,6 +244,29 @@ export class ReviewSteps extends AgentSteps {
     return scan;
   }
 
+  /**
+   * Everything pushed is public at once and forever, so secrets are looked for before.
+   * Null when there are none.
+   */
+  protected async leaks(
+    ticket: Ticket,
+    signal: AbortSignal,
+  ): Promise<{ ran: boolean; found: string } | null> {
+    const scan = await this.scan(ticket, signal);
+    if (!scan["status.txt"]?.includes("gitleaks: ran"))
+      return { ran: false, found: "" };
+    const leaks = JSON.parse(scan["gitleaks.json"] ?? "[]") as {
+      File: string;
+      StartLine: number;
+      RuleID: string;
+    }[];
+    if (!leaks.length) return null;
+    return {
+      ran: true,
+      found: `Nothing was pushed, because these look like secrets:\n${leaks.map((l) => `- ${l.File}:${l.StartLine} (${l.RuleID})`).join("\n")}\nTake them out of every new commit, not only the last one. If one isn't a real secret, say so with status \`blocked\`.`,
+    };
+  }
+
   // ---- Code review and Security, at the same time and on the same commit
 
   private async reviewers(ticket: Ticket, signal: AbortSignal): Promise<void> {

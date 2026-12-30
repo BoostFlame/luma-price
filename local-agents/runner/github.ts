@@ -70,12 +70,6 @@ export class GitHub {
       open: new Set(raw.map((i) => i.number)),
     };
   }
-  /** Only for a ticket the project owner chose: the label then counts as theirs. */
-  async markTicketReady(number: number): Promise<void> {
-    await this.send(`repos/${REPO}/issues/${number}/labels`, "POST", {
-      labels: ["ready"],
-    });
-  }
   async issue(number: number): Promise<Issue> {
     return toIssue(await this.api<RawIssue>(`repos/${REPO}/issues/${number}`));
   }
@@ -160,6 +154,12 @@ export class GitHub {
   async comment(number: number, body: string): Promise<void> {
     await this.send(`repos/${REPO}/issues/${number}/comments`, "POST", {
       body,
+    });
+  }
+  /** Adding a label that is already there changes nothing. */
+  async addLabel(number: number, label: string): Promise<void> {
+    await this.send(`repos/${REPO}/issues/${number}/labels`, "POST", {
+      labels: [label],
     });
   }
   async openPr(

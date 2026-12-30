@@ -71,7 +71,10 @@ export function fill(d: Desk, pictures: Buffer[] = []) {
   d.ticket(26, "build", { round: 1, limit: 3 });
   store.setMeta("current", "26");
   store.startRun(store.ticket(26)!);
-  d.ticket(30, "architect");
+  d.ticket(30, "design_approval", {
+    prUrl: "https://github.com/BoostFlame/luma-price/pull/102",
+  });
+  d.design(30, pictures);
   d.backlog(
     { number: 31 },
     { number: 33, labels: ["enhancement", "risk:low"] },

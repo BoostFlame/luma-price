@@ -75,6 +75,10 @@ export class TextChanged extends Error {
 export const tail = (text: string, size = 3000) =>
   text.length > size ? `...${text.slice(-size)}` : text;
 
+/** Steps where a change the project owner asks for goes to the designer. */
+export const isDesign = (step: Step | undefined): boolean =>
+  step === "design" || step === "design_publish" || step === "design_approval";
+
 const TITLES: Record<string, string> = {
   "code-review": "Code review",
   security: "Security",
@@ -98,7 +102,7 @@ export class AgentSteps {
       store.post(
         this.key(ticket, "stopped"),
         ticket.issue,
-        `## Stopped: the project owner needs to look\n\n${text}\n\n**To continue**: fix the cause, then run \`luma retry ${ticket.issue}\` on the MacBook. Or change the plan with \`luma changes ${ticket.issue} "what to change"\`.`,
+        `## Stopped: the project owner needs to look\n\n${text}\n\n**To continue**: fix the cause, then run \`luma retry ${ticket.issue}\` on the MacBook. Or change the ${isDesign(ticket.step) ? "design" : "plan"} with \`luma changes ${ticket.issue} "what to change"\`.`,
       );
       store.move(ticket, "needs_owner", {
         note: text,

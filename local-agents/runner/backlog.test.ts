@@ -5,9 +5,10 @@ import {
   type BacklogTicket,
   backlog,
   dependencies,
+  needsDesign,
   whyNot,
 } from "./backlog.ts";
-import { plan, World } from "./testing/world.ts";
+import { designs, plan, World } from "./testing/world.ts";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -46,13 +47,11 @@ describe("why a ticket can't start", () => {
   ])("because of %s", (_, change, why) => {
     expect(whyNot(ticket(change))).toContain(why);
   });
-  it("only without a designer when it has no approved design", () => {
+  it("but not because it still needs a design", () => {
     const design = ticket({ labels: ["design"] });
-    const approved = ticket({ labels: ["design", "design:approved"] });
-    expect(whyNot(design, false)).toContain("approved design");
-    expect(whyNot(design, true)).toBeNull();
-    expect(whyNot(approved, false)).toBeNull();
-    expect(whyNot(ticket(), false)).toBeNull();
+    expect(needsDesign(design)).toBe(true);
+    expect(whyNot(design)).toBeNull();
+    expect(whyNot(ticket())).toBeNull();
   });
 });
 
@@ -97,6 +96,15 @@ describe("choosing tickets", () => {
       [8, "approval"],
     ]);
     expect(listed()).toEqual([9]);
+  });
+
+  it("starts a ticket that needs a design with the designer", async () => {
+    w.addIssue(7, { ready: false, labels: ["design", "feature"] });
+    await w.run();
+    w.round(1, "designer", designs());
+    await choose(7);
+    await w.run();
+    expect(w.store.ticket(7)?.step).toBe("design_approval");
   });
 
   it("refuses what is blocked, taken, closed or not a ticket", async () => {

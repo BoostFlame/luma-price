@@ -11,7 +11,7 @@ import { ToolError } from "./exec.ts";
 import { type Comment, marker, MARKER } from "./github.ts";
 import { clean, readAnswers } from "./render.ts";
 import { Refused } from "./repo.ts";
-import { type Context, Paused, TextChanged } from "./agents.ts";
+import { type Context, isDesign, Paused, TextChanged } from "./agents.ts";
 import { textOf } from "./context.ts";
 import { Steps } from "./steps.ts";
 import {
@@ -179,9 +179,14 @@ export class Worker {
     if (kind === "ready") {
       const { state, labels } = await github.issue(number);
       if (state !== "open" || labels.includes("ready")) return false;
-      await github.markTicketReady(number);
+      // The project owner chose it, so the label counts as theirs.
+      await github.addLabel(number, "ready");
       // Looks at GitHub right away, so the ticket doesn't wait for the next minute.
       store.clearTimer("poll");
+      return true;
+    }
+    if (kind === "label") {
+      await github.addLabel(number, extra.label ?? "");
       return true;
     }
     // Cleaned again here, so nothing gets out without it.
@@ -324,7 +329,14 @@ export class Worker {
       );
     if (event.type === "approve")
       return this.approve(ticket, Number(event.payload.version));
+    if (event.type === "approve-design")
+      return this.approveDesign(ticket, Number(event.payload.version));
     if (event.type === "changes") {
+      if (
+        ticket.step === "design_approval" ||
+        (ticket.step === "needs_owner" && isDesign(ticket.data.retryStep))
+      )
+        return this.changeDesign(ticket, text, event.id);
       if (!["approval", "merge_approval", "needs_owner"].includes(ticket.step))
         return `Ticket ${ticket.issue} isn't waiting for you, so nothing can change now. Stop it first`;
       if (ticket.data.pushed) return this.changePr(ticket, text, event.id);
@@ -484,6 +496,48 @@ export class Worker {
     store.move(ticket, "architect", { note: ticket.note });
     log.say(ticket.issue, "all questions are answered");
     return "All questions are answered. The architect goes on";
+  }
+
+  /** Only a command of the project owner gets here. An agent's answer never does. */
+  private approveDesign(ticket: Ticket, version: number): string {
+    const { store, log } = this.c;
+    const latest = store.latestDesign(ticket.issue);
+    if (ticket.step !== "design_approval" || !latest)
+      return `Ticket ${ticket.issue} has no design waiting for approval`;
+    if (version !== latest.version)
+      return `Not approved: v${version} isn't the newest design. Look at v${latest.version}, then approve that one`;
+    store.post(
+      `${ticket.issue}:design-approved:${version}`,
+      ticket.issue,
+      `The project owner approved Design v${version} (commit ${latest.commit}). The architect plans from it.`,
+    );
+    // So the ticket goes straight on when it is ever started again.
+    store.post(
+      `${ticket.issue}:design-label:${version}`,
+      ticket.issue,
+      "",
+      "label",
+      { label: "design:approved" },
+    );
+    store.move(ticket, "architect", { data: { designApproved: true } });
+    log.say(ticket.issue, `design v${version} is approved`);
+    return `Design v${version} is approved. The architect goes on`;
+  }
+  private changeDesign(ticket: Ticket, text: string, eventId: number): string {
+    const { store } = this.c;
+    store.post(
+      `${ticket.issue}:changes:${eventId}`,
+      ticket.issue,
+      clean(`The project owner asked for a change to the design:\n\n${text}`),
+    );
+    // A request that no version answers yet still counts.
+    const { designRequest } = ticket.data;
+    store.move(ticket, "design", {
+      data: {
+        designRequest: designRequest ? `${designRequest}\n\n${text}` : text,
+      },
+    });
+    return "The designer will make a new version";
   }
 
   private approve(ticket: Ticket, version: number): string {

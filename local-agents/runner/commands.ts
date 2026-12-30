@@ -13,8 +13,9 @@ export const HELP = `How to use it:
   luma queue 17 18                   mark tickets 17 and 18 ready, so the runner takes them in turn
   luma status                        what is running, and what waits for you
   luma answer 17 "1: only Admins"    answer the architect's questions ("OK to all" also works)
+  luma approve-design 17 1           approve Design v1 of ticket 17
   luma approve 17 2                  approve Plan v2 of ticket 17
-  luma changes 17 "what to change"   ask for a change to the plan, or to the PR when there is one
+  luma changes 17 "what to change"   ask for a change to the design or plan that waits, or to the PR
   luma merge 17 <commit>             approve merging exactly this commit of ticket 17
   luma accept 17 <code>              let agents work from the ticket text you just read
   luma seen 17                       take ticket 17's urgent findings off the top of the status
@@ -44,6 +45,7 @@ export function readCommand(args: string[]): Command {
     ![
       "answer",
       "approve",
+      "approve-design",
       "changes",
       "merge",
       "accept",
@@ -58,11 +60,11 @@ export function readCommand(args: string[]): Command {
       `Which ticket? For example: luma ${type} 17\n\n${HELP}`,
     );
   const text = rest.join(" ").trim();
-  if (type === "approve") {
+  if (type === "approve" || type === "approve-design") {
     const version = /^v?(\d+)$/i.exec(text)?.[1];
     if (!version)
       throw new ToolError(
-        "Which version did you read? For example: luma approve 17 2",
+        `Which version did you look at? For example: luma ${type} 17 2`,
       );
     return {
       type,
@@ -155,6 +157,7 @@ export function notices(store: Store): string[] {
 
 /** Steps where nothing happens until the project owner does something. */
 export const NEEDS_OWNER: readonly Step[] = [
+  "design_approval",
   "answers",
   "approval",
   "merge_approval",
@@ -163,6 +166,8 @@ export const NEEDS_OWNER: readonly Step[] = [
 export const when = (time: number) =>
   new Date(time).toLocaleString("sv-SE").slice(0, 16);
 export const DOING: Record<string, string> = {
+  design: "the designer agent makes the design",
+  design_publish: "the runner puts the design on GitHub",
   architect: "the architect is planning",
   tests: "the developer agent writes the tests",
   verify_tests: "the runner checks the new tests",
@@ -233,6 +238,10 @@ export function status(store: Store, running: boolean): string {
               `    ${q.number}. ${q.question} (recommended: ${q.recommendation})`,
           )
           .join("\n")}`;
+      if (t.step === "design_approval") {
+        const version = store.latestDesign(t.issue)?.version;
+        return `Design v${version} to look at: ${t.data.prUrl}\n    luma approve-design ${t.issue} ${version}`;
+      }
       if (t.step === "approval")
         return `Plan v${store.latestPlan(t.issue)?.version} to approve`;
       if (t.step === "merge_approval")

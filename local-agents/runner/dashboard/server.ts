@@ -1,11 +1,5 @@
 import { createHash } from "node:crypto";
-import {
-  closeSync,
-  constants,
-  fstatSync,
-  openSync,
-  readFileSync,
-} from "node:fs";
+import { readFileSync } from "node:fs";
 import {
   createServer,
   type IncomingHttpHeaders,
@@ -16,6 +10,7 @@ import path from "node:path";
 
 import { type Command, readCommand, sendCommand } from "../commands.ts";
 import { ToolError } from "../exec.ts";
+import { readPicture } from "../pictures.ts";
 import type { Store } from "../store.ts";
 import { Html } from "./html.ts";
 import { Keys } from "./keys.ts";
@@ -329,6 +324,7 @@ function toCommand(form: URLSearchParams): Command | null {
   const words: Record<string, () => string> = {
     answer: () => answers(form),
     approve: () => form.get("version") ?? "",
+    "approve-design": () => form.get("version") ?? "",
     changes: () => (form.get("text") ?? "").trim(),
     merge: () => form.get("commit") ?? "",
     accept: () => form.get("code") ?? "",
@@ -360,27 +356,4 @@ function answers(form: URLSearchParams): string {
     if (text.trim()) lines.push(`${n}: ${text.replace(/\s+/g, " ").trim()}`);
   }
   return lines.join("\n");
-}
-
-/** Agents make these files, so only real pictures are sent on, and links are never followed. */
-export function readPicture(
-  file: string,
-): { type: string; bytes: Buffer } | null {
-  let opened: number;
-  try {
-    opened = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW);
-  } catch {
-    return null;
-  }
-  try {
-    const { size } = fstatSync(opened);
-    if (!fstatSync(opened).isFile() || size > 20_000_000) return null;
-    const bytes = readFileSync(opened);
-    const start = bytes.subarray(0, 8).toString("hex");
-    if (start === "89504e470d0a1a0a") return { type: "image/png", bytes };
-    if (start.startsWith("ffd8ff")) return { type: "image/jpeg", bytes };
-    return null;
-  } finally {
-    closeSync(opened);
-  }
 }

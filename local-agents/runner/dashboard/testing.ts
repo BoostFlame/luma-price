@@ -200,6 +200,22 @@ export class Desk {
     };
     return this.store.addPlan(issue, plan.risk.level, JSON.stringify(plan));
   }
+  /** A design version with its screenshots. */
+  design(issue: number, pictures: Buffer[] = [PNG, PNG]) {
+    const run = `${this.store.designs(issue).length + 3}-design`;
+    const names = pictures.map((_, i) => `0${i + 1}-menu.png`);
+    names.forEach((name, i) => this.screen(issue, run, name, pictures[i]));
+    return this.store.addDesign(issue, {
+      commit: HEAD,
+      run: `${issue}-${run}`,
+      summary: "The menu has a choice of light, dark or the phone's setting.",
+      screens: names.map((name) => ({
+        name: "Menu",
+        file: `docs/designs/${issue}/screens/${name}`,
+      })),
+      lowestContrast: 4.8,
+    });
+  }
   finding(issue: number, change: Partial<Thread> = {}) {
     return this.store.addThread(issue, {
       key: `${issue}:${Math.random()}`,

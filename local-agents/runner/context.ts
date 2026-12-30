@@ -44,6 +44,7 @@ export const textOf = (issue: Pick<Issue, "title" | "body">): string =>
 /** What each agent gets besides CLAUDE.md, the shared rules and its own instructions. */
 const RISK_LEVELS = ".claude/agents/requirements-analyst.md";
 const MORE: Record<AgentName, string[]> = {
+  designer: [],
   architect: ["local-agents/plan-template.md", RISK_LEVELS],
   developer: [
     "local-agents/scope.md",

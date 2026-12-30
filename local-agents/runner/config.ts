@@ -24,6 +24,7 @@ export const UNKNOWN_LIMIT_MS = 60 * 60_000;
 export const TROUBLE_MS = 5 * 60_000;
 
 export const AGENTS = {
+  designer: { model: "opus", minutes: 45 },
   architect: { model: "opus", minutes: 20 },
   developer: { model: "sonnet", minutes: 45 },
   "code-review": { model: "opus", minutes: 20 },

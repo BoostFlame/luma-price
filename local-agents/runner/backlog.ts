@@ -1,4 +1,3 @@
-import { AGENTS } from "./config.ts";
 import type { Issue } from "./github.ts";
 import type { Store } from "./store.ts";
 
@@ -59,16 +58,12 @@ export function backlog(store: Store): Backlog | null {
   };
 }
 
-/** Until the designer runs here, the runner would only stop on a ticket without a design. */
-const HAS_DESIGNER = "designer" in AGENTS;
+/** It starts with the designer. */
 export const needsDesign = (t: BacklogTicket) =>
   t.labels.includes("design") && !t.labels.includes("design:approved");
 
 /** Why a ticket can't go in the queue now, or null when it can. */
-export function whyNot(
-  t: BacklogTicket,
-  hasDesigner = HAS_DESIGNER,
-): string | null {
+export function whyNot(t: BacklogTicket): string | null {
   if (t.ready === "other")
     return "someone else added the ready label, so it doesn't count. Remove the label on GitHub first";
   if (t.ready) return "it is already marked ready";
@@ -76,8 +71,6 @@ export function whyNot(
     return `it waits for ${t.waitsFor.map((n) => `#${n}`).join(" and ")}, still open`;
   if (t.blockedBy)
     return "GitHub lists another open ticket that has to be done first";
-  if (needsDesign(t) && !hasDesigner)
-    return "it needs an approved design first";
   return null;
 }
 

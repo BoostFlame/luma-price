@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
+import { isDesign } from "../agents.ts";
 import {
   backlog,
   type BacklogTicket,
@@ -10,7 +11,7 @@ import {
 } from "../backlog.ts";
 import { DOING, isOn, NEEDS_OWNER, notices, when } from "../commands.ts";
 import type { Plan, VersionNote } from "../render.ts";
-import type { Question, Store, Thread, Ticket } from "../store.ts";
+import type { Design, Question, Store, Thread, Ticket } from "../store.ts";
 import { html, Html, inline, link, prose } from "./html.ts";
 
 export type View = {
@@ -248,6 +249,7 @@ export function ticketPage(view: View, ticket: Ticket): Html {
   const answered = store.questions(issue).filter((q) => q.answer !== null);
   const usage = store.usage(issue);
   const pictures = screenshots(view.home, issue);
+  const designs = store.designs(issue);
   const waiting = NEEDS_OWNER.includes(ticket.step);
   return frame(
     `Ticket ${issue}`,
@@ -266,6 +268,13 @@ export function ticketPage(view: View, ticket: Ticket): Html {
           <article class="card glass">
             ${ticket.step in DOING ? progress(view, ticket) : html`<p>${ticket.step === "merged" ? `Merged. ${summary(store, ticket)}` : ticket.note}</p>`}
           </article>
+        </section>`
+      }
+      ${
+        designs.length > 0 &&
+        html`<section>
+          <h2>Design</h2>
+          ${designs.map((d, i) => html`<article class="card glass">${more(`Design v${d.version}`, design(issue, d), i === 0 && (waiting || !plans.length))}</article>`)}
         </section>`
       }
       ${
@@ -555,6 +564,21 @@ function decision(view: View, ticket: Ticket, place: Place): Html {
       ),
     );
 
+  if (step === "design_approval") {
+    const latest = store.latestDesign(issue);
+    if (!latest) return prose(ticket.note);
+    return html`${place === "ticket" ? html`<p>Look at the design below, then decide.</p>` : design(issue, latest)}
+      <p>
+        To try it, open the preview on the pull request and add
+        <code>/designs/${issue}/index.html</code> to its address.
+      </p>
+      <p class="quiet">${link(data.prUrl, "Open the pull request")}</p>
+      <div class="buttons">
+        ${form(view, place, { type: "approve-design", ...about, version: latest.version }, html`<button class="main">Approve Design v${latest.version}</button>`)}
+      </div>
+      ${change("Ask for a change", "What should the designer change?")}`;
+  }
+
   if (step === "answers") {
     const open = store.openQuestions(issue);
     return html`<p>The architect asks before writing the plan.</p>
@@ -658,7 +682,7 @@ function decision(view: View, ticket: Ticket, place: Place): Html {
     <div class="buttons">
       ${form(view, place, { type: "retry", ...about }, html`<button class="main">Try again</button>`)}
     </div>
-    ${(data.pushed ?? store.latestPlan(issue)) && change("Ask for a change", data.pushed ? "What should the developer agent change?" : "What should the architect change?")}`;
+    ${(isDesign(data.retryStep) || data.pushed || store.latestPlan(issue)) && change("Ask for a change", `What should the ${isDesign(data.retryStep) ? "designer" : data.pushed ? "developer agent" : "architect"} change?`)}`;
 }
 
 function question(issue: number, q: Question): Html {
@@ -836,8 +860,18 @@ function plan(version: number, text: string): Html {
     ${p.not_included.length ? list(p.not_included) : html`<p>None</p>`}`;
 }
 
+function design(issue: number, d: Design): Html {
+  const names = d.screens.map((s) => path.basename(s.file));
+  return html`${prose(d.summary)}
+    <p class="quiet">
+      Lowest text contrast:
+      ${d.lowestContrast === null ? "not measured" : `${d.lowestContrast}:1`}.
+    </p>
+    ${shots([{ run: d.run, names, issue }])}`;
+}
+
 type Shots = { run: string; names: string[]; issue: number };
-/** The pictures of each QA run, newest first. */
+/** The pictures of each run after the design, newest first. */
 function screenshots(home: string, issue: number): Shots[] {
   const folder = path.join(home, "runs");
   const read = (at: string) => {
@@ -848,7 +882,12 @@ function screenshots(home: string, issue: number): Shots[] {
     }
   };
   return read(folder)
-    .filter((r) => r.isDirectory() && r.name.startsWith(`${issue}-`))
+    .filter(
+      (r) =>
+        r.isDirectory() &&
+        r.name.startsWith(`${issue}-`) &&
+        !r.name.endsWith("-design"),
+    )
     .map((r) => ({
       run: r.name,
       issue,

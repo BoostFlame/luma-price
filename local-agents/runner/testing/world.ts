@@ -35,7 +35,7 @@ const RULES = path.resolve(HERE, "../../..");
 export class Crash extends Error {}
 type Turn = {
   answer?: unknown;
-  write?: Record<string, string | null>;
+  write?: Record<string, string | { base64: string } | null>;
   commits?: [string, string[]][];
   reset?: string;
   limit?: number;
@@ -96,6 +96,7 @@ type GitHubState = {
   actions: string[];
 };
 type Kind =
+  | "designer"
   | "architect"
   | "tests"
   | "build"
@@ -673,6 +674,34 @@ export const writesCode = (issue = 7): Turn => ({
   commits: [[`feat(#${issue}): add sum`, [CODE_FILE, TEST_FILE]]],
   answer: built({ pr_body: `Closes #${issue}\n\nAdds sum.` }),
 });
+
+/** A 1 × 1 PNG. */
+export const PNG =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+/** A design with one screenshot. Each version of it needs its own text. */
+export const designs = (
+  text = "First",
+  change: Record<string, unknown> = {},
+  issue = 7,
+): Turn => {
+  const page = `public/designs/${issue}/index.html`;
+  const screen = `docs/designs/${issue}/screens/01-${text.toLowerCase()}.png`;
+  return {
+    write: { [page]: `<h1>${text}</h1>\n`, [screen]: { base64: PNG } },
+    commits: [[`docs(#${issue}): design the sum`, [page, screen]]],
+    answer: {
+      status: "done",
+      blocked_reason: null,
+      summary: `${text} design.`,
+      screens: [{ name: "Home", file: screen }],
+      screenshots_checked: 1,
+      lowest_contrast: 4.8,
+      pr_title: "feat: add sum",
+      pr_body: `Closes #${issue}\n\nA design for review.`,
+      ...change,
+    },
+  };
+};
 
 /** A PR that merges by itself: plan, tests and code, with every reviewer happy. */
 export function goodTicket(

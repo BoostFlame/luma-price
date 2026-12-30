@@ -5,8 +5,10 @@ import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import type { WrittenTest } from "./planned-tests.ts";
 import type { GitHubResult, Reviewer, Risk } from "./rules.ts";
 
-/** Where a ticket is. The last six wait for a person or are finished. */
+/** Where a ticket is. The last seven wait for a person or are finished. */
 export type Step =
+  | "design"
+  | "design_publish"
   | "architect"
   | "tests"
   | "verify_tests"
@@ -22,6 +24,7 @@ export type Step =
   | "github_checks"
   | "merged_result"
   | "merge"
+  | "design_approval"
   | "answers"
   | "approval"
   | "needs_owner"
@@ -29,6 +32,8 @@ export type Step =
   | "merged"
   | "stopped";
 export const WORKING: readonly Step[] = [
+  "design",
+  "design_publish",
   "architect",
   "tests",
   "verify_tests",
@@ -61,6 +66,12 @@ export type Ticket = {
 };
 export type TicketData = {
   branch?: string;
+  /** What the project owner wants changed in the last design. */
+  designRequest?: string;
+  /** The project owner approved the design since `ready`. Later starts read the label instead. */
+  designApproved?: boolean;
+  /** A finished design that isn't on GitHub yet. */
+  newDesign?: Omit<Design, "version">;
   base?: string;
   /** Commit holding the failing tests the runner checked. */
   checkpoint?: string;
@@ -121,6 +132,15 @@ export type TicketData = {
   /** A change the project owner asked for on the PR. */
   request?: string;
 };
+export type Design = {
+  version: number;
+  commit: string;
+  /** Folder in `runs/` that holds its screenshots. */
+  run: string;
+  summary: string;
+  screens: { name: string; file: string }[];
+  lowestContrast: number | null;
+};
 export type Reply = {
   thread_id: string;
   answer: "valid" | "not_valid" | "not_this_ticket";
@@ -180,9 +200,11 @@ export type OutboxRow = {
   key: string;
   issue: number;
   body: string;
-  kind: "comment" | "ready" | "thread" | "reply" | "resolve" | "reopen";
+  kind:
+    "comment" | "label" | "ready" | "thread" | "reply" | "resolve" | "reopen";
   /** For a new thread its place, for the others the key of their thread. */
   extra: {
+    label?: string;
     commit?: string;
     path?: string;
     line?: number | null;
@@ -205,6 +227,9 @@ create table if not exists questions (
   recommendation text not null, why text not null, answer text, primary key (issue, round, number));
 create table if not exists plans (
   issue integer, version integer, risk text not null, body text not null, created_at text not null,
+  primary key (issue, version));
+create table if not exists designs (
+  issue integer, version integer, design text not null, created_at text not null,
   primary key (issue, version));
 create table if not exists approvals (
   issue integer, version integer, approved_at text not null, primary key (issue, version));
@@ -473,6 +498,32 @@ export class Store {
       question.round,
       question.number,
     );
+  }
+
+  /** Versions go on after a ticket starts again, so a number never means two designs. */
+  addDesign(issue: number, design: Omit<Design, "version">): number {
+    const version = (this.latestDesign(issue)?.version ?? 0) + 1;
+    this.run(
+      "insert into designs values (?, ?, ?, ?)",
+      issue,
+      version,
+      JSON.stringify(design),
+      this.stamp(),
+    );
+    return version;
+  }
+  /** Every version, newest first. */
+  designs(issue: number): Design[] {
+    return this.all(
+      "select version, design from designs where issue = ? order by version desc",
+      issue,
+    ).map((row) => ({
+      ...(JSON.parse(String(row.design)) as Omit<Design, "version">),
+      version: Number(row.version),
+    }));
+  }
+  latestDesign(issue: number): Design | null {
+    return this.designs(issue)[0] ?? null;
   }
 
   addPlan(issue: number, risk: string, body: string): number {
