@@ -71,7 +71,10 @@ export function fill(d: Desk, pictures: Buffer[] = []) {
   d.ticket(26, "build", { round: 1, limit: 3 });
   store.setMeta("current", "26");
   store.startRun(store.ticket(26)!);
-  d.ticket(30, "architect");
+  d.ticket(30, "design_approval", {
+    prUrl: "https://github.com/BoostFlame/luma-price/pull/102",
+  });
+  d.design(30, pictures);
   const log = [
     "2026-12-23 09:12  Ticket 26: is ready: Import prices from a file",
     "2026-12-23 09:13  Ticket 26: the architect agent started",

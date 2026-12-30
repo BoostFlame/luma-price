@@ -212,6 +212,26 @@ export class Repo {
         })
       : null;
   }
+  /** Saves a file's bytes on the Mac. */
+  async save(commit: string, name: string, to: string): Promise<void> {
+    const { code, stderr } = await exec(
+      "git",
+      this.args(["cat-file", "blob", `${commit}:${name}`]),
+      { env: this.env(), toFile: to },
+    );
+    if (code !== 0)
+      throw new ToolError(`Couldn't read ${name}: ${stderr.slice(-300)}`);
+  }
+  /** Changed files that aren't plain files at a commit, such as links. */
+  async notPlain(commit: string, names: string[]): Promise<string[]> {
+    const plain = new Set(
+      (await this.git("ls-tree", "-r", "-z", commit))
+        .split("\0")
+        .filter((line) => line.startsWith("100"))
+        .map((line) => line.slice(line.indexOf("\t") + 1)),
+    );
+    return names.filter((name) => !plain.has(name));
+  }
   async list(commit: string, folder: string): Promise<string[]> {
     return (
       await this.git("ls-tree", "-r", "--name-only", "-z", commit, "--", folder)

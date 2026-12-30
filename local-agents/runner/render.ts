@@ -1,10 +1,10 @@
 import { homedir, hostname, userInfo } from "node:os";
 import path from "node:path";
 
-import { stateDir } from "./config.ts";
+import { REPO, stateDir } from "./config.ts";
 import type { ReviewAnswer, TriageAnswer } from "./review.ts";
 import type { Risk } from "./rules.ts";
-import type { Question, Thread, Ticket } from "./store.ts";
+import type { Design, Question, Thread, Ticket } from "./store.ts";
 
 export type Plan = {
   in_short: string;
@@ -162,6 +162,24 @@ export function planComment(
     `## 7. Steps\n${plan.steps.map((s, i) => `${i + 1}. ${s.do} After this: ${s.true_after}`).join("\n")}`,
     `## 8. Technical choices\n${plan.technical_choices.map((c) => `- ${c.choice}: ${c.why}`).join("\n") || "None"}`,
     `## 9. Not included\n${plan.not_included.map((n) => `- ${n}`).join("\n") || "None"}`,
+  ].join("\n\n");
+}
+
+/** The comment for one design version. */
+export function designComment(
+  issue: number,
+  design: Design,
+  prUrl: string,
+): string {
+  const { version, commit, summary, screens, lowestContrast } = design;
+  const code = `https://github.com/${REPO}`;
+  return [
+    `# Design v${version}`,
+    summary,
+    `**Screens** ([see them all](${code}/tree/${commit}/docs/designs/${issue}/screens))\n\n${screens.map((s) => `- [${s.name.replace(/[[\]\n]/g, " ")}](${code}/blob/${commit}/${s.file})`).join("\n")}`,
+    `Lowest text contrast the designer measured: ${lowestContrast === null ? "not measured" : `${lowestContrast}:1`}.`,
+    `**To try it**, open the preview of the draft PR (${prUrl}) and add \`/designs/${issue}/index.html\` to its address.`,
+    `**To approve this version**, use the dashboard or run \`luma approve-design ${issue} ${version}\` on the MacBook. To change it, run \`luma changes ${issue} "what to change"\`. Nothing is planned or built until a version is approved.`,
   ].join("\n\n");
 }
 

@@ -20,21 +20,23 @@ const prompt = readFileSync(0, "utf8");
 const has = (field) => schema.includes(`"${field}"`);
 const kind = has("version_note")
   ? "architect"
-  : has("by_screenshot")
-    ? "tests"
-    : has("handoff")
-      ? prompt.includes("**fix** run")
-        ? "fix"
-        : "build"
-      : has("test_change_checks")
-        ? "code-review"
-        : has("dismissed")
-          ? "security"
-          : has("finding_ids")
-            ? "product-owner"
-            : has("agent_conclusions")
-              ? "merge"
-              : "qa";
+  : has("lowest_contrast")
+    ? "designer"
+    : has("by_screenshot")
+      ? "tests"
+      : has("handoff")
+        ? prompt.includes("**fix** run")
+          ? "fix"
+          : "build"
+        : has("test_change_checks")
+          ? "code-review"
+          : has("dismissed")
+            ? "security"
+            : has("finding_ids")
+              ? "product-owner"
+              : has("agent_conclusions")
+                ? "merge"
+                : "qa";
 const round = Number(/^Round: (\d+)/m.exec(prompt)?.[1] ?? 0);
 // One line per call: two agents can run at the same time.
 appendFileSync(
@@ -153,7 +155,11 @@ for (const [name, text] of Object.entries(turn.write ?? {})) {
   if (text === null) rmSync(name);
   else {
     mkdirSync(dirname(name), { recursive: true });
-    writeFileSync(name, text);
+    // A picture comes as base64.
+    writeFileSync(
+      name,
+      text.base64 ? Buffer.from(text.base64, "base64") : text,
+    );
   }
 }
 if (turn.reset) execFileSync("git", ["reset", "-q", "--soft", turn.reset]);

@@ -1,11 +1,8 @@
-import path from "node:path";
-
 import { FIVE_CHECKS, newTests } from "./checks.ts";
 import { type DeveloperAnswer as BuildAnswer, tail } from "./agents.ts";
 import { MAX_ROUNDS } from "./config.ts";
-import { ReviewSteps } from "./review.ts";
+import { DesignSteps, NOT_SCANNED } from "./design.ts";
 import { promptFor, writeInput } from "./context.ts";
-import { must } from "./exec.ts";
 import {
   checkFailing,
   checkPassing,
@@ -41,8 +38,11 @@ type TestsAnswer = {
 const LEVELS = ["low", "medium", "high"] as const;
 
 /** Does the next step of one ticket. Each step can be repeated safely after a crash. */
-export class Steps extends ReviewSteps {
+export class Steps extends DesignSteps {
   async advance(ticket: Ticket, signal: AbortSignal): Promise<void> {
+    if (ticket.step === "design") return this.design(ticket, signal);
+    if (ticket.step === "design_publish")
+      return this.designPublish(ticket, signal);
     if (ticket.step === "architect") return this.architect(ticket, signal);
     if (ticket.step === "tests") return this.tests(ticket, signal);
     if (ticket.step === "verify_tests") return this.verifyTests(ticket, signal);
@@ -53,37 +53,16 @@ export class Steps extends ReviewSteps {
   }
 
   private async architect(ticket: Ticket, signal: AbortSignal): Promise<void> {
-    const { store, repo, rules, log } = this.c;
+    const { store, rules, log } = this.c;
     const { issue, file } = await this.issueFile(ticket);
     if (issue.state !== "open")
       return store.move(ticket, "stopped", { note: "The ticket was closed" });
     store.setLabels(ticket.issue, issue.title, issue.labels);
-    if (
-      issue.labels.includes("design") &&
-      !issue.labels.includes("design:approved")
-    )
-      return this.askOwner(
-        ticket,
-        "This ticket needs a design first, and the designer agent can't run here yet. Add `design:approved` when it has one, or remove `design`.",
-      );
-
-    const master = await repo.fetchMaster();
-    const script = path.join(
-      rules,
-      ".claude/skills/branch-and-commit/scripts/branch-name.sh",
-    );
-    const branch =
-      ticket.data.branch ??
-      (
-        await must("bash", [
-          script,
-          String(ticket.issue),
-          issue.title,
-          issue.labels.join(","),
-        ])
-      ).trim();
-    const base = (await repo.fetchBranch(branch)) ?? master;
-    store.saveData(ticket, { branch, base });
+    if (await this.needsDesign(ticket, issue)) {
+      store.move(ticket, "design");
+      return log.say(ticket.issue, "needs a design before the plan");
+    }
+    await this.findBranch(ticket, issue);
 
     const before = store.latestPlan(ticket.issue);
     const files: Record<string, string> = {
@@ -452,24 +431,10 @@ export class Steps extends ReviewSteps {
     const { branch = "", head = "", pr, pushed, replies = [] } = ticket.data;
     const { version } = this.plan(ticket);
     if (pushed !== head) {
-      // Everything pushed is public at once and forever, so secrets are looked for before.
-      const scan = await this.scan(ticket, signal);
-      if (!scan["status.txt"]?.includes("gitleaks: ran"))
-        return this.askOwner(
-          ticket,
-          "The search for secrets didn't run, so nothing was pushed.",
-        );
-      const leaks = JSON.parse(scan["gitleaks.json"] ?? "[]") as {
-        File: string;
-        StartLine: number;
-        RuleID: string;
-      }[];
-      if (leaks.length)
-        return this.again(
-          ticket,
-          pushed ? "fix" : "build",
-          `Nothing was pushed, because these look like secrets:\n${leaks.map((l) => `- ${l.File}:${l.StartLine} (${l.RuleID})`).join("\n")}\nTake them out of every new commit, not only the last one. If one isn't a real secret, say so with status \`blocked\`.`,
-        );
+      const leaks = await this.leaks(ticket, signal);
+      if (leaks && !leaks.ran) return this.askOwner(ticket, NOT_SCANNED);
+      if (leaks)
+        return this.again(ticket, pushed ? "fix" : "build", leaks.found);
     }
     const issue = await github.issue(ticket.issue);
     const label = issue.labels.includes("allow:pipeline")

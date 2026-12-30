@@ -7,7 +7,7 @@ ARG PNPM_VERSION=10.28.0
 # Must match @playwright/test in pnpm-lock.yaml, or the browser tests can't find Chromium.
 ARG PLAYWRIGHT_VERSION=1.66.1
 
-# The browser QA uses. It drives the same Chromium.
+# The browser QA and the designer use. It drives the same Chromium.
 ARG BROWSER_TOOLS_VERSION=0.0.88
 
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/browsers
@@ -18,7 +18,7 @@ RUN apt-get update \
   && ln -s /opt/browsers/chromium-*/chrome-linux*/chrome /opt/browsers/chrome \
   && rm -rf /var/lib/apt/lists/* /root/.npm
 
-COPY gateway.mjs load.sh export.sh audit.sh with-local.sh browser.json /opt/luma/
+COPY gateway.mjs load.sh export.sh audit.sh with-local.sh browser.json browser-files.json /opt/luma/
 COPY docker-psql.sh /opt/luma/db-only/docker
 RUN chmod 755 /opt/luma/*.sh /opt/luma/db-only/docker \
   && mkdir -p /workspace /store /output && chown node:node /workspace /store /output

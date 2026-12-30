@@ -2,7 +2,7 @@
 
 The agents that build LumaPrice are moving from GitHub Actions to the project owner's MacBook. This page explains how the local version works and what the project owner does.
 
-> **Status (December 25, 2026): being built.** The instructions in [`local-agents/`](../../local-agents/) are written. The runner is built: once the project owner turns it on ([how](#run-it)), it takes a ticket from `ready` to **merged**, and asks when a person has to decide, on a [private dashboard](#the-dashboard), also [from their phone](#on-your-phone). It has taken its first real ticket all the way to merged. The designer is not built yet. The GitHub agents are **paused** with the `AGENTS_PAUSED` switch. Their files stay in the repo ([how they work](agent-pipeline.md), [how to pause or resume](agent-pipeline.md#pause-all-agents)). Don't resume them while the local ones run: both would act on the same PRs.
+> **Status (December 25, 2026): being built.** The instructions in [`local-agents/`](../../local-agents/) are written. The runner is built: once the project owner turns it on ([how](#run-it)), it takes a ticket from `ready` to **merged**, and asks when a person has to decide, on a [private dashboard](#the-dashboard), also [from their phone](#on-your-phone). It has taken its first real ticket all the way to merged. The designer is connected but hasn't made a real design yet. The GitHub agents are **paused** with the `AGENTS_PAUSED` switch. Their files stay in the repo ([how they work](agent-pipeline.md), [how to pause or resume](agent-pipeline.md#pause-all-agents)). Don't resume them while the local ones run: both would act on the same PRs.
 
 Approved plan: https://claude.ai/artifact/TEsDWoBpQPKm31KgnAh2MA
 
@@ -42,6 +42,21 @@ Only the project owner adds `ready`. The runner takes one ready ticket at a time
 They share [shell-rules.md](../../local-agents/shell-rules.md) (what they may do and which files they get), [scope.md](../../local-agents/scope.md) (what belongs to a ticket) and [plan-template.md](../../local-agents/plan-template.md). The answer formats are in `local-agents/schemas/`; an answer that doesn't fit its format is refused.
 
 The product owner's interviews are the exception to "started by the runner": they happen in the project owner's own Claude Code window, with their own sign-in.
+
+## The design
+
+Only for tickets with the `design` label. Nothing is planned or built until the project owner approves the design.
+
+1. The designer agent makes a clickable prototype and one screenshot for each screen, in Spanish and English.
+2. The runner checks its work: only the ticket's own design folders changed, the screenshots are real pictures that the designer looked at, and it holds no secrets. Then it opens a draft PR and writes **Design v1** on the ticket.
+3. The project owner looks at the screenshots on the dashboard. To try the prototype, they open the preview on the PR and add `/designs/<ticket>/index.html` to its address.
+4. **Approve**, and the runner adds the `design:approved` label and starts the architect. **Ask for a change**, and the designer makes the next version, as often as needed. The approval counts only for the version they looked at.
+
+The architect, the developer and QA then work from the approved screenshots, on the same branch and PR. The developer deletes the prototype; the screenshots stay in `docs/designs/`.
+
+- **The designer can't approve its own design**, and neither can the runner: only the dashboard's button, the command or a label from the project owner's account counts.
+- **A ticket that already has `design:approved`** from the project owner goes straight to the architect.
+- **To design an approved ticket again**: stop it, remove `design:approved` and `ready` on GitHub, then add `ready` back.
 
 ## The plan
 
@@ -161,10 +176,10 @@ A private web page on the MacBook. Start it with `local-agents/luma dashboard` a
 
 | Part | What is there |
 |---|---|
-| Needs you | Urgent and private findings first, then questions, plans, merges and problems, each with its buttons |
+| Needs you | Urgent and private findings first, then designs, questions, plans, merges and problems, each with its buttons |
 | Working now | The ticket, what is happening, its round and the latest steps |
 | Queue, Done | What comes next, and merged tickets with their rounds, time and tokens. Text that Claude had already read isn't counted, so the numbers are for comparing tickets, not exact plan usage |
-| A ticket's page | Every version of the plan, findings with both sides, answers, QA's screenshots, and Stop |
+| A ticket's page | Every version of the design and the plan, findings with both sides, answers, QA's screenshots, and Stop |
 
 ![The dashboard on a phone](../designs/104/screens/home-phone-light.png)
 
@@ -239,8 +254,9 @@ Write `local-agents/luma` before each one.
 | `login on`, `login off` | [Starts both with the Mac](#start-with-the-mac), and undoes it |
 | `status` | Shows what is running and what waits for you |
 | `answer 17 "1: only Admins"` | Answers the architect's questions on ticket 17. `"OK to all"` accepts every recommendation. A comment on the ticket from the project owner's account works too |
+| `approve-design 17 1` | Approves Design v1 of ticket 17. An older version is refused |
 | `approve 17 2` | Approves Plan v2 of ticket 17. An older version is refused |
-| `changes 17 "Use green"` | Asks for a new version of the plan. When the ticket has a PR, the developer agent changes that, with one more round |
+| `changes 17 "Use green"` | Asks for a new version of the design or plan that waits for you. When the ticket has a PR, the developer agent changes that, with one more round |
 | `merge 17 <commit>` | Approves merging exactly this commit. The ticket shows the full command |
 | `accept 17 <code>` | Lets agents work from the ticket's text as it is now, when someone else wrote it or it changed after `ready` |
 | `seen 17` | Takes ticket 17's urgent and private findings off the top of the status |
@@ -250,7 +266,7 @@ Write `local-agents/luma` before each one.
 
 ### Which tickets it takes
 
-Open tickets with the `ready` label, only when the project owner's account added it. The oldest one goes first. A ticket with the `design` label waits for `design:approved`. A ticket that someone else opened, a bot included, waits until the project owner accepts its exact text.
+Open tickets with the `ready` label, only when the project owner's account added it. The oldest one goes first. A ticket with the `design` label gets [a design](#the-design) first, unless the project owner already added `design:approved`. A ticket that someone else opened, a bot included, waits until the project owner accepts its exact text.
 
 ### When it stops
 
@@ -296,7 +312,7 @@ Each agent runs in a Docker container: a small closed computer inside the Mac, m
 - It has no internet. One small program, the gateway, passes on only questions to Claude and package downloads. The gateway adds the sign-in token on the way out, so **the agent never has the token**.
 - Its work comes back as plain git data. What an agent wrote never runs on the Mac itself: the runner's checks run in a container too.
 - **It can't reach the dashboard**, so an agent can't approve its own work. That includes the address for the phone. Neither can the checks, the scanners or the app that QA tests.
-- Agents that only read (all but the developer) can't change a file. QA gets the built app at `localhost:3000` with sample data, a browser and the emails the app sends, but not the database.
+- Agents that only read (all but the designer and the developer) can't change a file. The designer has a browser for its own prototype, and can't run the project's code. QA gets the built app at `localhost:3000` with sample data, a browser and the emails the app sends, but not the database.
 - **No real email is sent.** During the checks and QA, the app's emails land in a small inbox in its own container. It has no internet and can't reach the Mac, not even when it is asked to open a link in an email.
 - **A ticket can change only plain login settings of its own test database**, such as the shortest password or how often someone can sign in, and the text of the app's emails. They come from the ticket's `supabase/config.jsonc` and `supabase/templates/`. Everything else in that file is ignored: addresses, keys, mail servers, other services and anything that reads the Mac. The list is in `local-agents/runner/login-settings.ts`. When a check fails, its log names what was ignored.
 - The security scanners run in their own containers and never run the code. Only the check for known holes in packages uses the network, through the gateway.
@@ -310,7 +326,7 @@ The checks use their own database (ports 55321 and up), so the project owner's l
 
 ### For developers
 
-The code is in `local-agents/runner/`: plain TypeScript that Node 22 runs directly, with no packages of its own. `worker.ts` handles the queue, `steps.ts` holds the steps up to the PR and `review.ts` the ones after it, `rules.ts` decides about merging, `store.ts` the saved state and `sandbox.ts` the containers. The dashboard is in `dashboard/`: a plain Node web server with no framework, because it has two pages and every package it used could approve merges. `phone.ts` is the only file that runs Tailscale's command, and the tests use a stand-in for it. To look at the dashboard with made-up tickets, run this and open the link it shows:
+The code is in `local-agents/runner/`: plain TypeScript that Node 22 runs directly, with no packages of its own. `worker.ts` handles the queue, `design.ts` holds the design steps, `steps.ts` the ones up to the PR and `review.ts` the ones after it, `rules.ts` decides about merging, `store.ts` the saved state and `sandbox.ts` the containers. The dashboard is in `dashboard/`: a plain Node web server with no framework, because it has two pages and every package it used could approve merges. `phone.ts` is the only file that runs Tailscale's command, and the tests use a stand-in for it. To look at the dashboard with made-up tickets, run this and open the link it shows:
 
 ```bash
 node local-agents/runner/dashboard/sample.ts

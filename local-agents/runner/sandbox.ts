@@ -302,7 +302,8 @@ export class DockerSandbox implements Sandbox {
     try {
       const volumes = await this.workspace(job.kind, job, job.base, job.start, {
         keepCommits: job.keepCommits,
-        packages: writes || job.app,
+        // The designer runs none of the project's code.
+        packages: (writes && job.kind !== "designer") || job.app,
       });
       if (job.app) await this.startApp(job, volumes);
       // Agents that only read can't change a file, not even by mistake.
