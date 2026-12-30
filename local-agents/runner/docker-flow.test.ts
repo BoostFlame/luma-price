@@ -1,5 +1,5 @@
 // @vitest-environment node
-// The whole path of a ticket in real containers, on this repository's own code: plan, failing
+// The whole path of a ticket in real containers, on this repository's own code: design, plan, failing
 // tests, code, the five checks with a real database, the scanners, the reviews, a fix, QA in the real
 // browser, and the merge. Only Claude and GitHub
 // are stand-ins, so it costs nothing. Needs Docker: runs only with LUMA_DOCKER_TESTS=1.
@@ -27,7 +27,14 @@ vi.hoisted(() => {
 import { PROJECT, TestDatabase } from "./database.ts";
 import { DockerSandbox, NET } from "./sandbox.ts";
 import { exec } from "./exec.ts";
-import { built, finding, fixes, plan, World } from "./testing/world.ts";
+import {
+  built,
+  designs,
+  finding,
+  fixes,
+  plan,
+  World,
+} from "./testing/world.ts";
 
 const root = path.resolve(import.meta.dirname, "../..");
 const tests = {
@@ -97,6 +104,7 @@ const script = {
   turns: [],
   always: turns,
   rounds: {
+    designer: { 1: designs() },
     "code-review": {
       1: { answer: { verdict: "changes", findings: [finding()] } },
     },
@@ -164,7 +172,7 @@ const open = (host, port) => new Promise((done) => {
 const standIn = `#!/bin/sh
 cp /opt/stand-in/script.json /tmp/script.json
 export FAKE_CLAUDE=/tmp/script.json INPUT=/input
-case "$*" in *mcp__playwright*) PROBE=$(timeout 90 node /opt/stand-in/probe.cjs || echo "the probe failed"); export PROBE ;; esac
+case "$*" in *luma/browser.json*) PROBE=$(timeout 90 node /opt/stand-in/probe.cjs || echo "the probe failed"); export PROBE ;; esac
 exec node /opt/stand-in/fake-claude.mjs "$@"
 `;
 
@@ -225,11 +233,19 @@ describe.skipIf(process.env.LUMA_DOCKER_TESTS !== "1")(
         await box?.prepare();
         world.addIssue(7, {
           body: "- [ ] AC-1 It adds\n- [ ] AC-2 It serves",
-          labels: ["feature", "risk:low", "needs-human-review"],
+          labels: ["feature", "risk:low", "needs-human-review", "design"],
         });
+        await world.run();
+        expect(ticket()?.step, ticket()?.note).toBe("design_approval");
+        const design = world.store.latestDesign(7);
+        expect(await world.remote("feature/7-add-sum-helper")).toBe(
+          design?.commit,
+        );
+        world.command("approve-design", 7, { version: 1 });
         await world.run();
         await world.run();
         expect(ticket()?.step, ticket()?.note).toBe("merge_approval");
+        expect(ticket()?.data.base).toBe(design?.commit);
         expect(ticket()?.data.round).toBe(2);
         expect(world.threads().map((t) => t.resolved)).toEqual([true]);
         expect(ticket()?.data.looked).toEqual({
@@ -238,9 +254,9 @@ describe.skipIf(process.env.LUMA_DOCKER_TESTS !== "1")(
           qa: ticket()?.data.head,
         });
 
-        // The scanners really ran, on both commits.
+        // The scanners really ran, on the design and on both commits.
         const scans = readdirSync(path.join(world.home, "scans"));
-        expect(scans).toHaveLength(2);
+        expect(scans).toHaveLength(3);
         for (const scan of scans) {
           const { "status.txt": ran } = JSON.parse(
             readFileSync(path.join(world.home, "scans", scan), "utf8"),

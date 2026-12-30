@@ -5,6 +5,7 @@ import type { Step, Store, Ticket } from "../store.ts";
 /** A restart of the runner takes less than this. */
 const STUCK_MS = 3 * 60_000;
 const ASKS: Partial<Record<Step, string>> = {
+  design_approval: "has a design for you to look at",
   answers: "has questions for you",
   approval: "has a plan for you to approve",
   merge_approval: "waits for you to approve the merge",

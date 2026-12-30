@@ -152,6 +152,12 @@ export class GitHub {
       body,
     });
   }
+  /** Adding a label that is already there changes nothing. */
+  async addLabel(number: number, label: string): Promise<void> {
+    await this.send(`repos/${REPO}/issues/${number}/labels`, "POST", {
+      labels: [label],
+    });
+  }
   async openPr(
     branch: string,
   ): Promise<{ number: number; url: string } | null> {
