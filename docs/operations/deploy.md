@@ -2,7 +2,7 @@
 
 ## What changed
 
-Merging a pull request to `master` publishes nothing. The live app stays as it is until the project owner presses the **Deploy** button, for example after 4 to 6 good merges have piled up. The button runs `.github/workflows/deploy.yml` (name `Deploy`). It checks the code again, applies the new database changes to the production database, and only then publishes that same version on Vercel.
+Merging a pull request to `master` publishes nothing. The live app stays as it is until the project owner presses the **Deploy** button, for example after 4 to 6 good merges have piled up. The button runs `.github/workflows/deploy.yml` (name `Deploy`). It confirms that CI already passed on that exact version, scans it for leaked keys and vulnerable packages, applies the new database changes to the production database, and only then publishes that same version on Vercel.
 
 ## How to press the button
 
@@ -22,7 +22,7 @@ Only the project owner, on master
   → are the deploy secrets set?
         │
         ▼
-lint · typecheck · unit tests · package audit + secret scan   (in parallel, no secrets)
+Scan: Supabase CLI version · secret scan · package audit   (no secrets)
         │
         ▼
 Database changes: list the pending migrations (run summary) → apply them   (skipped on a dry run)
@@ -30,6 +30,8 @@ Database changes: list the pending migrations (run summary) → apply them   (sk
         ▼
 Publish to Vercel (production), same commit   (skipped on a dry run)
 ```
+
+Lint, typecheck, unit tests, e2e tests and the build aren't repeated: CI runs them on every merge to `master`, and a real deploy refuses a commit where they haven't all passed. The scan stays because CI doesn't do it, and because a package can be reported as vulnerable after the merge. A dry run only warns when CI hasn't passed yet.
 
 Any failure stops the run there: later steps don't run, and the run turns red. The run summary shows the commit, the pending database changes, "Applied." and the live link.
 
@@ -41,7 +43,6 @@ Any failure stops the run there: later steps don't run, and the run turns red. T
 | Check this is the newest master | `master` got a new commit after this run started (or an old run was re-run). | Start a new Deploy run. |
 | Check CI passed on this commit | CI on that `master` commit is still running or failed. | Wait for CI, or fix it with a PR, then run Deploy again. |
 | Check deploy secrets | One of the four secrets below is missing. | Do the one-time setup. |
-| lint, typecheck or unit | A code problem on `master`. | Fix it with a PR, then deploy again. |
 | Pinned Supabase CLI matches the project | The Supabase CLI was updated in `package.json` but not in `deploy.yml`. | Update `SUPABASE_CLI_VERSION` in `deploy.yml` to the version in `pnpm-lock.yaml`. |
 | Vulnerable packages (pnpm audit) | A package has a high or critical known vulnerability. | Update the package (Dependabot usually opens the PR). On a network error, re-run. |
 | Secret scan of the whole repo (gitleaks) | Something that looks like a key is somewhere in the repo's history. | If it's real: rotate the key first, then remove it. If it's a confirmed false positive: add the fingerprint from the log to `.gitleaksignore` in a PR. |
