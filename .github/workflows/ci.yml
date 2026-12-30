@@ -1,6 +1,8 @@
 # Required checks on master: lint, typecheck, unit, e2e, build.
 # Keep the workflow name "CI" and these job names: branch protection and the
 # board agents (review agent listens for workflow_run of "CI") depend on them.
+# Every job must run on a push to master, never skip: Deploy doesn't repeat these checks,
+# it only looks for a successful CI run on that commit.
 name: CI
 
 on:
@@ -32,7 +34,7 @@ jobs:
       - run: pnpm lint
       - name: Test the pipeline scripts
         # Every .github/scripts/*.test.sh file. Runs even when pnpm lint fails, so one run
-        # shows both results. Not copied to deploy.yml: Deploy doesn't use these scripts.
+        # shows both results.
         if: ${{ !cancelled() }}
         run: bash .github/scripts/run-tests.sh
 
