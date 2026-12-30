@@ -367,7 +367,7 @@ jobs:
         if: hashFiles('.github/actions/setup/action.yml') != ''
         with:
           # This job runs agent and PR code, so it must not save the shared pnpm cache
-          # that other workflows (Deploy among them) restore.
+          # that other workflows (CI on master among them) restore.
           cache: none
 
       - name: Save the issue for the agent

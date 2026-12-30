@@ -4,12 +4,13 @@
 # refused by the `gate` job before anything else runs.
 #
 # Order: gate (who, which branch, newest master, CI passed on this commit, secrets set)
-# -> lint, typecheck, unit, scan (gitleaks + pnpm audit) in parallel, with no secrets
+# -> scan (gitleaks + pnpm audit + the Supabase CLI version), with no secrets
 # -> database (list pending migrations in the summary, then apply them)
 # -> publish (Vercel production deploy of the same commit). Dry run stops after the list.
 #
 # - It looks up CI runs by the workflow file `ci.yml` (name `CI`): don't rename it.
-# - The lint, typecheck and unit jobs copy ci.yml's steps: keep them in step with it.
+# - Lint, typecheck, unit, e2e and build are not repeated here: the gate refuses a real
+#   deploy unless CI passed them on this exact commit. `scan` stays because CI doesn't do it.
 # - Jobs that hold secrets (`database`, `publish`) or decide who may deploy (`gate`)
 #   must never use `.github/scripts/` or `.github/actions/`: agents can change those
 #   files, but not this one.
@@ -20,7 +21,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: "Dry run: run the checks and list the database changes; apply and publish nothing"
+        description: "Dry run: scan the code and list the database changes; apply and publish nothing"
         type: boolean
         default: true
 
@@ -33,7 +34,7 @@ concurrency:
 
 env:
   NEXT_TELEMETRY_DISABLED: 1
-  # The exact Supabase CLI version in pnpm-lock.yaml (the lint job checks they match).
+  # The exact Supabase CLI version in pnpm-lock.yaml (the scan job checks they match).
   SUPABASE_CLI_VERSION: 3.7.0
   # Exact version, never latest or a range. Update by hand.
   VERCEL_CLI_VERSION: 69.6.0
@@ -124,66 +125,6 @@ jobs:
             echo
           } >> "$GITHUB_STEP_SUMMARY"
 
-  lint:
-    name: lint
-    needs: gate
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-      - run: pnpm lint
-      - name: Pinned Supabase CLI matches the project
-        run: |
-          installed=$(pnpm exec supabase --version)
-          if [ "$installed" != "$SUPABASE_CLI_VERSION" ]; then
-            echo "::error::SUPABASE_CLI_VERSION in deploy.yml is $SUPABASE_CLI_VERSION but the project uses $installed. Update it in deploy.yml."
-            exit 1
-          fi
-
-  typecheck:
-    name: typecheck
-    needs: gate
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-      - run: pnpm typecheck
-
-  unit:
-    name: unit
-    needs: gate
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    env:
-      # Runs the database tests (*.db.test.ts) too.
-      SUPABASE_DB_TESTS: 1
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-      - name: Start a local Supabase
-        # Only the database, API and login services. The CLI's demo keys only work
-        # against this throwaway database, so this job needs no real secrets.
-        run: pnpm db:start -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
-      - name: Pass its address and keys to the next steps
-        # `supabase status -o env` prints NAME="value"; GITHUB_ENV wants NAME=value.
-        run: pnpm --silent db:env | sed -E 's/^([A-Z0-9_]+)="(.*)"$/\1=\2/' >> "$GITHUB_ENV"
-      - run: pnpm db:migrate
-      - run: pnpm test
-      - name: Stop Supabase
-        if: ${{ always() }}
-        run: pnpm db:stop --no-backup
-
   scan:
     name: scan
     needs: gate
@@ -195,6 +136,14 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
+      - name: Pinned Supabase CLI matches the project
+        # Reads the exact version from pnpm-lock.yaml, so nothing has to be installed.
+        run: |
+          locked=$(sed -nE 's/^  supabase@([^:(]+).*:$/\1/p' pnpm-lock.yaml | sort -u)
+          if [ "$locked" != "$SUPABASE_CLI_VERSION" ]; then
+            echo "::error::SUPABASE_CLI_VERSION in deploy.yml is $SUPABASE_CLI_VERSION but the project uses $locked. Update it in deploy.yml."
+            exit 1
+          fi
       - name: Secret scan of the whole repo (gitleaks)
         run: |
           cd "$RUNNER_TEMP"
@@ -214,7 +163,7 @@ jobs:
 
   database:
     name: Database changes
-    needs: [gate, lint, typecheck, unit, scan]
+    needs: [gate, scan]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

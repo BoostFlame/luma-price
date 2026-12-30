@@ -26,7 +26,7 @@ concurrency:
 
 env:
   # Must match SUPABASE_CLI_VERSION in deploy.yml: the exact Supabase CLI version in
-  # pnpm-lock.yaml (deploy.yml's lint job checks they match).
+  # pnpm-lock.yaml (deploy.yml's scan job checks they match).
   SUPABASE_CLI_VERSION: 3.7.0
 
 jobs:

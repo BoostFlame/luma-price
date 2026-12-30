@@ -5,7 +5,7 @@ inputs:
     description: >-
       "pnpm" restores and saves the shared pnpm store cache; "none" turns caching off.
       Jobs that run agent or PR code on master-scoped runs (dev, QA) pass "none", so they
-      can't save a poisoned cache that other workflows, Deploy among them, restore.
+      can't save a poisoned cache that other workflows, CI on master among them, restore.
     required: false
     default: pnpm
 runs:
