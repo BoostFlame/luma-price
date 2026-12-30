@@ -18,7 +18,7 @@ Agents write about people by role, never by name: the **project owner** approves
    - If GitHub's free minutes run out, the MacBook's own checks are enough to merge, with a note on the PR.
    - Problems the review, security or QA agents find outside the ticket don't block the PR. The product owner agent decides whether each belongs here, already has a ticket, needs a new one in Backlog or isn't a real problem. The project owner picks which ones to start. See [Findings outside the ticket](local-agents.md#findings-outside-the-ticket).
    - ✅ PRs that touch database migrations, login, access rules, secrets, payments, CI or the agents themselves are labeled `needs-human-review` and wait for the project owner.
-7. **Deploy** ✅. Merging to `master` publishes nothing. When a few good changes have piled up, the project owner presses Deploy (GitHub > Actions > Deploy). It checks the code again, lists the database changes, applies them, then publishes that same version. See [Deploys](../operations/deploy.md). Every PR gets a preview link to try it first; previews never touch the production database.
+7. **Deploy** ✅. Merging to `master` publishes nothing. When a few good changes have piled up, the project owner presses Deploy (GitHub > Actions > Deploy). It confirms CI passed on that version, scans it for leaked keys and vulnerable packages, lists the database changes, applies them, then publishes that same version. See [Deploys](../operations/deploy.md). Every PR gets a preview link to try it first; previews never touch the production database.
 
 ## Branches and commits
 

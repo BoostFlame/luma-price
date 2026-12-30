@@ -112,7 +112,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           # This job builds and runs PR code, so it must not save the shared pnpm cache
-          # that other workflows (Deploy among them) restore.
+          # that other workflows (CI on master among them) restore.
           cache: none
 
       # Same steps as the e2e job in ci.yml: the Supabase CLI from package.json, only the

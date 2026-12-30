@@ -27,6 +27,6 @@ The shared setup also reserves Supabase's network ports (54320 to 54329) on GitH
 CI passing on `master` publishes nothing: the project owner starts the Deploy workflow by hand (see [Deploys](deploy.md)).
 
 ## Rules
-- Don't rename the workflow or its jobs: the QA workflow and the board agents match them by name. The [Deploy workflow](deploy.md) also looks up CI runs by the file `ci.yml`, to refuse a `master` commit whose checks didn't pass, and it repeats the `lint`, `typecheck` and `unit` steps: copy any change to those jobs into `deploy.yml`. The one exception is the step **Test the pipeline scripts** in `lint`: Deploy doesn't use those scripts, so it doesn't test them.
+- Don't rename the workflow or its jobs: the QA workflow and the board agents match them by name. The [Deploy workflow](deploy.md) also looks up CI runs by the file `ci.yml`, to refuse a `master` commit whose checks didn't pass. It doesn't repeat them, so every CI job must keep running on a push to `master`: never add a condition that skips one there.
 - Never skip, disable or weaken a check to get green. Fix the cause.
 - Changing CI is a `needs-human-review` change: the project owner approves it, and it doesn't auto-merge.
