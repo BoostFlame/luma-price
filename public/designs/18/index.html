@@ -80,9 +80,8 @@ svg { flex: none; display: block; }
 .lang { display: flex; padding: 2px; border-radius: 999px; background: var(--muted); }
 .lang button { min-width: 44px; min-height: 44px; padding: 0 10px; border-radius: 999px; font-size: 15px; font-weight: 600; }
 .lang [aria-current] { background: var(--primary); color: var(--primary-foreground); }
-.lang .full { display: none; }
 .avatar { width: 48px; height: 48px; border-radius: 50%; background: var(--accent); color: var(--accent-foreground); display: grid; place-items: center; font-weight: 700; font-size: 18px; flex: none; }
-button.avatar { border: 1.5px solid var(--primary); }
+button.avatar { margin-left: auto; border: 1.5px solid var(--primary); }
 .topnav { display: none; }
 
 /* Page */
@@ -128,6 +127,8 @@ dialog[open] { animation: up .32s ease; }
 fieldset { border: 0; margin: 18px 0; padding: 0; min-width: 0; }
 legend { padding: 0; font-weight: 700; margin-bottom: 8px; }
 .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; border-radius: 20px; background: var(--muted); }
+.seg.two { grid-template-columns: repeat(2, 1fr); }
+.seg.two label { min-height: 48px; }
 .seg label { position: relative; min-height: 64px; border-radius: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 15px; font-weight: 600; cursor: pointer; }
 .seg input { position: absolute; inset: 0; opacity: 0; margin: 0; width: 100%; height: 100%; cursor: pointer; }
 .seg label:has(:checked) { background: var(--primary); color: var(--primary-foreground); }
@@ -149,7 +150,6 @@ dialog .banner { margin-bottom: 14px; }
 .auth > * { width: min(100%, max(412px, 240px + 22vw)); margin-inline: auto; }
 .auth .bar { display: flex; justify-content: flex-end; }
 .auth .lang { background: var(--glass); padding: 4px; }
-.auth .lang .short { display: none; } .auth .lang .full { display: inline; }
 .auth main { justify-content: center; padding: 20px 0; }
 .auth h1 { font-size: 32px; text-align: center; }
 .google { min-height: 56px; width: 100%; border-radius: 24px; border: 1px solid var(--g-border); background: var(--g-bg); color: var(--g-text); font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 12px; }
@@ -160,9 +160,7 @@ dialog .banner { margin-bottom: 14px; }
   .topnav { display: flex; gap: 4px; }
   .topnav button { min-height: 48px; padding: 0 16px; border-radius: 16px; display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--muted-foreground); }
   .topnav button:not([aria-current]):hover { background: var(--muted); }
-  .lang { margin-left: auto; }
   .lang button { padding: 0 16px; }
-  .lang .short { display: none; } .lang .full { display: inline; }
   .tabs { display: none; }
   .has-tabs main { padding-bottom: 32px; }
   .center { padding: 56px 24px; }
@@ -173,13 +171,12 @@ dialog .banner { margin-bottom: 14px; }
   @keyframes drop { from { opacity: 0; transform: translateY(-8px); } }
   .grab { display: none; }
 }
-/* Tablets: a tighter header so three tabs and both language names fit */
+/* Tablets: a tighter header so three tabs fit */
 @media (min-width: 48rem) and (max-width: 59.99rem) {
   .top { padding-left: 18px; gap: 8px; }
   .brand { margin-right: 0; }
   .topnav { gap: 0; }
   .topnav button { padding: 0 10px; gap: 6px; }
-  .lang button { padding: 0 12px; }
 }
 @media (prefers-reduced-motion: reduce) { *,*::before, dialog[open] { animation: none !important; transition: none !important; } }
 
@@ -288,8 +285,10 @@ function applyTheme() {
   const device = S.device === "auto" ? (media.matches ? "dark" : "light") : S.device;
   document.documentElement.dataset.theme = S.theme === "system" ? device : S.theme;
 }
-const langSwitch = () => `<div class="lang" role="group" aria-label="${t("lang")}">${[["es", "Español"], ["en", "English"]].map(([c, n]) =>
-  `<button type="button" data-lang="${c}" lang="${c}" aria-label="${n}" ${S.lang === c ? 'aria-current="true"' : ""}><span class="short">${c.toUpperCase()}</span><span class="full">${n}</span></button>`).join("")}</div>`;
+const LANGS = [["es", "Español"], ["en", "English"]];
+// Sign-in screen only. Signed in, the language is in the account menu.
+const langSwitch = () => `<div class="lang" role="group" aria-label="${t("lang")}">${LANGS.map(([c, n]) =>
+  `<button type="button" data-lang="${c}" lang="${c}" ${S.lang === c ? 'aria-current="true"' : ""}>${n}</button>`).join("")}</div>`;
 const navItems = () => S.role === "admin" ? ["home", "users", "settings"] : [];
 const navButtons = (size) => navItems().map((p) => `<button type="button" data-page="${p}" ${S.page === p ? 'aria-current="page"' : ""}>${icon(p, size)}<span>${t(p)}</span></button>`).join("");
 const message = (i, title, text, button = "", cls = "") =>
@@ -318,7 +317,7 @@ function render() {
     const tabs = navItems().length > 0;
     app.innerHTML = `<div class="${tabs ? "has-tabs" : ""}" style="flex:1;display:flex;flex-direction:column">
       <header class="top glass"><a class="brand" href="#" data-page="home">LumaPrice</a>
-        ${tabs ? `<nav class="topnav" aria-label="${t("nav")}">${navButtons(20)}</nav>` : ""}${langSwitch()}
+        ${tabs ? `<nav class="topnav" aria-label="${t("nav")}">${navButtons(20)}</nav>` : ""}
         <button type="button" class="avatar" data-do="menu" aria-haspopup="dialog" aria-label="${t("openAccount")}: ${email()}">${email()[0].toUpperCase()}</button></header>
       <main>${S.state === "offline" ? `<div class="banner" role="status">${icon("offline")}<div><strong>${t("offTitle")}</strong>${t("off")}</div></div>` : ""}${body()}</main>
       ${tabs ? `<nav class="tabs glass" aria-label="${t("nav")}">${navButtons(24)}</nav>` : ""}</div>`;
@@ -330,6 +329,8 @@ function renderMenu() {
   menu.innerHTML = `<div class="grab"></div>
     <div class="mhead"><h2 id="menu-title">${t("account")}</h2><button type="button" class="icon" data-do="close" aria-label="${t("close")}">${icon("close")}</button></div>
     <div class="who"><span class="avatar" aria-hidden="true">${email()[0].toUpperCase()}</span><div><div class="email">${email().replace(/[.@]/g, "<wbr>$&")}</div><span class="chip">${t(S.role)}</span></div></div>
+    <fieldset><legend>${t("lang")}</legend><div class="seg two">${LANGS.map(([c, n]) =>
+      `<label lang="${c}"><input type="radio" name="lang" value="${c}" ${S.lang === c ? "checked" : ""}><span>${n}</span></label>`).join("")}</div></fieldset>
     <fieldset><legend>${t("theme")}</legend><div class="seg">${["light", "dark", "system"].map((v) =>
       `<label><input type="radio" name="theme" value="${v}" ${S.theme === v ? "checked" : ""}>${icon(v, 22)}<span>${t(v)}</span></label>`).join("")}</div>
       <p class="hint muted">${t(S.theme === "system" ? "themeSystem" : "themeFixed")}</p></fieldset>
@@ -366,6 +367,10 @@ document.addEventListener("click", (e) => {
   ({ menu: openMenu, close: () => menu.close(), out: signOut, signin: () => go("home"), retry: () => go(S.page) })[b.dataset.do]();
 });
 menu.addEventListener("change", (e) => {
+  if (e.target.name === "lang") { // the menu stays open, in the new language
+    S.lang = e.target.value; render(); renderMenu(); $('[name="lang"]:checked', menu).focus({ preventScroll: true });
+    return;
+  }
   S.theme = e.target.value; store.set(S.theme); applyTheme();
   $(".hint", menu).textContent = t(S.theme === "system" ? "themeSystem" : "themeFixed");
 });
