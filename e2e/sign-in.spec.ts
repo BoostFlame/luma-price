@@ -193,6 +193,29 @@ for (const { prefix, message } of [
   });
 }
 
+// #18: the signed-in header loses the language switch; sign in keeps it.
+test("the language switch is at the top of sign in, above the Lp logo", async ({
+  page,
+}) => {
+  for (const { path, label } of [
+    { path: "/sign-in", label: "Idioma" },
+    { path: "/en/sign-in", label: "Language" },
+  ]) {
+    await page.goto(path);
+    const language = page.getByRole("navigation", { name: label });
+    await expect(language.getByRole("link", { name: "Español" })).toBeVisible();
+    await expect(language.getByRole("link", { name: "English" })).toBeVisible();
+    const logo = page.getByText("Lp", { exact: true });
+    await expect(logo).toBeVisible();
+
+    const top = (await language.boundingBox())!;
+    expect(top.y).toBeLessThan(80);
+    expect(top.y + top.height).toBeLessThanOrEqual(
+      (await logo.boundingBox())!.y,
+    );
+  }
+});
+
 // AC-5.6
 test("switching language on sign in keeps the wanted page", async ({
   page,
