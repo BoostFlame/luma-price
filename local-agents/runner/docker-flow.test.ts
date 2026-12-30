@@ -155,6 +155,8 @@ const open = (host, port) => new Promise((done) => {
   await ask("initialize", { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "test", version: "1" } });
   tools.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\\n");
   await ask("tools/call", { name: "browser_navigate", arguments: { url: "http://localhost:3000/en" } });
+  // The sign-in page shows an empty card first.
+  await ask("tools/call", { name: "browser_wait_for", arguments: { text: "Continue with Google" } });
   const page = JSON.stringify(await ask("tools/call", { name: "browser_snapshot", arguments: {} }));
   await ask("tools/call", { name: "browser_take_screenshot", arguments: { filename: "home.png", type: "png" } });
   let readOnly = false;
@@ -166,7 +168,7 @@ const open = (host, port) => new Promise((done) => {
   const answers = async (url) => { try { return (await fetch(url)).ok ? "answers" : "refuses"; } catch { return "is closed"; } };
   const login = await answers("http://127.0.0.1:54321/auth/v1/health?apikey=x");
   const inbox = await answers("http://127.0.0.1:54324/api/v1/messages");
-  console.log(["app", app ? "open" : "closed", "page", /Sign in/.test(page) ? "shows its text" : "unknown", "login", login, "inbox", inbox, "workspace", readOnly ? "read only" : "writable", "closed", ...closed].join(" "));
+  console.log(["app", app ? "open" : "closed", "page", /Continue with Google/.test(page) ? "shows its text" : "unknown", "login", login, "inbox", inbox, "workspace", readOnly ? "read only" : "writable", "closed", ...closed].join(" "));
   process.exit(0);
 })();
 `;
