@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import type { Plan, VersionNote } from "../render.ts";
+import { type BacklogTicket, saveBacklog } from "../backlog.ts";
 import { type Step, Store, type Thread, type TicketData } from "../store.ts";
 import type { SavedPlan } from "./pages.ts";
 import { Dashboard } from "./server.ts";
@@ -135,6 +136,21 @@ export class Desk {
     store.move(store.ticket(issue)!, step, { note, data });
     return store.ticket(issue)!;
   }
+  /** Open tickets on GitHub, as if the runner had just looked. */
+  backlog(...tickets: (Partial<BacklogTicket> & { number: number })[]) {
+    saveBacklog(
+      this.store,
+      tickets.map((t) => ({
+        title: TITLES[t.number] ?? "Add a sum helper",
+        labels: ["feature", "risk:low"],
+        byOwner: true,
+        ready: null,
+        waitsFor: [],
+        blockedBy: 0,
+        ...t,
+      })),
+    );
+  }
   plan(issue: number, change: Partial<Plan> = {}, note?: Partial<VersionNote>) {
     const plan: SavedPlan = {
       in_short:
@@ -251,6 +267,11 @@ const TITLES: Record<number, string> = {
   26: "Import prices from a file",
   30: "Remember light or dark mode",
   12: "Show prices in Bs",
+  31: "Show when a price last changed",
+  33: "Keep the last search open",
+  34: "Edit categories",
+  36: "Move products between categories",
+  38: "New look for the product page",
 };
 export const mergeData = (change: TicketData = {}): TicketData => ({
   head: HEAD,

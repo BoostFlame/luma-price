@@ -272,9 +272,12 @@ export class World {
       by?: string;
       author?: string;
       at?: string;
+      ready?: boolean;
     } = {},
   ) {
-    const labels = ["ready", ...(options.labels ?? ["feature", "risk:low"])];
+    const { ready = true } = options;
+    const labels = [...(options.labels ?? ["feature", "risk:low"])];
+    if (ready) labels.unshift("ready");
     this.changeGh((s) => {
       s.issues.push({
         number,
@@ -287,7 +290,7 @@ export class World {
         state: "open",
         labels: labels.map((name) => ({ name })),
       });
-      this.label(s, number, "ready", options.by, options.at);
+      if (ready) this.label(s, number, "ready", options.by, options.at);
     });
   }
   label(

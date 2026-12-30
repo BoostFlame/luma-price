@@ -1,3 +1,11 @@
+import {
+  backlog,
+  type BacklogTicket,
+  numbersOf,
+  saveBacklog,
+  toBacklogTicket,
+  whyNot,
+} from "./backlog.ts";
 import { POLL_MS, TROUBLE_MS, UNKNOWN_LIMIT_MS } from "./config.ts";
 import { ToolError } from "./exec.ts";
 import { type Comment, marker, MARKER } from "./github.ts";
@@ -166,8 +174,17 @@ export class Worker {
   }
   /** Returns false when GitHub already has it. */
   private async send(row: OutboxRow): Promise<boolean> {
-    const { github } = this.c;
+    const { github, store } = this.c;
     const { issue: number, kind, extra } = row;
+    if (kind === "ready") {
+      const { state, labels } = await github.issue(number);
+      if (state !== "open" || labels.includes("ready")) return false;
+      // The project owner chose it, so the label counts as theirs.
+      await github.addLabel(number, "ready");
+      // Looks at GitHub right away, so the ticket doesn't wait for the next minute.
+      store.clearTimer("poll");
+      return true;
+    }
     if (kind === "label") {
       await github.addLabel(number, extra.label ?? "");
       return true;
@@ -209,8 +226,15 @@ export class Worker {
   /** Turns what's new on GitHub into events. */
   async poll(): Promise<void> {
     const { store, github, log } = this.c;
-    for (const issue of await github.readyIssues()) {
-      const added = await github.labelAdded(issue.number, "ready");
+    const { issues, open } = await github.openIssues();
+    const seen: BacklogTicket[] = [];
+    for (const issue of issues) {
+      const ready = issue.labels.includes("ready");
+      const added = ready
+        ? await github.labelAdded(issue.number, "ready")
+        : null;
+      const by = added && !added.byOwner ? "other" : "owner";
+      seen.push(toBacklogTicket(issue, open, ready ? by : null));
       if (!added) continue;
       if (added.byOwner)
         store.addEvent(
@@ -237,6 +261,7 @@ export class Worker {
           "was marked ready by someone other than the project owner, so it is ignored",
         );
     }
+    saveBacklog(store, seen);
     for (const ticket of store.tickets().filter((t) => t.step === "answers")) {
       const round = store.questions(ticket.issue).at(-1)?.round;
       const comments = await github.comments(ticket.issue);
@@ -271,6 +296,8 @@ export class Worker {
       store.setMeta("paused", null);
       return "Working again";
     }
+    if (event.type === "queue")
+      return this.queue(numbersOf(event.payload.issues), event.id);
     if (event.type === "ignored" || event.issue === null) return "ignored";
     const ticket = store.ticket(event.issue);
     if (event.type === "ready") {
@@ -371,6 +398,37 @@ export class Worker {
       return "Trying again";
     }
     return "unknown";
+  }
+
+  /**
+   * Marks the chosen tickets ready on GitHub, one after the other. They come back from there
+   * like any ticket the project owner marks, so the same rules decide what is taken.
+   */
+  private queue(numbers: number[], eventId: number): string {
+    const { store } = this.c;
+    const tickets = backlog(store)?.tickets ?? [];
+    const added: number[] = [];
+    const refused: string[] = [];
+    for (const number of numbers) {
+      const ticket = tickets.find((t) => t.number === number);
+      const why = store.ticket(number)
+        ? "the runner already has it"
+        : ticket
+          ? whyNot(ticket)
+          : "it isn't an open ticket";
+      if (why) {
+        refused.push(`Ticket ${number} wasn't added: ${why}.`);
+        continue;
+      }
+      store.post(`${number}:ready:${eventId}`, number, "", "ready");
+      added.push(number);
+    }
+    const said = added.length
+      ? [
+          `Added to the queue: ticket ${added.join(", ")}. The runner marks ${added.length === 1 ? "it" : "them"} ready on GitHub first.`,
+        ]
+      : [];
+    return [...said, ...refused].join(" ");
   }
 
   /** A change to a PR that is already open: the developer agent does it and everyone looks again. */

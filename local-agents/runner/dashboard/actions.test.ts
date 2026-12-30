@@ -193,6 +193,24 @@ it("marks as seen only the private findings that were on the page", async () => 
   expect(w.store.urgent().map((u) => u.thread.title)).toEqual(["Second hole"]);
 });
 
+it("puts the tickets chosen on the page in the queue", async () => {
+  w.addIssue(7, { ready: false, labels: ["feature", "risk:high"] });
+  w.addIssue(8, { ready: false });
+  await w.run();
+  const nothing = await d.press("/", "queue");
+  expect(await d.page(String(nothing.headers.location))).toContain(
+    "Nothing was sent",
+  );
+  w.turns({ answer: plan() });
+  const answer = await d.press("/", "queue", { pick: "7" });
+  // Until the runner is done with it, it can't be chosen twice.
+  expect(await d.page()).not.toMatch(/name="pick"\s+value="7"/);
+  expect(await said(answer)).toContain("Added to the queue: ticket 7");
+  await w.run();
+  expect(ticket().step).toBe("approval");
+  expect(await d.page()).toMatch(/name="pick"\s+value="8"/);
+});
+
 it("says so when nothing was filled in", async () => {
   w.addIssue(7, { labels: ["feature", "risk:high"] });
   w.turns({ answer: plan() });

@@ -10,6 +10,7 @@ export const HELP = `How to use it:
   luma open                          open the dashboard in the browser, signed in
   luma phone on                      open the dashboard to your phone, through Tailscale ("off" undoes it)
   luma login on                      start the runner and the dashboard with the Mac ("off" undoes it)
+  luma queue 17 18                   mark tickets 17 and 18 ready, so the runner takes them in turn
   luma status                        what is running, and what waits for you
   luma answer 17 "1: only Admins"    answer the architect's questions ("OK to all" also works)
   luma approve-design 17 1           approve Design v1 of ticket 17
@@ -34,6 +35,12 @@ export function readCommand(args: string[]): Command {
   const [type = "", ticket, ...rest] = args;
   if (type === "pause" || type === "resume")
     return { type, issue: null, payload: {} };
+  if (type === "queue") {
+    const issues = args.slice(1);
+    if (!issues.length || !issues.every((n) => /^\d{1,9}$/.test(n)))
+      throw new ToolError("Which tickets? For example: luma queue 17 18");
+    return { type, issue: null, payload: { issues: issues.map(Number) } };
+  }
   if (
     ![
       "answer",

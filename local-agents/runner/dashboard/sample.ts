@@ -75,6 +75,13 @@ export function fill(d: Desk, pictures: Buffer[] = []) {
     prUrl: "https://github.com/BoostFlame/luma-price/pull/102",
   });
   d.design(30, pictures);
+  d.backlog(
+    { number: 31 },
+    { number: 33, labels: ["enhancement", "risk:low"] },
+    { number: 34, labels: ["feature", "risk:medium"] },
+    { number: 36, labels: ["feature", "risk:medium"], waitsFor: [34] },
+    { number: 38, labels: ["design", "feature", "risk:low"] },
+  );
   const log = [
     "2026-12-23 09:12  Ticket 26: is ready: Import prices from a file",
     "2026-12-23 09:13  Ticket 26: the architect agent started",

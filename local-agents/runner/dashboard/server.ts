@@ -250,7 +250,8 @@ export class Dashboard {
   }
   /** What became of the last action. */
   private said(key: string | null): string | null {
-    if (key === "empty") return "Nothing was sent: write something first.";
+    if (key === "empty")
+      return "Nothing was sent: write or choose something first.";
     if (!key?.startsWith("command:") || !this.store.hasEvent(key)) return null;
     return (
       this.store.eventResult(key) ??
@@ -316,6 +317,10 @@ function toCommand(form: URLSearchParams): Command | null {
   const type = form.get("type") ?? "";
   const issue = form.get("issue") ?? "";
   if (type === "pause" || type === "resume") return readCommand([type]);
+  if (type === "queue") {
+    const picked = form.getAll("pick");
+    return picked.length ? readCommand([type, ...picked]) : null;
+  }
   const words: Record<string, () => string> = {
     answer: () => answers(form),
     approve: () => form.get("version") ?? "",

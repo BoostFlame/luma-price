@@ -225,6 +225,7 @@ describe("an action", () => {
     expect((await send({ text: "x".repeat(200_000) })).status).toBe(413);
     expect((await send({ type: "ready" })).status).toBe(400);
     expect((await send({ type: "answer --help" })).status).toBe(400);
+    expect((await send({ type: "queue", pick: "7 --x" })).status).toBe(400);
     expect(d.events()).toEqual([]);
   });
 });
@@ -234,6 +235,7 @@ describe("text from tickets, plans and findings", () => {
   const TOKEN = `sk-ant-oat01-${"x".repeat(60)}`;
   it("never becomes part of the page, wherever it is", async () => {
     const all = `${evil} ${TOKEN}`;
+    d.backlog({ number: 31, title: all, labels: [`risk:${all}`] });
     d.ticket(21, "answers");
     d.store.addQuestions(21, [
       {

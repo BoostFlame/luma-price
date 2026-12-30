@@ -69,6 +69,27 @@ it("puts what needs the project owner first, then the work, the queue and what i
   expect(page).toContain("121 thousand tokens");
 });
 
+it("offers the open tickets that can start, and says why others can't", async () => {
+  expect(await text()).toContain("after the runner’s next look at GitHub");
+  d.ticket(26, "build");
+  d.backlog(
+    { number: 26 },
+    { number: 31, byOwner: false },
+    { number: 34, ready: "owner" },
+    { number: 36, waitsFor: [34] },
+  );
+  const page = await d.page();
+  const boxes = [...page.matchAll(/name="pick"\s+value="(\d+)"/g)];
+  expect(boxes.map((m) => m[1])).toEqual(["31"]);
+  const words = await text();
+  expect(words).toContain("written by someone else");
+  expect(words).toMatch(/On the way to the queue\s+Edit categories/);
+  expect(words).toMatch(
+    /Can’t start yet\s+Move products between categories.*waits for #34/,
+  );
+  expect(words).not.toContain("As it was on GitHub at");
+});
+
 it("shows a finding with both sides, and what stays private", async () => {
   d.ticket(17, "merge_approval", mergeData({ untested: ["AC-3: no camera"] }));
   d.finding(17, {

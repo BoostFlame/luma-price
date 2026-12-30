@@ -200,7 +200,8 @@ export type OutboxRow = {
   key: string;
   issue: number;
   body: string;
-  kind: "comment" | "label" | "thread" | "reply" | "resolve" | "reopen";
+  kind:
+    "comment" | "label" | "ready" | "thread" | "reply" | "resolve" | "reopen";
   /** For a new thread its place, for the others the key of their thread. */
   extra: {
     label?: string;

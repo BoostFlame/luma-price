@@ -24,7 +24,7 @@ ready ─▶ Design ─▶ Architect ─▶ Developer ─▶ Runner's ─▶ Cod
                                                    (3 rounds at most)
 ```
 
-Only the project owner adds `ready`. The runner takes one ready ticket at a time, and moves to the next only when the first is waiting for a person.
+Only the project owner decides what gets `ready`, on GitHub or by [choosing it on the dashboard](#choose-what-the-agents-work-on). The runner takes one ready ticket at a time, and moves to the next only when the first is waiting for a person.
 
 ## The agents
 
@@ -179,6 +179,7 @@ A private web page on the MacBook. Start it with `local-agents/luma dashboard` a
 | Needs you | Urgent and private findings first, then designs, questions, plans, merges and problems, each with its buttons |
 | Working now | The ticket, what is happening, its round and the latest steps |
 | Queue, Done | What comes next, and merged tickets with their rounds, time and tokens. Text that Claude had already read isn't counted, so the numbers are for comparing tickets, not exact plan usage |
+| Choose what's next | Open tickets that haven't started, [to put in the queue](#choose-what-the-agents-work-on) |
 | A ticket's page | Every version of the design and the plan, findings with both sides, answers, QA's screenshots, and Stop |
 
 ![The dashboard on a phone](../designs/104/screens/home-phone-light.png)
@@ -187,6 +188,20 @@ A private web page on the MacBook. Start it with `local-agents/luma dashboard` a
 - **An approval counts only for what the page showed**: that plan version, or that commit. If the ticket changed since you opened the page, nothing happens and it tells you.
 - The page updates by itself, but never while you are writing.
 - **Notifications** appear on the Mac, once for each thing: when something needs you, a ticket is merged, or the runner is stuck for 3 minutes. They name only the ticket's number. They come from the dashboard, so it has to be on. If you see none, allow **Script Editor** in System Settings > Notifications.
+
+#### Choose what the agents work on
+
+**Choose what's next** lists the open tickets that haven't started. Tick one or more and press **Add to the queue**. The runner then adds the `ready` label on GitHub, and from there everything goes as if you had added it yourself. Adding the label on GitHub still works too.
+
+![Choosing tickets on a phone](../designs/104/screens/choose-phone-light.png)
+
+- **A ticket can't be ticked** while it waits for another one, and the page says which. The runner reads this from "Depends on #14" or "Blocked by #14" in the ticket's text, and from GitHub's own list of dependencies. If it reads that wrong, add `ready` on GitHub.
+- The same goes for a ticket where someone else added `ready`.
+- A ticket with the `design` label can be chosen. It starts with [its design](#the-design).
+- A ticket that someone else wrote can be chosen, but agents start only after you accept its exact text.
+- Tickets chosen together go by number, one at a time.
+- The runner looks at GitHub every minute, but not during a step, which can take up to 45 minutes. Until then a new ticket isn't on the list, and one you chose shows as on its way. An old list says from when it is.
+- A stopped ticket isn't on the list. Start it again [on GitHub](#commands).
 
 **Who can open it.** Only programs on this Mac can connect, plus [your phone](#on-your-phone) if you turn that on, and only a signed-in browser sees or does anything. The passcode is in `dashboard.key`, in the [runner's folder](#where-things-are): only your Mac user can read it. To sign every browser and phone out, delete that file and start the dashboard again.
 
@@ -252,6 +267,7 @@ Write `local-agents/luma` before each one.
 | `dashboard`, `open` | Keeps the [dashboard](#the-dashboard) on, and opens it in the browser |
 | `phone on`, `phone off` | Lets [your phone](#on-your-phone) open the dashboard, and signs every phone out |
 | `login on`, `login off` | [Starts both with the Mac](#start-with-the-mac), and undoes it |
+| `queue 17 18` | Marks tickets 17 and 18 `ready`, so the runner takes them in turn |
 | `status` | Shows what is running and what waits for you |
 | `answer 17 "1: only Admins"` | Answers the architect's questions on ticket 17. `"OK to all"` accepts every recommendation. A comment on the ticket from the project owner's account works too |
 | `approve-design 17 1` | Approves Design v1 of ticket 17. An older version is refused |
@@ -266,7 +282,7 @@ Write `local-agents/luma` before each one.
 
 ### Which tickets it takes
 
-Open tickets with the `ready` label, only when the project owner's account added it. The oldest one goes first. A ticket with the `design` label gets [a design](#the-design) first, unless the project owner already added `design:approved`. A ticket that someone else opened, a bot included, waits until the project owner accepts its exact text.
+Open tickets with the `ready` label, only when the project owner's account added it. The runner adds it with that account, and only for tickets chosen on the dashboard or with `queue`. The oldest one goes first. A ticket with the `design` label gets [a design](#the-design) first, unless the project owner already added `design:approved`. A ticket that someone else opened, a bot included, waits until the project owner accepts its exact text.
 
 ### When it stops
 
@@ -326,7 +342,7 @@ The checks use their own database (ports 55321 and up), so the project owner's l
 
 ### For developers
 
-The code is in `local-agents/runner/`: plain TypeScript that Node 22 runs directly, with no packages of its own. `worker.ts` handles the queue, `design.ts` holds the design steps, `steps.ts` the ones up to the PR and `review.ts` the ones after it, `rules.ts` decides about merging, `store.ts` the saved state and `sandbox.ts` the containers. The dashboard is in `dashboard/`: a plain Node web server with no framework, because it has two pages and every package it used could approve merges. `phone.ts` is the only file that runs Tailscale's command, and the tests use a stand-in for it. To look at the dashboard with made-up tickets, run this and open the link it shows:
+The code is in `local-agents/runner/`: plain TypeScript that Node 22 runs directly, with no packages of its own. `worker.ts` handles the queue, `design.ts` holds the design steps, `steps.ts` the ones up to the PR and `review.ts` the ones after it, `rules.ts` decides about merging, `backlog.ts` which tickets can be chosen, `store.ts` the saved state and `sandbox.ts` the containers. The dashboard is in `dashboard/`: a plain Node web server with no framework, because it has two pages and every package it used could approve merges. `phone.ts` is the only file that runs Tailscale's command, and the tests use a stand-in for it. To look at the dashboard with made-up tickets, run this and open the link it shows:
 
 ```bash
 node local-agents/runner/dashboard/sample.ts

@@ -326,9 +326,7 @@ else if (path.endsWith("/issues") && method === "POST") {
 } else if (path.includes("/issues?"))
   print(
     state.issues.filter(
-      (i) =>
-        path.includes("state=all") ||
-        (i.state === "open" && i.labels.some((l) => l.name === "ready")),
+      (i) => path.includes("state=all") || i.state === "open",
     ),
   );
 else if (issue?.[2] === "/events")
