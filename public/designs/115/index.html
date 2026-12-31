@@ -329,9 +329,18 @@
         flex: 1;
         min-width: 0;
       }
+      .name,
       .email {
         font-weight: 700;
         overflow-wrap: anywhere;
+      }
+      .name + .you + .email,
+      .name + .email {
+        display: block;
+        margin-top: 2px;
+        font-size: 15px;
+        font-weight: 400;
+        color: var(--muted-foreground);
       }
       .you {
         color: var(--muted-foreground);
@@ -476,7 +485,7 @@
         border: 1.5px solid var(--destructive);
       }
       .skeleton {
-        height: 84px;
+        height: 110px;
         border-radius: 24px;
         animation: pulse 2s ease infinite;
       }
@@ -993,7 +1002,20 @@
       const ANA = "ana.flores@tienda.bo";
       const LONG = "maria.fernanda.choquehuanca.gutierrez@tienda.bo";
       const NEW = "julia.rojas@tienda.bo";
-      const p = (email, role, active = true) => ({ email, role, active });
+      /** Full names come from Google, so a person has none until they sign in. */
+      const NAMES = {
+        [ME]: "Rosa Quispe Vargas",
+        [CARLOS]: "Carlos Mamani Rojas",
+        [LUIS]: "Luis Condori Apaza",
+        [ANA]: "Ana Flores Choque",
+        [LONG]: "María Fernanda Choquehuanca Gutiérrez",
+      };
+      const p = (email, role, active = true) => ({
+        name: NAMES[email] || "",
+        email,
+        role,
+        active,
+      });
       const team = () => [
         p(ME, "admin"),
         p(CARLOS, "admin"),
@@ -1019,8 +1041,12 @@
       const STATES = {
         list: ["Lista de personas", {}],
         "long-email": [
-          "Lista con un correo muy largo",
+          "Lista con nombre y correo muy largos",
           { people: [p(LONG, "admin"), ...team()] },
+        ],
+        "no-name": [
+          "Lista: persona que aún no entró",
+          { people: [...team(), p(NEW, "helper")] },
         ],
         add: ["Agregar: formulario", { sheet: form() }],
         "add-invalid": [
@@ -1200,8 +1226,13 @@
         `<div class="chips"><span class="chip role">${t[x.role]}</span><span class="chip ${x.active ? "" : "off"}">${icon(x.active ? "check" : "ban", 15)}${t[x.active ? "active" : "inactive"]}</span></div>`;
       const you = (x, t) =>
         x.email === s.me ? ` <span class="you">(${t.you})</span>` : "";
+      /** Full name first, email below; only the email while there is no name. */
+      const identity = (x, t) =>
+        x.name
+          ? `<span class="name">${esc(x.name)}</span>${you(x, t)}<span class="email">${mail(x.email)}</span>`
+          : `<span class="email">${mail(x.email)}</span>${you(x, t)}`;
       const avatar = (x) =>
-        `<span class="avatar ${x.active ? "" : "off"}" aria-hidden="true">${esc(x.email[0].toUpperCase())}</span>`;
+        `<span class="avatar ${x.active ? "" : "off"}" aria-hidden="true">${esc((x.name || x.email)[0].toUpperCase())}</span>`;
       const message = (name, title, text, action = "", tone = "") =>
         `<section class="glass message"><span class="disc ${tone}">${icon(name, 30)}</span><h1>${title}</h1><p class="muted">${text}</p>${action}</section>`;
 
@@ -1222,7 +1253,7 @@
       function usersPage(t) {
         const rows = [...s.people].sort((a, b) => b.active - a.active);
         const row = (x) => {
-          const inside = `${avatar(x)}<span class="grow"><span class="email">${mail(x.email)}</span>${you(x, t)}${chips(x, t)}</span>`;
+          const inside = `${avatar(x)}<span class="grow">${identity(x, t)}${chips(x, t)}</span>`;
           return s.online
             ? `<li><button type="button" class="glass row" data-act="open" data-email="${esc(x.email)}">${inside}<span class="chev">${icon("chevron", 20)}</span></button></li>`
             : `<li><div class="glass row">${inside}</div></li>`;
@@ -1307,7 +1338,7 @@
             t.confirmTitle,
             `<div class="stack">${failed}<p>${own ? `${bold(who.email)}<br>${t.confirmSelf}` : t.confirm(bold(who.email))}</p>${own ? "" : `<p class="muted">${t.confirmUndo}</p>`}<div class="stack tight">${save("danger", "deactivate", t.confirmYes, t.deactivating)}${x.busy ? "" : btn("glass", "back", t.cancel)}${offline}</div></div>`,
           ];
-        const head = `<div class="who">${avatar(who)}<div class="grow"><p><span class="email">${mail(who.email)}</span>${you(who, t)}</p>${chips(who, t)}</div></div>`;
+        const head = `<div class="who">${avatar(who)}<div class="grow"><p>${identity(who, t)}</p>${chips(who, t)}</div></div>`;
         if (!who.active)
           return [
             t.person,
