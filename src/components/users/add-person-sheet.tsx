@@ -155,7 +155,7 @@ export function PersonAdded({ email, role, onDone, onAnother }: AddedProps) {
       <p>
         {t.rich("added", { email, role: shell(role), b: boldEmail(email) })}
       </p>
-      <div className="bg-accent text-accent-foreground flex gap-3 rounded-2xl px-4 py-3.5 text-base">
+      <div className="bg-accent text-accent-foreground flex gap-3 rounded-2xl px-4 py-3.5 text-base leading-[1.35]">
         <span className="mt-px shrink-0">
           <UsersIcon />
         </span>

@@ -58,7 +58,7 @@ export function PersonIdentity({
 }
 
 const CHIP =
-  "inline-flex items-center gap-1.5 rounded-full px-3 py-[3px] text-sm font-bold";
+  "inline-flex items-center gap-[5px] rounded-full px-[11px] py-[3px] text-sm font-bold";
 
 export function PersonChips({ person }: { person: Person }) {
   const t = useTranslations("Users");

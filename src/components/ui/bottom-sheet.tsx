@@ -5,6 +5,7 @@ import { Dialog } from "radix-ui";
 import { useEffect, useRef, type ReactNode } from "react";
 
 import { CloseIcon } from "@/components/icons";
+import { cn } from "@/lib/utils";
 
 type Props = {
   open: boolean;
@@ -14,6 +15,7 @@ type Props = {
   busy?: boolean;
   /** Where focus goes after closing: there's no trigger to return to. */
   returnFocus?: () => HTMLElement | null;
+  className?: string;
   children: ReactNode;
 };
 
@@ -24,6 +26,7 @@ export function BottomSheet({
   title,
   busy = false,
   returnFocus,
+  className,
   children,
 }: Props) {
   const t = useTranslations("Shell");
@@ -53,7 +56,10 @@ export function BottomSheet({
             event.preventDefault();
             returnFocus?.()?.focus();
           }}
-          className="glass animate-sheet-up md:form-width fixed inset-x-0 bottom-0 z-50 max-h-[92dvh] overflow-y-auto rounded-t-3xl px-4.5 pt-2.5 pb-[calc(22px+env(safe-area-inset-bottom))] md:px-6"
+          className={cn(
+            "glass animate-sheet-up md:form-width fixed inset-x-0 bottom-0 z-50 max-h-[92dvh] overflow-y-auto rounded-t-3xl px-4.5 pt-2.5 pb-[calc(22px+env(safe-area-inset-bottom))] md:px-6",
+            className,
+          )}
         >
           <div
             aria-hidden="true"

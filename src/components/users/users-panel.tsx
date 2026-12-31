@@ -13,11 +13,12 @@ import type { Role } from "@/lib/roles";
 import { useOnline } from "@/lib/use-online";
 import { setPersonActive, setPersonRole } from "@/lib/users/actions";
 import { isLastAdmin, type Person } from "@/lib/users/person";
+import { cn } from "@/lib/utils";
 
 import { AddPersonForm, PersonAdded } from "./add-person-sheet";
 import { PersonRow } from "./person-row";
 import { ConfirmDeactivate, PersonDetails, type Failure } from "./person-sheet";
-import { boldEmail } from "./sheet-parts";
+import { boldEmail, DESIGN_LOOK } from "./sheet-parts";
 import { useSave } from "./use-save";
 
 type Sheet =
@@ -116,7 +117,10 @@ export function UsersPanel({ people, ownId, locale }: Props) {
   };
 
   return (
-    <section data-testid="admin-page" className="flex flex-col gap-4">
+    <section
+      data-testid="admin-page"
+      className={cn("flex flex-col gap-4", DESIGN_LOOK)}
+    >
       <div className="flex flex-col gap-3.5 md:flex-row md:items-center md:justify-between">
         <div>
           <h1
@@ -134,7 +138,7 @@ export function UsersPanel({ people, ownId, locale }: Props) {
           <Button
             type="button"
             onClick={(event) => open({ kind: "add" }, event.currentTarget)}
-            className="min-h-13 w-full gap-2.5 rounded-2xl font-bold md:w-auto [&_svg:not([class*='size-'])]:size-5"
+            className="min-h-13 w-full gap-2.5 font-bold has-[>svg]:px-5 md:w-auto [&_svg:not([class*='size-'])]:size-5"
           >
             <PlusIcon size={20} />
             {t("add")}
@@ -188,6 +192,7 @@ export function UsersPanel({ people, ownId, locale }: Props) {
         title={sheet ? titles[sheet.kind] : ""}
         busy={busy}
         returnFocus={() => opener.current}
+        className={DESIGN_LOOK}
       >
         {sheet?.kind === "add" && (
           <AddPersonForm

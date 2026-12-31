@@ -61,9 +61,13 @@ export function OfflineBanner() {
   const users = useTranslations("Users");
   const pathname = usePathname();
   if (useOnline()) return null;
+  const onUsers = pathname === "/users";
   return (
-    <Banner tone="info" title={t("offlineTitle")} icon={<OfflineIcon />}>
-      {pathname === "/users" ? users("offline") : t("offline")}
-    </Banner>
+    // The Users design sets its notices tighter than the shared banner.
+    <div className={cn(onUsers && "[&>[role=status]]:leading-[1.35]")}>
+      <Banner tone="info" title={t("offlineTitle")} icon={<OfflineIcon />}>
+        {onUsers ? users("offline") : t("offline")}
+      </Banner>
+    </div>
   );
 }
