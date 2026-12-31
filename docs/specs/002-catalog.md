@@ -1,6 +1,7 @@
 # 002: Catalog
 
 Status: Draft
+Changed 2026-12-31 (the project owner): every product needs a category; a category that products still use can't be deleted; the currencies are Bs and US$, in the Bolivian format in both languages.
 Changed 2026-12-31 (the project owner): Search is built right after Catalog, before Price edits; the category chips are described in AC-3.3 to AC-3.3d.
 Brief section: MVP scope 1 (Product catalog) and 3 (currency display); Decisions (Currency, Price tiers, Categories)
 Risk: high (adds the products, categories and store settings tables with RLS, and stores money)
@@ -18,7 +19,7 @@ Prices live on paper and in one person's head, so a Helper doesn't know what to 
 
 ## Acceptance criteria
 ### US-1 Catalog data
-- **AC-1.1** Given the migration, then a product has a name, an optional brand, a category, an optional box price, an optional unit price, an optional units per box, and a last-updated date and time.
+- **AC-1.1** Given the migration, then a product has a name, an optional brand, exactly one category (required), an optional box price, an optional unit price, an optional units per box, and a last-updated date and time.
 - **AC-1.2** Given a product, then its prices are whole numbers of centavos (Bs 9,50 is stored as 950), never decimals, and each price is above zero when present.
 - **AC-1.3** Given a product, when it is saved with neither a box price nor a unit price, or with both prices and no units per box, then the database refuses it. Units per box is at least 2 when present.
 - **AC-1.4** Given a product, when its name, brand, category, prices or units per box change, then its last-updated date and time is set by the database, not by the browser.
@@ -59,12 +60,12 @@ Prices live on paper and in one person's head, so a Helper doesn't know what to 
 - **AC-5.3** Given an Admin, when they add or rename a category to an empty name, a name over 60 characters, or a name that already exists (ignoring capitals and accents), then the form says why and nothing is saved.
 - **AC-5.4** Given an Admin, when they rename a category, then every product in it shows the new name.
 - **AC-5.5** Given an Admin, when they delete a category no product uses, after confirming, then it is gone.
-- **AC-5.6** Given an Admin, when they try to delete a category that products still use, then it is refused with how many products use it, and nothing changes. *(Proposed: see Open questions.)*
+- **AC-5.6** Given an Admin, when they try to delete a category that products still use, then it is refused with how many products use it, and nothing changes.
 - **AC-5.7** Given a Helper, then Settings stays refused for them, and a direct call to add, rename or delete a category is rejected by the server.
 - **AC-5.8** Given no connection, then the add, rename and delete actions are disabled with the offline note.
 
 ### US-6 Currency setting
-- **AC-6.1** Given an Admin on Settings, then they see the current currency, which is bolivianos (Bs) on a new store.
+- **AC-6.1** Given an Admin on Settings, then they see the current currency, which is bolivianos (Bs) on a new store. The only choices are bolivianos (`Bs 9,50`) and US dollars (`US$ 9,50`).
 - **AC-6.2** Given an Admin, when they pick another currency from the list and save, then every price in the app shows the new symbol on the next page load, for every user.
 - **AC-6.3** Given a Helper, when they call the save directly, then the server rejects it.
 - **AC-6.4** Given the currency choice, then a sentence explains that prices are not converted, only shown with another symbol.
@@ -110,6 +111,3 @@ C1 and C2 can be built in either order. C3 needs both. C4 needs C3. C5 needs C1.
 - Product photos, barcodes, stock, price history, price tiers, currency conversion.
 
 ## Open questions
-- **Q1 Is a category required on every product?** Recommended: yes. Every product sits in exactly one category, so the filter always works and a CSV row without one is flagged in the import preview. The other option is to allow "no category" and show those products under "Sin categoría".
-- **Q2 What happens when an Admin deletes a category that products still use?** Recommended: refuse it and say how many products use it, so no product is left without a category by accident (AC-5.6). The other option is to ask the Admin to pick another category to move them to before deleting.
-- **Q3 Which currencies can be picked, and in what format?** Recommended: only bolivianos (`Bs 9,50`) and US dollars (`US$ 9,50`), both in the Bolivian format with comma decimals, in Spanish and English alike (AC-2.2). More can be added later if another store needs one.
