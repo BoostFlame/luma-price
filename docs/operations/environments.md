@@ -77,9 +77,11 @@ People sign in with Google. Only accounts an Admin already added can get in. No 
 5. Keep **new sign-ups off** ("Allow new users to sign up"). This is what stops a stranger's Google account from getting in.
 6. Leave session time limits off, so people stay signed in.
 
-### Add an account by hand
+### Add an account
 
-Until Admins can add people inside the app:
+An Admin adds people on the [Users page](../pages/users.md): their Google email and their role. No email is sent.
+
+If the page can't be used, do it by hand:
 
 1. Authentication > Users > Add user > Create new user. Type the person's **Google email**, give it a long random password and tick **Auto Confirm User**.
 2. The account starts as an active Helper. For an Admin, set `role` to `admin` in Table Editor > `profiles`.
@@ -110,6 +112,12 @@ Follow this order, or nobody can get in:
 - A deactivated account is refused. An account that already had a password can sign in with Google.
 - Reopening the app days later, the person is still signed in. Repeat the sign-in on an iPhone with the app on the home screen.
 - With the Email provider off: Google sign-in works, adding an account works and the password option is hidden. Turn it on again and the option returns.
+
+For the Users page, first apply its database change to SpeedSix-Dev (`supabase/migrations/20261231060000_manage_people.sql`). Previews never do it by themselves. Then check:
+
+- A person added on the page signs in with Google and has the role that was picked.
+- After that sign-in, their name shows on the Users page.
+- No email arrives when they are added.
 
 ### Only if password resets are used again
 

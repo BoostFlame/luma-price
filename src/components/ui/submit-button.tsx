@@ -7,6 +7,7 @@ type Props = {
   pending: boolean;
   offline?: boolean;
   disabled?: boolean;
+  variant?: "default" | "destructive";
 };
 
 export function Spinner() {
@@ -25,10 +26,12 @@ export function SubmitButton({
   pending,
   offline = false,
   disabled = false,
+  variant = "default",
 }: Props) {
   return (
     <Button
       type="submit"
+      variant={variant}
       disabled={pending || offline || disabled}
       aria-busy={pending || undefined}
       className={cn(

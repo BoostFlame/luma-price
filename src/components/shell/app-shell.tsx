@@ -15,7 +15,10 @@ export function AppShell({ locale, children }: Props) {
         <ShellHeader locale={locale} />
       </Suspense>
       <main className="flex flex-1 flex-col gap-4 px-4.5 pt-5 pb-8 md:px-[clamp(24px,2.5vw,32px)]">
-        <OfflineBanner />
+        {/* It reads the path, which isn't known while prerendering. */}
+        <Suspense>
+          <OfflineBanner />
+        </Suspense>
         {children}
       </main>
       <Suspense>
