@@ -43,7 +43,12 @@ export type Account = { id: string; email: string };
 export async function createAccount({
   role = "helper",
   active = true,
-}: { role?: "admin" | "helper"; active?: boolean } = {}): Promise<Account> {
+  fullName,
+}: {
+  role?: "admin" | "helper";
+  active?: boolean;
+  fullName?: string;
+} = {}): Promise<Account> {
   const email = `e2e-${randomUUID()}@example.com`;
   const service = admin();
   const { data, error } = await service.auth.admin.createUser({
@@ -54,10 +59,41 @@ export async function createAccount({
   if (error) throw error;
   const update = await service
     .from("profiles")
-    .update({ role, active })
+    .update({ role, active, ...(fullName ? { full_name: fullName } : {}) })
     .eq("id", data.user.id);
   if (update.error) throw update.error;
   return { id: data.user.id, email };
+}
+
+export async function setRole(id: string, role: "admin" | "helper") {
+  const { error } = await admin()
+    .from("profiles")
+    .update({ role })
+    .eq("id", id);
+  if (error) throw error;
+}
+
+/** Gives an account added without a password one, so a test can sign it in. */
+export async function setPassword(id: string) {
+  const { error } = await admin().auth.admin.updateUserById(id, {
+    password: PASSWORD,
+  });
+  if (error) throw error;
+}
+
+export async function readProfileByEmail(email: string) {
+  const { data, error } = await admin()
+    .from("profiles")
+    .select("id, email, role, active")
+    .eq("email", email.toLowerCase())
+    .maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+export async function deleteAccountByEmail(email: string) {
+  const profile = await readProfileByEmail(email);
+  if (profile) await deleteAccount(profile.id);
 }
 
 export async function setActive(id: string, active: boolean) {

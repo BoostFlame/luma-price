@@ -9,6 +9,8 @@ type Props = {
   testId?: string;
   children: ReactNode;
   action?: ReactNode;
+  /** `h2` when the page already has its own title. */
+  titleAs?: "h1" | "h2";
 };
 
 /** A page that only has something to say: a round icon, a title and a text. */
@@ -19,6 +21,7 @@ export function MessageCard({
   testId,
   children,
   action,
+  titleAs: Title = "h1",
 }: Props) {
   return (
     <section
@@ -35,9 +38,9 @@ export function MessageCard({
       >
         {icon}
       </span>
-      <h1 className="text-[length:var(--text-size-title)] leading-tight font-bold text-balance">
+      <Title className="text-[length:var(--text-size-title)] leading-tight font-bold text-balance">
         {title}
-      </h1>
+      </Title>
       <p className="text-muted-foreground max-w-[34rem] text-balance">
         {children}
       </p>

@@ -21,6 +21,7 @@ import {
 } from "@/components/icons";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
+import { EmailText } from "@/components/ui/email-text";
 import { SegmentedChoice } from "@/components/ui/segmented-choice";
 import { Spinner } from "@/components/ui/submit-button";
 import { usePathname, useRouter } from "@/i18n/navigation";
@@ -36,16 +37,6 @@ type Props = { email: string; role: Role; locale: Locale };
 
 const AVATAR =
   "bg-accent text-accent-foreground grid size-12 shrink-0 place-items-center rounded-full text-lg font-bold";
-
-/** A long address wraps before "." and "@" rather than in the middle of a word. */
-function Email({ value }: { value: string }) {
-  return value.split(/(?=[.@])/).map((part, index) => (
-    <span key={index}>
-      {index > 0 && <wbr />}
-      {part}
-    </span>
-  ));
-}
 
 /** The account button and its menu: who, language, theme and Sign out. */
 export function AccountMenu({ email, role, locale }: Props) {
@@ -159,7 +150,7 @@ export function AccountMenu({ email, role, locale }: Props) {
             </span>
             <div className="min-w-0">
               <p className="font-bold wrap-anywhere">
-                <Email value={email} />
+                <EmailText value={email} />
               </p>
               <span className="bg-accent text-accent-foreground mt-1.5 inline-block rounded-full px-3 py-[3px] text-sm font-bold">
                 {t(role)}

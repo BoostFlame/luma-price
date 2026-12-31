@@ -46,6 +46,32 @@ describe("messages", () => {
     });
   });
 
+  it("has the Users page texts in both languages", () => {
+    // The page title is shared with the menu, under AdminPages.
+    expect(es.AdminPages.usersTitle).toBe("Usuarios");
+    expect(en.AdminPages.usersTitle).toBe("Users");
+    expect((es as unknown as Tree).Users).toMatchObject({
+      add: "Agregar persona",
+      noEmail:
+        "No enviamos ningún correo. Después de agregar a la persona, avísale que ya puede entrar.",
+      duplicate: "Este correo ya está en la lista.",
+      confirm:
+        "<b>{email}</b> ya no podrá usar LumaPrice, aunque tenga la sesión abierta.",
+      last: "No se puede cambiar su rol ni desactivar la cuenta. Primero haz administrador a otra persona.",
+      offline: "Puedes ver la lista, pero no agregar ni cambiar personas.",
+    });
+    expect((en as unknown as Tree).Users).toMatchObject({
+      add: "Add person",
+      noEmail:
+        "We don't send any email. After adding the person, tell them they can sign in.",
+      duplicate: "This email is already on the list.",
+      confirm:
+        "<b>{email}</b> won't be able to use LumaPrice, even if they're signed in now.",
+      last: "Their role can't change and the account can't be deactivated. Make another person an admin first.",
+      offline: "You can see the list, but not add or change people.",
+    });
+  });
+
   it("has no empty strings", () => {
     for (const messages of [es, en] as Tree[]) {
       const flat = keysOf(messages);

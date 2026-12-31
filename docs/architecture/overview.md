@@ -4,7 +4,7 @@ LumaPrice is one Next.js app that serves the pages and runs the server logic. Th
 
 ## Today: the scaffold
 
-Everyone signs in with Google, using an account an Admin added. Email and password is a backup that is off unless the project owner turns it on in Supabase. After signing in the app shows a home page in Spanish (at `/`) or English (at `/en`), inside a shared frame with an account menu (language, light or dark theme, sign out). Admins also get links to Users and Settings, which are placeholders. The database knows who is an Admin and who is a Helper; the catalog comes in later tickets.
+Everyone signs in with Google, using an account an Admin added. Email and password is a backup that is off unless the project owner turns it on in Supabase. After signing in the app shows a home page in Spanish (at `/`) or English (at `/en`), inside a shared frame with an account menu (language, light or dark theme, sign out). Admins also get links to [Users](../pages/users.md), where they add people and set roles, and Settings, which is a placeholder. The database knows who is an Admin and who is a Helper; the catalog comes in later tickets.
 
 | Piece | What it does | Where |
 |---|---|---|
@@ -31,7 +31,8 @@ src/
     reset-password/ ask for a link, new password, saved
   components/       shared UI pieces (ui/ holds shadcn/ui components,
                     auth/ the sign-in and reset forms, shell/ the header,
-                    navigation and account menu of signed-in pages)
+                    navigation and account menu of signed-in pages,
+                    users/ the Users page)
   i18n/             language setup: supported languages, how messages load, links
   lib/              small helpers
     env.ts          reads and checks the Supabase settings
@@ -40,6 +41,7 @@ src/
     theme.ts        the Light, Dark or System choice kept on the device
     auth/           who may open which page, form rules, sign-in and sign-out
                     actions, and account.ts (who is signed in)
+    users/          the Users page's list, form rules and actions
     supabase/       the three Supabase clients (see below), and the session
                     check used by proxy.ts
   proxy.ts          runs before each page request: session, language, access
@@ -54,17 +56,21 @@ e2e/                Playwright tests
 
 ### Accounts and roles
 
-Each login account has one row in the `profiles` table: its email, its role (`admin` or `helper`, new accounts are `helper`) and whether it is active. The database creates the row by itself when an account is made.
+Each login account has one row in the `profiles` table: its email, its role (`admin` or `helper`, new accounts are `helper`), whether it is active and the person's name. The database creates the row by itself when an account is made.
+
+The name is copied from what Google sent, by the database, each time the person signs in. It is empty until then. A person can't type it.
 
 The database decides who may see what (Row Level Security):
 
 | Who | Read profiles | Change profiles |
 |---|---|---|
-| Active Admin | All of them | Not yet (arrives with user management, spec 002) |
+| Active Admin | All of them | Only the role and the active flag, through `set_person_role` and `set_person_active` |
 | Helper, or a deactivated person | Only their own | No |
 | Not signed in | None | No |
 
-`is_admin()` is the database's answer to "is the caller an active Admin?"; later tables use it in their rules. Only the server's service-role key can write profiles. The public can't sign up: accounts are created by an Admin, and the first one with [the first-admin command](../operations/first-admin.md).
+`is_admin()` is the database's answer to "is the caller an active Admin?"; later tables use it in their rules. Nobody signed in can write to the table directly: besides the two functions above, only the server's service-role key can.
+
+**The last Admin**: the database refuses any change that would leave no active Admin, also one made with the service-role key, and also when two changes happen at once. The public can't sign up: accounts are created by an Admin, and the first one with [the first-admin command](../operations/first-admin.md).
 
 ### The three Supabase clients
 
@@ -97,7 +103,6 @@ These are decided (see [001-stack](../decisions/001-stack.md)) but not built yet
 | Piece | What it will do |
 |---|---|
 | Supabase Postgres tables | Store products and settings. Prices are whole numbers of centavos, never decimals. |
-| User management | Admins invite people and change roles. Login, roles and their rules for profiles already exist (see Accounts and roles above). |
 | Server actions + Zod schemas | Price edits go through server code that checks every input before saving. |
 | Serwist + IndexedDB | Makes the app installable and keeps the whole catalog on the phone, so lookups work on a slow or missing connection. Offline is read-only. |
 | MiniSearch | Search runs on the phone over the cached catalog: instant, typo-tolerant and accent-insensitive ("azucar" finds "azúcar"). |

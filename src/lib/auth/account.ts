@@ -14,7 +14,12 @@ import { createClient } from "@/lib/supabase/server";
 
 import { SIGN_IN } from "./paths";
 
-export type Account = { email: string; role: Role; active: boolean };
+export type Account = {
+  id: string;
+  email: string;
+  role: Role;
+  active: boolean;
+};
 
 type Result =
   | { account: Account }
@@ -45,7 +50,7 @@ const readAccount = cache(async (): Promise<Result> => {
 
   const { data, error } = await supabase
     .from("profiles")
-    .select("email, role, active")
+    .select("id, email, role, active")
     .eq("id", auth.claims.sub)
     .maybeSingle();
   if (error) {
