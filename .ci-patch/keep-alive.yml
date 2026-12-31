@@ -1,0 +1,91 @@
+# Makes one small read against SpeedSix-Dev and SpeedSix-Prod every day, so that
+# neither free Supabase project pauses after 7 idle days.
+#
+# This job holds secrets: it must never check out or run code from the repository.
+#
+# It also runs on a PR that changes this file, because a new workflow can't be
+# started by hand before it is on master.
+#
+# Doc: docs/operations/keep-alive.md
+name: Keep-alive
+
+on:
+  schedule:
+    # 10:43 UTC is 06:43 in Bolivia (UTC-4, no daylight saving).
+    - cron: "43 10 * * *"
+  workflow_dispatch:
+  # A new workflow can't be started by hand before it is on master, so a PR that
+  # changes this file runs it too.
+  pull_request:
+    paths: [".github/workflows/keep-alive.yml"]
+
+permissions: {}
+
+concurrency:
+  group: keep-alive
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    name: Read from both Supabase projects
+    # A PR from a fork gets no secrets, so it is skipped.
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: One small read for each project
+        env:
+          DEV_URL: ${{ secrets.KEEPALIVE_DEV_URL }}
+          DEV_KEY: ${{ secrets.KEEPALIVE_DEV_KEY }}
+          PROD_URL: ${{ secrets.KEEPALIVE_PROD_URL }}
+          PROD_KEY: ${{ secrets.KEEPALIVE_PROD_KEY }}
+        run: |
+          fail() {
+            echo "::error::$1: $2 See docs/operations/keep-alive.md."
+            echo "- $1: FAILED. $2" >> "$GITHUB_STEP_SUMMARY"
+            return 1
+          }
+
+          ping() {
+            name="$1" url="${2%/}" key="$3" secrets="$4"
+            if [ -z "$url" ] || [ -z "$key" ]; then
+              fail "$name" "a secret is missing ($secrets)."
+              return 1
+            fi
+            case "$key" in
+              sb_publishable_*) ;;
+              *)
+                fail "$name" "its key is not a publishable key, so it was not sent."
+                return 1
+                ;;
+            esac
+
+            # Runs a query in Postgres that returns only the word "Query".
+            # Only the status is shown: the response and curl's own messages
+            # can name the address. The status comes on the last line.
+            response=$(curl -s -w '\n%{http_code}' --max-time 30 \
+              -X POST "$url/rest/v1/rpc/graphql" \
+              -H "apikey: $key" \
+              -H "Content-Type: application/json" \
+              -H "Content-Profile: graphql_public" \
+              --data '{"query":"{ __typename }"}') || true
+            status="${response##*$'\n'}"
+
+            if [ "$status" != "200" ]; then
+              fail "$name" "the read failed (HTTP status $status)."
+              return 1
+            fi
+            # An error can also come with status 200.
+            answered='"__typename"[[:space:]]*:[[:space:]]*"Query"'
+            if ! [[ "$response" =~ $answered ]]; then
+              fail "$name" "the query did not run (HTTP status 200)."
+              return 1
+            fi
+            echo "$name: the read worked."
+            echo "- $name: the read worked." >> "$GITHUB_STEP_SUMMARY"
+          }
+
+          failed=0
+          ping "SpeedSix-Dev" "$DEV_URL" "$DEV_KEY" "KEEPALIVE_DEV_URL or KEEPALIVE_DEV_KEY" || failed=1
+          ping "SpeedSix-Prod" "$PROD_URL" "$PROD_KEY" "KEEPALIVE_PROD_URL or KEEPALIVE_PROD_KEY" || failed=1
+          exit "$failed"

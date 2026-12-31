@@ -45,6 +45,7 @@ Rules for the secret key:
 | Production | Same page, scope "Production", with SpeedSix-Prod's values. A change here reaches the live app only with the next Deploy. |
 | Deploy (GitHub Actions) | Repository secrets `SUPABASE_DB_URL`, `VERCEL_TOKEN`, `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`, used only by the Deploy workflow. See [Deploys](deploy.md). |
 | Backup (GitHub Actions) | Repository secret `BACKUP_PASSPHRASE`, which encrypts each backup, plus the same `SUPABASE_DB_URL` as Deploy. Used only by the Backup workflow. Keep a copy of the passphrase outside GitHub. See [Backups](backups.md). |
+| Keep-alive (GitHub Actions) | Repository secrets `KEEPALIVE_DEV_URL`, `KEEPALIVE_DEV_KEY`, `KEEPALIVE_PROD_URL` and `KEEPALIVE_PROD_KEY`: each project's address and publishable key. Used only by the Keep-alive workflow. See [Keep-alive](keep-alive.md). |
 
 ## To do for the project owner
 
@@ -59,6 +60,7 @@ The app works locally without these. Before previews and production can use a da
 7. In **both** Supabase projects, open the Auth settings and turn off new sign-ups. Accounts are created by an Admin. `supabase/config.jsonc` turns sign-ups off only locally and in CI, and every new account gets an active Helper profile, so do this before the store's data goes in.
 8. Create the first Admin: see [The first Admin](first-admin.md).
 9. Set up sign-in in **each** Supabase project: see [Google sign-in](#google-sign-in).
+10. Do the one-time keep-alive setup in [Keep-alive](keep-alive.md) (the four `KEEPALIVE_` repository secrets).
 
 ## Google sign-in
 
@@ -115,4 +117,4 @@ Nothing in the app links to them. They need your own email sending service (SMTP
 
 Every page needs the Supabase variables, previews included: without them the app shows an error.
 
-Database changes reach production only when the project owner runs the Deploy workflow (see [Deploys](deploy.md)). The nightly backup is described in [Backups](backups.md). The daily keep-alive is a separate ticket; its doc will go in this folder.
+Database changes reach production only when the project owner runs the Deploy workflow (see [Deploys](deploy.md)). The nightly backup is described in [Backups](backups.md). The daily keep-alive is described in [Keep-alive](keep-alive.md).

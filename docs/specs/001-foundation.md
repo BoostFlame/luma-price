@@ -7,6 +7,7 @@ Changed 2026-12-22 (the project owner): screens grow with the device instead of 
 Changed 2026-12-28 (the project owner): Google is the main way to sign in, and email and password is an optional backup (#114).
 Changed 2026-12-30 (the project owner): Deploy no longer repeats the checks CI already passed on the same commit (AC-3.6).
 Changed 2026-12-30 (the project owner): signed in, the language choice is in the account menu, not the header; the sign-in page keeps its switch at the top (#18, AC-6.1).
+Changed 2026-12-30 (the project owner): the keep-alive covers both Supabase projects, not only production (#19).
 Brief section: Constraints and technical direction (stack); Users and roles; Decisions (Login, Merging PRs)
 Risk: high (adds the database, auth, secrets and new GitHub Actions workflows)
 
@@ -77,8 +78,8 @@ The app today is a scaffold: a home page in Spanish and English, with lint, test
 
 ### US-7 Keep-alive
 - **AC-7.1** Given the keep-alive workflow, then it runs once a day on a schedule and can be started by hand.
-- **AC-7.2** Given it runs, then it makes one small read against the production Supabase project and fails visibly if that read fails.
-- **AC-7.3** Given the workflow, then it uses a read-only key from GitHub secrets and prints no secret in its log.
+- **AC-7.2** Given it runs, then it makes one small read against SpeedSix-Dev and one against SpeedSix-Prod. If either read fails, the other is still tried, the run fails visibly, and it says which project failed.
+- **AC-7.3** Given the workflow, then it uses a separate read-only key for each project from GitHub secrets and prints no secret in its log.
 
 ### US-8 Nightly backup
 - **AC-8.1** Given the backup workflow, then it runs every night on a schedule and can be started by hand.
@@ -101,7 +102,7 @@ The app today is a scaffold: a home page in Spanish and English, with lint, test
 - DB tests (local Supabase in CI): profile trigger, RLS on `profiles` for Admin, Helper and anonymous, `is_admin()` for active and deactivated users.
 - E2E (Playwright, mobile viewport): dark and light mode follow the phone setting and the user's choice, sign in, wrong password, redirect back after sign in, still signed in after closing and reopening the app, sign out, deactivated account refused, language switch on the sign-in page, sign-in and reset pages at 360, 768, 1280 and 1920 px wide, shell nav for Admin vs Helper.
 - Role test: a Helper is refused an admin page URL and a profile update.
-- Workflows: keep-alive and backup each run once by hand on the PR branch against production with secrets, and the run links go in the PR.
+- Workflows: keep-alive runs once on the PR branch against SpeedSix-Dev and SpeedSix-Prod, and backup runs once by hand on the PR branch against production, with secrets, and the run links go in the PR.
 
 ## Tickets (proposed, in build order)
 | # | Title | Risk | Labels |
@@ -112,7 +113,7 @@ The app today is a scaffold: a home page in Spanish and English, with lint, test
 | F4 | Profiles and roles schema with RLS and a first-admin script | high | feature, needs-human-review |
 | F5 | Email sign-in, password reset and protected pages | high | feature, design, needs-human-review |
 | F6 | App shell: header, language switch, account menu, role-based nav | medium | feature, design |
-| F7 | Daily keep-alive ping for Supabase | high | feature, needs-human-review |
+| F7 | Daily keep-alive ping for both Supabase projects | high | feature, needs-human-review |
 | F8 | Nightly database backup | high | feature, needs-human-review |
 
 F1 has no dependencies and can start at once. F2 → F3 and F4 → F5 → F6. F7 and F8 need F2.
@@ -124,7 +125,7 @@ F1 has no dependencies and can start at once. F2 → F3 and F4 → F5 → F6. F7
 - F4 [#16 Profiles and roles schema with RLS and a first-admin script](https://github.com/BoostFlame/luma-price/issues/16)
 - F5 [#17 Email sign-in, password reset and protected pages](https://github.com/BoostFlame/luma-price/issues/17)
 - F6 [#18 App shell: header, language switch, account menu, role-based nav](https://github.com/BoostFlame/luma-price/issues/18)
-- F7 [#19 Daily keep-alive ping for Supabase](https://github.com/BoostFlame/luma-price/issues/19)
+- F7 [#19 Daily keep-alive ping for both Supabase projects](https://github.com/BoostFlame/luma-price/issues/19)
 - F8 [#20 Nightly database backup](https://github.com/BoostFlame/luma-price/issues/20)
 
 ## Out of scope
