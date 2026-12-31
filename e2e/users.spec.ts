@@ -18,6 +18,7 @@ import {
   expectHome,
   expectNoSidewaysScroll,
   readProfileByEmail,
+  setActive,
   setPassword,
   setRole,
   signInThroughPage,
@@ -366,6 +367,182 @@ test("someone made a Helper while the page was open is refused when they add, ch
   await refused();
   expect((await readProfileByEmail(target.email))?.active).toBe(true);
   await context.close();
+});
+
+// #129: saving after being deactivated or signed out.
+
+/** Each save on Users: fills it in, and says how to send it and what stays. */
+const saves: {
+  name: string;
+  /** Whether the person it is about starts active. */
+  active: boolean;
+  prepare: (
+    page: Page,
+    email: string,
+  ) => Promise<{ send: Locator; unchanged: () => Promise<void> }>;
+}[] = [
+  {
+    name: "add",
+    active: true,
+    async prepare(page) {
+      const email = newEmail();
+      const form = await openAddForm(page);
+      await form.getByLabel("Correo de Google").fill(email);
+      return {
+        send: button(form, "Agregar"),
+        unchanged: async () =>
+          expect(await readProfileByEmail(email)).toBeNull(),
+      };
+    },
+  },
+  {
+    name: "change a role",
+    active: true,
+    async prepare(page, email) {
+      const sheet = await openPerson(page, email);
+      await pickRole(sheet, "Administrador");
+      return {
+        send: button(sheet, "Guardar rol"),
+        unchanged: async () =>
+          expect((await readProfileByEmail(email))?.role).toBe("helper"),
+      };
+    },
+  },
+  {
+    name: "deactivate",
+    active: true,
+    async prepare(page, email) {
+      const sheet = await openPerson(page, email);
+      await button(sheet, "Desactivar cuenta").click();
+      const confirm = dialog(page, "¿Desactivar esta cuenta?");
+      return {
+        send: button(confirm, "Sí, desactivar"),
+        unchanged: async () =>
+          expect((await readProfileByEmail(email))?.active).toBe(true),
+      };
+    },
+  },
+  {
+    name: "reactivate",
+    active: false,
+    async prepare(page, email) {
+      const sheet = await openPerson(page, email);
+      return {
+        send: button(sheet, "Reactivar cuenta"),
+        unchanged: async () =>
+          expect((await readProfileByEmail(email))?.active).toBe(false),
+      };
+    },
+  },
+];
+
+/** The list, the Admin menu and any open sheet are gone. */
+async function expectUsersGone(page: Page) {
+  await expect(page.getByTestId("admin-page")).toBeHidden();
+  await expect(
+    page.getByRole("link", { name: "Usuarios", exact: true }),
+  ).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+}
+
+// #129 AC-1 and AC-3
+test("an Admin deactivated while Users was open is taken to sign in, told why, and saves nothing when they add, change a role, deactivate or reactivate", async ({
+  browser,
+}) => {
+  const me = await account({ role: "admin" });
+
+  for (const { name, active, prepare } of saves) {
+    await test.step(name, async () => {
+      const target = await account({ active });
+      await setActive(me.id, true);
+      const { context, page } = await signedIn(browser, me.email);
+      await visit(page, "/users");
+      const { send, unchanged } = await prepare(page, target.email);
+
+      await setActive(me.id, false);
+      await send.click();
+
+      const toldWhy = async () => {
+        await expect(page).toHaveURL(/\/sign-in\?reason=deactivated$/);
+        await expect(page.getByText("Cerramos tu sesión")).toBeVisible();
+        await expect(
+          page.getByText("Tu cuenta está desactivada"),
+        ).toBeVisible();
+        await expectUsersGone(page);
+      };
+      await toldWhy();
+      await page.reload();
+      await toldWhy();
+      await unchanged();
+      await context.close();
+    });
+  }
+});
+
+// #129 AC-2 and AC-3
+test("an Admin whose session ended while Users was open is taken to sign in and saves nothing when they add, change a role, deactivate or reactivate", async ({
+  browser,
+}) => {
+  const me = await account({ role: "admin" });
+
+  for (const { name, active, prepare } of saves) {
+    await test.step(name, async () => {
+      const target = await account({ active });
+      const { context, page } = await signedIn(browser, me.email);
+      await visit(page, "/users");
+      const { send, unchanged } = await prepare(page, target.email);
+
+      await context.clearCookies();
+      await send.click();
+
+      await expect(page).toHaveURL(/\/sign-in\?next=%2Fusers$/);
+      await expect(page.getByText("Entra para continuar")).toBeVisible();
+      await expectUsersGone(page);
+      await unchanged();
+      await context.close();
+    });
+  }
+});
+
+// #129 AC-5
+test("in English, a deactivated and a signed-out Admin who save on Users get sign in in English", async ({
+  browser,
+}) => {
+  const me = await account({ role: "admin" });
+  const losses: {
+    lose: (page: Page) => Promise<void>;
+    address: RegExp;
+    message: string;
+  }[] = [
+    {
+      lose: () => setActive(me.id, false),
+      address: /\/en\/sign-in\?reason=deactivated$/,
+      message: "We signed you out",
+    },
+    {
+      lose: (page) => page.context().clearCookies(),
+      address: /\/en\/sign-in\?next=%2Fusers$/,
+      message: "Sign in to continue",
+    },
+  ];
+
+  for (const { lose, address, message } of losses) {
+    await setActive(me.id, true);
+    const { context, page } = await signedIn(browser, me.email);
+    const email = newEmail();
+    await visit(page, "/en/users");
+    await button(page, "Add person").click();
+    const form = dialog(page, "Add person");
+    await form.getByLabel("Google email").fill(email);
+
+    await lose(page);
+    await button(form, "Add").click();
+
+    await expect(page).toHaveURL(address);
+    await expect(page.getByText(message)).toBeVisible();
+    expect(await readProfileByEmail(email)).toBeNull();
+    await context.close();
+  }
 });
 
 /** Every button, link, field and choice inside can be tapped with a finger. */

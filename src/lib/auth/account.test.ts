@@ -105,6 +105,18 @@ describe("requireAccount", () => {
     expect(profile).not.toHaveBeenCalled();
   });
 
+  it("requireAccount treats a profile read refused with 401 as signed out", async () => {
+    profile.mockResolvedValue({
+      data: null,
+      error: { code: "PGRST301" },
+      status: 401,
+    });
+
+    await expect(requireAccount("en")).rejects.toThrow("NEXT_REDIRECT");
+
+    expect(redirect).toHaveBeenCalledWith({ href: "/sign-in", locale: "en" });
+  });
+
   it("reads nothing while the page is only being prerendered", async () => {
     // While prerendering, io() never resolves.
     io.mockReturnValue(new Promise(() => {}));

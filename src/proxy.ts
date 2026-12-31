@@ -36,6 +36,9 @@ export async function proxy(request: NextRequest) {
     status: session.status,
     path,
     search: request.nextUrl.search,
+    // A redirect from here reaches the form as a failed save, so on Users the
+    // action answers instead (#129).
+    action: request.method === "POST" && request.headers.has("next-action"),
   });
   if (access.type === "allow") return withSession(intl, session);
 

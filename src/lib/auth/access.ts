@@ -1,5 +1,5 @@
 import { googleFailure } from "./google-return";
-import { isPublicPath, safeNextPath, SIGN_IN } from "./paths";
+import { isPublicPath, safeNextPath, SIGN_IN, USERS } from "./paths";
 
 export type SessionStatus =
   "signed-out" | "active" | "inactive" | "unavailable";
@@ -15,9 +15,18 @@ type Request = {
   path: string;
   /** The query string, with its "?", or "". */
   search: string;
+  /** A server action, not a page visit. */
+  action?: boolean;
 };
 
 const ALLOW: Access = { type: "allow" };
+
+/**
+ * Pages whose actions answer a refused person themselves (#129). Every action
+ * used on these pages must check the caller itself. The exception is `signOut`
+ * in the account menu, which only ends the caller's own session.
+ */
+const ACTION_PAGES: readonly string[] = [USERS];
 
 function redirect(to: string, clearSession = false): Access {
   return { type: "redirect", to, clearSession };
@@ -29,7 +38,14 @@ function signInUrl(params: Record<string, string>): string {
 }
 
 /** Who may open which page (#17). */
-export function decideAccess({ status, path, search }: Request): Access {
+export function decideAccess({
+  status,
+  path,
+  search,
+  action,
+}: Request): Access {
+  if (action && ACTION_PAGES.includes(path)) return ALLOW;
+
   const isPublic = isPublicPath(path);
   const wanted = safeNextPath(`${path}${search}`);
   const next: Record<string, string> = wanted === "/" ? {} : { next: wanted };

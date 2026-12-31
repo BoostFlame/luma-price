@@ -45,6 +45,8 @@ On your own account: becoming a Helper takes you to admins only, and deactivatin
 
 There is no permanent delete.
 
+If the person saving was deactivated or signed out while the page was open, nothing is saved and they are taken to sign in, in their language. A deactivated person is told the account is deactivated. A person whose session ended comes back to Users after signing in. If the account can't be checked, or there is no connection, the form keeps what was typed and says to try again.
+
 Every action checks on the server that the caller is an active Admin. Role and status change through two database functions that check again.
 
 ### The last Admin
@@ -61,11 +63,13 @@ The list stays on screen, but nothing can be added or opened. A form that was al
 
 ## Tests
 
-- `e2e/users.spec.ts`: the list, adding, duplicates, roles, deactivating, refusals, 360 px and offline.
+- `e2e/users.spec.ts`: the list, adding, duplicates, roles, deactivating, refusals, saving after being deactivated or signed out, 360 px and offline.
 - `e2e/last-admin.spec.ts`: the last Admin. It runs after the other browser tests.
 - `e2e/admin-pages.spec.ts`: a Helper is refused, also in the server's raw answer.
 - `e2e/shell.spec.ts`: an Admin opens it from the navigation.
 - `src/lib/users/*.test.ts`: the add form's rules, the actions and who may call them.
-- `src/components/users/users-panel.test.tsx`: failed saves keep what was typed.
+- `src/lib/users/actions-session.test.ts`: a save by someone deactivated or signed out, and a check that can't be done.
+- `src/lib/users/actions-renewal.test.ts`: a save while the session can't be renewed keeps the login cookie.
+- `src/components/users/users-panel.test.tsx`: failed saves, including with no connection, keep what was typed.
 - `src/lib/supabase/people.db.test.ts` and `last-admin.db.test.ts`: names, database functions, the last Admin and the rollback.
 - `src/components/shell/admin-only.test.tsx`: the role check.
