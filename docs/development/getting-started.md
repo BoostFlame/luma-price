@@ -36,11 +36,39 @@ The first `pnpm db:start` loads three made-up accounts from `supabase/seed.sql`,
 
 They exist only locally and in CI. Never load `seed.sql` into a hosted project.
 
-Google sign-in is not set up locally, so the Google button doesn't work there. Sign in with "Entrar con correo y contraseña" and one of these accounts.
+Sign in with "Entrar con correo y contraseña" and one of these accounts. The Google button works only after the optional setup in [Google sign-in on your computer](#google-sign-in-on-your-computer).
 
-If your local database is older than these accounts, `pnpm exec supabase db reset` loads them (it deletes your local data). After a change in `supabase/config.jsonc`, run `pnpm db:stop` and `pnpm db:start`.
+If sign-in says the email or password is wrong, your local database may be older than these accounts. This adds the ones that are missing and keeps your other data:
+
+```bash
+docker exec -i supabase_db_luma-price psql -U postgres -d postgres < supabase/seed.sql
+```
+
+It also puts the test Admin back as an Admin and the deactivated account back as deactivated. After a change in `supabase/config.jsonc`, run `pnpm db:stop` and `pnpm db:start`.
 
 No email leaves your computer: password reset emails land in the local inbox at http://127.0.0.1:54324.
+
+## Google sign-in on your computer
+
+Optional: every screen can be tried with the test accounts above. Use a separate Google client for your computer, never the one of the store's app.
+
+1. In [Google Cloud](https://console.cloud.google.com/auth/clients), pick or create a project. If it asks, fill in the consent screen (app name and your email, audience "External").
+2. While the app is in "Testing", open **Audience** and add your Google email under **Test users**.
+3. Open **Clients** > **Create client**, type **Web application**. Under **Authorized redirect URIs** add exactly `http://127.0.0.1:54321/auth/v1/callback`, then create it.
+4. Copy the client ID and the client secret into `.env.local`:
+
+   ```
+   SUPABASE_AUTH_EXTERNAL_GOOGLE_ENABLED=true
+   SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID=<client ID>
+   SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET=<client secret>
+   ```
+
+   The secret goes only in this file, which git ignores. Never put it in a commit, an issue or a chat.
+5. Run `pnpm db:stop`, then `pnpm db:start`. Your data is kept.
+6. Your Google email needs a local account, because sign-ups are off. If it has none, run `pnpm db:first-admin <your Google email>`.
+7. Open http://localhost:3000 and tap "Continuar con Google".
+
+To turn it off, delete the `SUPABASE_AUTH_EXTERNAL_GOOGLE_ENABLED` line and repeat step 5. This setup changes only your computer; the hosted projects have their own (see [Environments](../operations/environments.md#google-sign-in)).
 
 ## Everyday commands
 
@@ -105,6 +133,8 @@ Code talks to Supabase through one of three helpers in `src/lib/supabase/`:
 
 ## Troubleshooting
 
+- **Google says `redirect_uri_mismatch`**: the address in step 3 of [Google sign-in on your computer](#google-sign-in-on-your-computer) must match exactly, with `127.0.0.1` and not `localhost`.
+- **The Google button shows "provider is not enabled"**: `.env.local` lacks the three Google lines, or the local database wasn't stopped and started after adding them.
 - **`pnpm db:start` says Docker is not running**: start Docker Desktop and try again.
 - **A port is already in use (54321, 54322 or 54323)**: another Supabase project is running. Stop it with `pnpm exec supabase stop --all`.
 - **The app says "Missing or invalid environment variables"**: `.env.local` is missing or a value is empty. The message names the variable; copy it again from `pnpm db:env`.
