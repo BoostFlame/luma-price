@@ -30,6 +30,7 @@ export default defineConfig({
     {
       name: "mobile",
       use: { ...devices["Pixel 7"], storageState: "e2e/.auth/helper.json" },
+      testIgnore: /last-admin\.spec\.ts/,
       dependencies: ["setup"],
     },
     {
@@ -38,7 +39,18 @@ export default defineConfig({
         ...devices["Desktop Chrome"],
         storageState: "e2e/.auth/helper.json",
       },
+      testIgnore: /last-admin\.spec\.ts/,
       dependencies: ["setup"],
+    },
+    // Deactivates the other Admins for a moment, so it runs after the rest.
+    {
+      name: "last-admin",
+      use: {
+        ...devices["Pixel 7"],
+        storageState: { cookies: [], origins: [] },
+      },
+      testMatch: /last-admin\.spec\.ts/,
+      dependencies: ["mobile", "desktop"],
     },
   ],
   webServer: externalBaseURL
