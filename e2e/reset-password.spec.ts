@@ -43,7 +43,7 @@ test("a known and an unknown email get the same answer", async ({ page }) => {
     await visit(page, "/reset-password");
     await page.getByLabel("Correo electrónico").fill(who);
     await page.getByRole("button", { name: "Enviar enlace" }).click();
-    await expect(page.getByText("Revisa tu correo")).toBeVisible();
+    await expectTitle(page, "Revisa tu correo");
     await expect(page.getByText(who)).toBeVisible();
 
     const again = page.getByRole("button", { name: /Enviar otra vez/ });
@@ -70,7 +70,7 @@ test("a new password signs the person in and replaces the old one", async ({
 
   await visit(page, link);
   await save(page);
-  await expect(page.getByText("Este enlace ya no sirve")).toBeVisible();
+  await expectTitle(page, "Este enlace ya no sirve");
 
   await context.clearCookies();
   await visit(page, "/sign-in");
@@ -82,7 +82,7 @@ test("a new password signs the person in and replaces the old one", async ({
 
 test("a link without a token is expired", async ({ page }) => {
   await visit(page, "/reset-password/new");
-  await expect(page.getByText("Este enlace ya no sirve")).toBeVisible();
+  await expectTitle(page, "Este enlace ya no sirve");
 });
 
 test("a deactivated account can't use a reset link", async ({ page }) => {
@@ -135,7 +135,7 @@ test("the real reset email leads to the new password page", async ({
   await visit(page, "/reset-password");
   await page.getByLabel("Correo electrónico").fill(email);
   await page.getByRole("button", { name: "Enviar enlace" }).click();
-  await expect(page.getByText("Revisa tu correo")).toBeVisible();
+  await expectTitle(page, "Revisa tu correo");
 
   let id = "";
   await expect
