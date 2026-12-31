@@ -68,6 +68,7 @@ export type Database = {
     };
     Functions: {
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean };
+      keep_alive: { Args: Record<PropertyKey, never>; Returns: string };
     };
     Enums: {
       user_role: "admin" | "helper";

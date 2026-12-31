@@ -14,11 +14,15 @@ Each run reads from SpeedSix-Dev and then from SpeedSix-Prod. If one fails, the 
 
 ## What it reads
 
-One tiny query, `{ __typename }`. It runs inside the database, answers only with the word "Query" and returns no store data. A run counts a read as good only when that word comes back. It uses each project's publishable key, so it can do no more than a visitor who isn't signed in.
+It calls `keep_alive()`, a tiny function inside the database that only answers "ok". It reads no table, so it returns no store data. A run counts a read as good only when "ok" comes back. It uses each project's publishable key, so it can do no more than a visitor who isn't signed in.
+
+The function comes from `supabase/migrations/20261231050000_keep_alive.sql`. [Deploy](deploy.md) adds it to SpeedSix-Prod. Nothing adds it to SpeedSix-Dev automatically, so see step 2 of the setup.
 
 ## One-time setup (project owner)
 
-On GitHub, open **Settings** > **Secrets and variables** > **Actions** > **New repository secret**, and add these four:
+1. On GitHub, open **Settings** > **Secrets and variables** > **Actions** > **New repository secret**, and add the four secrets below.
+2. In Supabase, open SpeedSix-Dev > **SQL Editor**, paste everything in `supabase/migrations/20261231050000_keep_alive.sql` and choose **Run**. Running it twice does no harm.
+3. Start [Deploy](deploy.md), which adds the function to SpeedSix-Prod.
 
 | Secret | What to paste | Where to copy it from in Supabase |
 |---|---|---|
@@ -39,8 +43,8 @@ A failed run turns red, and GitHub emails the person who last changed the schedu
 | Its key is not a publishable key | The wrong kind of key was saved. It was not sent. | Save the publishable key in the secret. If the value was a secret key, also replace that key in Supabase. |
 | HTTP status 000 | The project wasn't reached: a wrong address, a network problem or a paused project. | Check the address secret and that the project is running in Supabase, then run it again. |
 | HTTP status 401 | The key is wrong for that project. | Copy the project's publishable key again into its secret. |
-| The query did not run (HTTP status 200) | The project answered, but with an error instead of the word "Query". This happens when its GraphQL extension (`pg_graphql`) is off. | Open a ticket: the workflow needs a different read. |
-| HTTP status 404 or 406 | The read isn't available on that project. | Open a ticket: the workflow needs a different read. |
+| The answer was not ok (HTTP status 200) | Something answered, but not the `keep_alive()` function. | Check the address secret. If it is right, open a ticket. |
+| HTTP status 404 | The address is wrong, or that project doesn't have the `keep_alive()` function yet. | Check that the address secret has nothing after `.co`. Then add the function (steps 2 and 3 of the one-time setup). |
 | Any other status | The project may be paused. | Check it in Supabase, restore it if it's paused, then run the workflow again. |
 
 ## When GitHub turns it off
@@ -54,4 +58,4 @@ In a public repository, GitHub turns off scheduled workflows after **60 days wit
 
 ## How to remove it
 
-Delete `.github/workflows/keep-alive.yml` in a PR, then delete the four `KEEPALIVE_` secrets on GitHub. Nothing else depends on it. The free projects can then pause again.
+Delete `.github/workflows/keep-alive.yml` in a PR, then delete the four `KEEPALIVE_` secrets on GitHub. Nothing else depends on it. The free projects can then pause again. The `keep_alive()` function does no harm if it stays; to remove it too, use its rollback in `supabase/rollbacks/`.

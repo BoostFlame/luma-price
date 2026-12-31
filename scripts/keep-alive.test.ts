@@ -73,7 +73,7 @@ function script(): string {
 // A stand-in for curl: it saves its arguments, then answers with the status,
 // response and exit code set for the address. Like curl, it names the address
 // when it fails without -s and prints the response without -o. A good read
-// answers with the word "Query"; any other default response names the address.
+// answers with "ok"; any other default response names the address.
 const curlStandIn = `#!${process.execPath}
 const fs = require("node:fs");
 const args = process.argv.slice(2);
@@ -85,7 +85,7 @@ const { status, body, exit = 0 } = answers[origin] ?? { status: "000", exit: 6 }
 const silent = args.some((arg) => arg === "--silent" || /^-[a-zA-Z]*s/.test(arg));
 if (exit !== 0 && !silent) process.stderr.write("curl: failed for " + address + "\\n");
 if (!args.includes("-o") && !args.includes("--output")) {
-  const good = '{"data": {"__typename": "Query"}}';
+  const good = '"ok"';
   const other = "response from " + address;
   process.stdout.write(body ?? (status === "200" ? good : other));
 }
@@ -152,7 +152,7 @@ function run(
 }
 
 function address(project: Project): string {
-  return `${project.url}/rest/v1/rpc/graphql`;
+  return `${project.url}/rest/v1/rpc/keep_alive`;
 }
 
 function addresses(calls: string[][]): (string | undefined)[] {
@@ -179,7 +179,7 @@ describe("keep-alive workflow", () => {
       const args = result.calls[index];
       expect(args).toContain(`apikey: ${project.key}`);
       const data = args[args.findIndex((arg) => /^(-d|--data)/.test(arg)) + 1];
-      expect(JSON.parse(data)).toEqual({ query: "{ __typename }" });
+      expect(JSON.parse(data)).toEqual({});
     }
   });
 
@@ -203,9 +203,8 @@ describe("keep-alive workflow", () => {
     expect(result.errors[0]).not.toContain("SpeedSix-Dev");
   });
 
-  it("fails when a read answers 200 with an error, without printing the response", () => {
-    // What a project with pg_graphql turned off answers.
-    const body = `{"errors": [{"message": "pg_graphql extension is not enabled. ${dev.url}"}]}`;
+  it('fails when a read answers 200 with anything but "ok", without printing the response', () => {
+    const body = `{"message": "not the keep_alive answer. ${dev.url}"}`;
     const result = run({}, { dev: { status: "200", body } });
 
     expect(addresses(result.calls)).toEqual([address(dev), address(prod)]);
@@ -214,7 +213,7 @@ describe("keep-alive workflow", () => {
     expect(result.errors[0]).toContain("SpeedSix-Dev");
     expect(result.errors[0]).not.toContain("SpeedSix-Prod");
     const log = `${result.output}${result.summary}`;
-    expect(log).not.toContain("pg_graphql extension");
+    expect(log).not.toContain("not the keep_alive answer");
     expect(log).not.toContain("example.test");
   });
 
