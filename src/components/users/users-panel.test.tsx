@@ -108,4 +108,50 @@ describe("UsersPanel", () => {
     );
     expect(roleRadio(sheet, "Administrador")).toBeChecked();
   });
+
+  // #129: with no connection the request itself fails.
+  it("an add or role change whose request fails keeps what was typed or picked and says to try again", async () => {
+    addPerson.mockRejectedValue(new Error("Failed to fetch"));
+    setPersonRole.mockRejectedValue(new Error("Failed to fetch"));
+    render(
+      <NextIntlClientProvider locale="es" messages={es}>
+        <UsersPanel people={people} ownId={OWN_ID} locale="es" />
+      </NextIntlClientProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Agregar persona" }));
+    const form = screen.getByRole("dialog", { name: "Agregar persona" });
+    const email = within(form).getByLabelText("Correo de Google");
+    fireEvent.change(email, { target: { value: "julia@tienda.bo" } });
+    fireEvent.click(roleRadio(form, "Administrador"));
+    fireEvent.click(within(form).getByRole("button", { name: "Agregar" }));
+
+    expect(
+      await screen.findByText("No pudimos agregar a la persona"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("No se guardó nada. Intenta otra vez."),
+    ).toBeInTheDocument();
+    expect(within(form).getByLabelText("Correo de Google")).toHaveValue(
+      "julia@tienda.bo",
+    );
+    expect(roleRadio(form, "Administrador")).toBeChecked();
+    fireEvent.click(within(form).getByRole("button", { name: "Cerrar" }));
+
+    const row = screen
+      .getAllByRole("listitem")
+      .find((item) => item.textContent?.includes("luis@tienda.bo"))!;
+    fireEvent.click(within(row).getByRole("button"));
+    const sheet = screen.getByRole("dialog", { name: "Cuenta" });
+    fireEvent.click(roleRadio(sheet, "Administrador"));
+    fireEvent.click(within(sheet).getByRole("button", { name: "Guardar rol" }));
+
+    expect(
+      await screen.findByText("No se guardó el cambio"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("La cuenta sigue igual. Intenta otra vez."),
+    ).toBeInTheDocument();
+    expect(roleRadio(sheet, "Administrador")).toBeChecked();
+  });
 });
