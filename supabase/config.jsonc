@@ -193,7 +193,12 @@
     // The public URL that Auth serves on. Defaults to the API external URL with `/auth/v1` appended.
     // "external_url": "",
     // A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
-    "additional_redirect_urls": ["https://127.0.0.1:3000"],
+    // The two callback addresses are where Google sign-in returns to the app.
+    "additional_redirect_urls": [
+      "https://127.0.0.1:3000",
+      "http://localhost:3000/api/auth/callback",
+      "http://127.0.0.1:3000/api/auth/callback",
+    ],
     // How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum 604,800 (1 week).
     "jwt_expiry": 3600,
     // JWT issuer URL. If not set, defaults to auth.external_url.
@@ -391,6 +396,16 @@
     // `discord`, `facebook`, `github`, `gitlab`, `google`, `keycloak`, `linkedin_oidc`, `notion`, `twitch`,
     // `twitter`, `x`, `slack_oidc`, `spotify`, `workos`, `zoom`.
     "external": {
+      // Off by default. To use Google on your own computer, set
+      // SUPABASE_AUTH_EXTERNAL_GOOGLE_ENABLED=true and the two values below in .env.local,
+      // which git ignores. See docs/development/getting-started.md.
+      "google": {
+        "enabled": false,
+        "client_id": "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)",
+        "secret": "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)",
+        // Required for local sign in with Google.
+        "skip_nonce_check": true,
+      },
       "apple": {
         "enabled": false,
         "client_id": "",
