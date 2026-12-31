@@ -1,0 +1,1553 @@
+<!doctype html>
+<!--
+  Design prototype for ticket 115: the Users page. Not app code.
+  Colors, sizes and components follow docs/designs/design-system.md.
+  Address options: #state=<name>&lang=es|en&theme=light|dark&shot=1 (shot hides the review bar).
+-->
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="robots" content="noindex" />
+    <title>LumaPrice · Usuarios (diseño 115)</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --background: #f5f6fb;
+        --foreground: #111827;
+        --card: #ffffff;
+        --primary: #3730a3;
+        --primary-foreground: #ffffff;
+        --muted: #eef0f5;
+        --muted-foreground: #4b5563;
+        --accent: #e0e7ff;
+        --accent-foreground: #1e1b6b;
+        --destructive: #b91c1c;
+        --border: #c9ceda;
+        --input: #4b5563;
+        --ring: #3730a3;
+        --glass: rgb(255 255 255 / 0.74);
+        --glass-solid: #ffffff;
+        --glass-border: rgb(255 255 255 / 0.85);
+        --glass-shadow:
+          0 8px 30px rgb(55 48 163 / 0.12), 0 1px 2px rgb(17 24 39 / 0.06);
+        --scrim: rgb(17 24 39 / 0.35);
+        --blob-1: #c7d2fe;
+        --blob-2: #e9d5ff;
+        --blob-3: #bae6fd;
+        --google-bg: #ffffff;
+        --google-border: #747775;
+        --google-text: #1f1f1f;
+        --text-body: 1.0625rem;
+        --text-title: 1.375rem;
+        --side: 18px;
+      }
+      :root[data-theme="dark"] {
+        color-scheme: dark;
+        --background: #0b0f19;
+        --foreground: #f3f4f6;
+        --card: #151b2b;
+        --primary: #a5b4fc;
+        --primary-foreground: #0b0f19;
+        --muted: #1c2338;
+        --muted-foreground: #aab2c5;
+        --accent: #2a3358;
+        --accent-foreground: #e0e7ff;
+        --destructive: #fca5a5;
+        --border: #2b3450;
+        --input: #aab2c5;
+        --ring: #a5b4fc;
+        --glass: rgb(24 30 48 / 0.72);
+        --glass-solid: #151b2b;
+        --glass-border: rgb(255 255 255 / 0.12);
+        --glass-shadow:
+          0 10px 34px rgb(0 0 0 / 0.45), 0 1px 2px rgb(0 0 0 / 0.4);
+        --scrim: rgb(0 0 0 / 0.55);
+        --blob-1: #2e2a8a;
+        --blob-2: #4c1d95;
+        --blob-3: #0c4a6e;
+        --google-bg: #131314;
+        --google-border: #8e918f;
+        --google-text: #e3e3e3;
+      }
+      @media (min-width: 48rem) {
+        :root {
+          --text-body: 1rem;
+          --text-title: 1.25rem;
+          --side: clamp(24px, 2.5vw, 32px);
+        }
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      body {
+        background: var(--background);
+        color: var(--foreground);
+        font-family:
+          -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI",
+          system-ui, Roboto, sans-serif;
+        font-size: var(--text-body);
+        line-height: 1.35;
+        overflow-wrap: break-word;
+      }
+      body::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        z-index: -1;
+        pointer-events: none;
+        opacity: 0.7;
+        background:
+          radial-gradient(
+            420px 360px at 8% -4%,
+            var(--blob-1),
+            transparent 70%
+          ),
+          radial-gradient(
+            380px 340px at 100% 30%,
+            var(--blob-2),
+            transparent 70%
+          ),
+          radial-gradient(
+            420px 380px at 0% 100%,
+            var(--blob-3),
+            transparent 70%
+          );
+      }
+      button,
+      input,
+      select {
+        font: inherit;
+        color: inherit;
+      }
+      button {
+        cursor: pointer;
+        border: 0;
+        background: none;
+      }
+      svg {
+        flex: none;
+        display: block;
+      }
+      :focus-visible,
+      .seg label:has(:focus-visible) {
+        outline: 3px solid var(--ring);
+        outline-offset: 2px;
+      }
+      [tabindex="-1"]:focus {
+        outline: none;
+      }
+      .sr {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+      .glass {
+        background: var(--glass);
+        -webkit-backdrop-filter: blur(22px) saturate(180%);
+        backdrop-filter: blur(22px) saturate(180%);
+        border: 1px solid var(--glass-border);
+        box-shadow: var(--glass-shadow);
+      }
+      @supports not (
+        (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
+      ) {
+        .glass {
+          background: var(--glass-solid);
+          border-color: var(--border);
+        }
+      }
+      @media (prefers-reduced-transparency: reduce) {
+        .glass {
+          background: var(--glass-solid);
+          -webkit-backdrop-filter: none;
+          backdrop-filter: none;
+        }
+      }
+
+      /* Review bar: only for this prototype, never part of the app. */
+      .review {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        padding: 6px 10px;
+        background: #111827;
+        color: #ffffff;
+        font-size: 14px;
+      }
+      .review select,
+      .review button {
+        min-height: 44px;
+        border-radius: 10px;
+        background: #ffffff;
+        color: #111827;
+        border: 0;
+        padding: 0 10px;
+        font-weight: 600;
+      }
+      .review select {
+        flex: 1;
+        min-width: 0;
+        max-width: 420px;
+      }
+      .review :focus-visible {
+        outline-color: #a5b4fc;
+      }
+      .shot .review {
+        display: none;
+      }
+
+      /* App frame */
+      .top {
+        position: sticky;
+        top: 10px;
+        z-index: 30;
+        margin: 10px 10px 0;
+        min-height: 64px;
+        border-radius: 24px;
+        padding: 0 8px 0 16px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .brand {
+        margin-right: auto;
+        min-height: 44px;
+        font-size: 1.375rem;
+        font-weight: 700;
+        padding: 0;
+      }
+      .top nav {
+        display: none;
+      }
+      .avatar {
+        width: 48px;
+        height: 48px;
+        flex: none;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        background: var(--accent);
+        color: var(--accent-foreground);
+        font-size: 18px;
+        font-weight: 700;
+      }
+      button.avatar {
+        border: 1.5px solid var(--primary);
+      }
+      .avatar.off {
+        background: var(--muted);
+        color: var(--muted-foreground);
+      }
+      main {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        padding: 20px var(--side) 32px;
+      }
+      .tabs {
+        position: fixed;
+        inset: auto 20px calc(14px + env(safe-area-inset-bottom));
+        z-index: 30;
+        display: flex;
+        gap: 4px;
+        padding: 6px;
+        border-radius: 32px;
+      }
+      .tabs button {
+        flex: 1;
+        min-width: 0;
+        min-height: 60px;
+        border-radius: 26px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--muted-foreground);
+      }
+      [aria-current="page"] {
+        background: var(--accent);
+        color: var(--accent-foreground) !important;
+      }
+      .tab-room {
+        height: calc(84px + env(safe-area-inset-bottom));
+      }
+
+      /* Page */
+      h1,
+      h2 {
+        font-size: var(--text-title);
+        font-weight: 700;
+        line-height: 1.25;
+        text-wrap: balance;
+      }
+      .head {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      .muted {
+        color: var(--muted-foreground);
+      }
+      .small {
+        font-size: 15px;
+      }
+      .list {
+        list-style: none;
+        padding: 0;
+        display: grid;
+        gap: 16px;
+      }
+      .row {
+        width: 100%;
+        height: 100%;
+        min-height: 84px;
+        border-radius: 24px;
+        padding: 16px 14px 16px 18px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        text-align: left;
+        transition: transform 150ms ease;
+      }
+      button.row:hover {
+        transform: translateY(-2px);
+      }
+      button.row:active {
+        transform: scale(0.985);
+      }
+      .grow {
+        flex: 1;
+        min-width: 0;
+      }
+      .email {
+        font-weight: 700;
+        overflow-wrap: anywhere;
+      }
+      .you {
+        color: var(--muted-foreground);
+        white-space: nowrap;
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 7px;
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        border-radius: 99px;
+        padding: 3px 11px;
+        font-size: 14px;
+        font-weight: 700;
+        background: var(--muted);
+        color: var(--foreground);
+      }
+      .chip.role {
+        background: var(--accent);
+        color: var(--accent-foreground);
+      }
+      .chip.off {
+        background: var(--card);
+        color: var(--destructive);
+        box-shadow: inset 0 0 0 1px currentColor;
+      }
+      .chev {
+        color: var(--muted-foreground);
+      }
+
+      .btn {
+        min-height: 52px;
+        width: 100%;
+        border-radius: 16px;
+        padding: 10px 20px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        font-weight: 700;
+        text-align: center;
+        transition: transform 150ms ease;
+      }
+      .btn:active {
+        transform: scale(0.97);
+      }
+      .btn.primary {
+        background: var(--primary);
+        color: var(--primary-foreground);
+      }
+      .btn.danger {
+        border: 1px solid var(--destructive);
+        color: var(--destructive);
+      }
+      .btn[aria-disabled="true"] {
+        background: var(--muted);
+        color: var(--muted-foreground);
+        border: 1px solid var(--border);
+        cursor: default;
+        transform: none;
+      }
+      .btn.auto {
+        width: auto;
+      }
+      .btn.google {
+        min-height: 56px;
+        background: var(--google-bg);
+        border: 1px solid var(--google-border);
+        color: var(--google-text);
+      }
+      .spin {
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        border: 3px solid currentColor;
+        border-right-color: transparent;
+        animation: spin 1s linear infinite;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      .banner {
+        display: flex;
+        gap: 12px;
+        border-radius: 24px;
+        padding: 14px 16px;
+        font-size: 16px;
+        background: var(--accent);
+        color: var(--accent-foreground);
+      }
+      .banner strong {
+        display: block;
+      }
+      .banner b,
+      .message b,
+      .sheet b {
+        overflow-wrap: anywhere;
+      }
+      .banner.error {
+        background: var(--card);
+        color: var(--foreground);
+        border: 1.5px solid var(--destructive);
+      }
+      .banner.error strong,
+      .banner.error svg {
+        color: var(--destructive);
+      }
+
+      .message {
+        border-radius: 24px;
+        padding: 36px 20px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 12px;
+        text-align: center;
+      }
+      .message p {
+        max-width: 34rem;
+        text-wrap: balance;
+      }
+      .disc {
+        width: 64px;
+        height: 64px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        background: var(--accent);
+        color: var(--accent-foreground);
+      }
+      .disc.error {
+        background: var(--card);
+        color: var(--destructive);
+        border: 1.5px solid var(--destructive);
+      }
+      .skeleton {
+        height: 84px;
+        border-radius: 24px;
+        animation: pulse 2s ease infinite;
+      }
+      @keyframes pulse {
+        50% {
+          opacity: 0.5;
+        }
+      }
+
+      /* Bottom sheet */
+      .scrim {
+        position: fixed;
+        inset: 0;
+        z-index: 40;
+        background: var(--scrim);
+      }
+      .sheet {
+        position: fixed;
+        inset: auto 0 0;
+        z-index: 50;
+        margin-inline: auto;
+        max-height: 92dvh;
+        overflow-y: auto;
+        border-radius: 32px 32px 0 0;
+        padding: 10px 18px calc(22px + env(safe-area-inset-bottom));
+      }
+      .sheet.enter {
+        animation: up 320ms ease;
+      }
+      @keyframes up {
+        from {
+          transform: translateY(100%);
+        }
+      }
+      .grab {
+        width: 40px;
+        height: 5px;
+        border-radius: 9px;
+        background: var(--input);
+        margin: 0 auto 6px;
+      }
+      .sheet-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+      .close {
+        width: 48px;
+        height: 48px;
+        margin-right: -8px;
+        flex: none;
+        display: grid;
+        place-items: center;
+        border-radius: 50%;
+      }
+      .stack {
+        display: grid;
+        gap: 18px;
+      }
+      .stack.tight {
+        gap: 10px;
+      }
+      .who {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding-bottom: 18px;
+        border-bottom: 1px solid var(--border);
+      }
+      .rule {
+        border-top: 1px solid var(--border);
+        padding-top: 18px;
+      }
+      .center {
+        text-align: center;
+      }
+      .field label {
+        display: block;
+        font-size: 15px;
+        font-weight: 700;
+        margin-bottom: 6px;
+      }
+      .field input {
+        width: 100%;
+        height: 52px;
+        border-radius: 16px;
+        border: 1.5px solid var(--input);
+        background: var(--card);
+        color: var(--foreground);
+        padding: 0 16px;
+      }
+      .field input::placeholder {
+        color: var(--muted-foreground);
+        opacity: 1;
+      }
+      .field input:disabled {
+        background: var(--muted);
+        color: var(--muted-foreground);
+        opacity: 1;
+        -webkit-text-fill-color: currentColor;
+      }
+      .field input[aria-invalid] {
+        border: 2px solid var(--destructive);
+      }
+      .field p {
+        margin-top: 6px;
+        font-size: 15px;
+      }
+      .field p.bad {
+        color: var(--destructive);
+        font-weight: 600;
+      }
+      .linkbtn {
+        min-height: 44px;
+        padding: 0;
+        color: var(--primary);
+        font-weight: 700;
+        text-align: left;
+        text-decoration: underline;
+        text-underline-offset: 4px;
+      }
+      fieldset {
+        border: 0;
+        padding: 0;
+        min-width: 0;
+      }
+      legend {
+        font-weight: 700;
+        margin-bottom: 8px;
+        padding: 0;
+      }
+      .seg {
+        display: grid;
+        grid-auto-flow: column;
+        grid-auto-columns: 1fr;
+        gap: 4px;
+        padding: 4px;
+        border-radius: 20px;
+        background: var(--muted);
+      }
+      .seg label {
+        position: relative;
+        min-height: 48px;
+        min-width: 0;
+        border-radius: 16px;
+        display: grid;
+        place-items: center;
+        font-size: 15px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .seg label.on {
+        background: var(--primary);
+        color: var(--primary-foreground);
+      }
+      fieldset:disabled label {
+        cursor: default;
+      }
+      .steps {
+        padding-left: 1.3em;
+        display: grid;
+        gap: 6px;
+      }
+
+      /* Sign in (already approved; here only to show where people land) */
+      .auth {
+        min-height: 90dvh;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 16px;
+        padding: 20px 18px;
+        margin: 0 auto;
+      }
+      .auth .card {
+        border-radius: 32px;
+        padding: 28px 20px;
+        display: grid;
+        gap: 18px;
+      }
+      .auth h1 {
+        font-size: 32px;
+        text-align: center;
+      }
+
+      /* The narrowest phones: role and status still fit on one line. */
+      @media (max-width: 374px) {
+        .row {
+          gap: 10px;
+          padding: 16px 8px 16px 12px;
+        }
+        .row .avatar {
+          width: 40px;
+          height: 40px;
+        }
+      }
+      @media (min-width: 48rem) {
+        .top {
+          top: 14px;
+          margin: 14px var(--side) 0;
+          padding: 0 10px 0 22px;
+          gap: 14px;
+        }
+        .brand {
+          margin-right: 10px;
+          font-size: var(--text-title);
+        }
+        .top nav {
+          display: flex;
+          gap: 4px;
+          margin-right: auto;
+        }
+        .top nav button {
+          min-height: 48px;
+          padding: 0 16px;
+          border-radius: 24px;
+          display: flex;
+          gap: 8px;
+          align-items: center;
+          font-weight: 600;
+          color: var(--muted-foreground);
+        }
+        .top > button.avatar {
+          margin-left: auto;
+        }
+        .tabs,
+        .tab-room {
+          display: none;
+        }
+        .head {
+          flex-direction: row;
+          align-items: center;
+          justify-content: space-between;
+        }
+        .head .btn {
+          width: auto;
+        }
+        .list {
+          grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+        }
+        .message {
+          padding: 56px 24px;
+        }
+        .sheet,
+        .auth {
+          width: min(100%, max(412px, 240px + 22vw));
+        }
+        .sheet {
+          padding-inline: 24px;
+        }
+      }
+      /* The computer that takes the screenshots has no bold system font. */
+      .shot body {
+        font-family: "Liberation Sans", Arial, sans-serif;
+      }
+      .shot *,
+      .shot *::before {
+        animation: none !important;
+        transition: none !important;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          animation: none !important;
+          transition: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="review" id="review"></div>
+    <div id="app"></div>
+    <div id="layer"></div>
+    <script>
+      const TEXT = {
+        es: {
+          home: "Inicio",
+          users: "Usuarios",
+          settings: "Ajustes",
+          nav: "Navegación",
+          account: "Mi cuenta",
+          openAccount: "Abrir mi cuenta",
+          close: "Cerrar",
+          admin: "Administrador",
+          helper: "Ayudante",
+          language: "Idioma",
+          theme: "Tema",
+          light: "Claro",
+          dark: "Oscuro",
+          signOut: "Cerrar sesión",
+          loading: "Cargando…",
+          errorTitle: "No pudimos abrir esta página",
+          error: "Revisa tu conexión e intenta otra vez.",
+          retry: "Intentar otra vez",
+          offlineTitle: "Sin conexión",
+          offline: "Puedes ver la lista, pero no agregar ni cambiar personas.",
+          offlineForm: "Necesitas internet para guardar cambios.",
+          refusedTitle: "Esta página es solo para administradores",
+          refused:
+            "Tu cuenta es de ayudante. Puedes ver los precios desde el inicio.",
+          goHome: "Ir al inicio",
+          tagline: "Encuentra el precio de cualquier producto en segundos.",
+          homeSoon: "El catálogo de precios llega pronto.",
+          settingsSoon:
+            "Aquí podrás cambiar la moneda y las categorías de la tienda. Llega pronto.",
+          count: (n) => (n === 1 ? "1 persona" : `${n} personas`),
+          add: "Agregar persona",
+          you: "Tú",
+          active: "Activo",
+          inactive: "Desactivado",
+          onlyYouTitle: "Por ahora solo estás tú",
+          onlyYou:
+            "Agrega a quienes trabajan en la tienda para que vean los precios en su teléfono.",
+          email: "Correo de Google",
+          emailHint: "El correo con el que esa persona entra a Google.",
+          role: "Rol",
+          helperHint: "Busca y ve los precios. No puede cambiar nada.",
+          adminHint: "Cambia productos, precios, ajustes y personas.",
+          noEmail:
+            "No enviamos ningún correo. Después de agregar a la persona, avísale que ya puede entrar.",
+          submitAdd: "Agregar",
+          adding: "Agregando…",
+          emailInvalid: "Escribe un correo válido, como nombre@tienda.bo.",
+          duplicate: "Este correo ya está en la lista.",
+          duplicateOff: "Este correo ya está en la lista, pero desactivado.",
+          seePerson: "Ver esta cuenta",
+          addFailedTitle: "No pudimos agregar a la persona",
+          addFailed: "No se guardó nada. Intenta otra vez.",
+          addedTitle: "Persona agregada",
+          addedText: (e, r) => `${e} ya puede entrar como ${r}.`,
+          tellTitle: "Avísale tú: no enviamos ningún correo",
+          tell: [
+            "Abre LumaPrice en su teléfono.",
+            "Toca «Continuar con Google».",
+            "Elige la cuenta con ese correo.",
+          ],
+          done: "Listo",
+          addAnother: "Agregar a otra persona",
+          person: "Cuenta",
+          saveRole: "Guardar rol",
+          saving: "Guardando…",
+          roleNext:
+            "El cambio se aplica la próxima vez que esta persona abra una página.",
+          selfRoleTitle: "Es tu propia cuenta",
+          selfRole:
+            "Si pasas a Ayudante, ya no podrás abrir Usuarios ni Ajustes. Solo otro administrador podrá devolverte el rol.",
+          roleSavedTitle: "Rol guardado",
+          roleSaved: (e, r) => `${e} ahora es ${r}.`,
+          deactivate: "Desactivar cuenta",
+          deactivateHint: "Dejará de poder usar LumaPrice.",
+          confirmTitle: "¿Desactivar esta cuenta?",
+          confirm: (e) =>
+            `${e} ya no podrá usar LumaPrice, aunque tenga la sesión abierta.`,
+          confirmSelf:
+            "Es tu propia cuenta. Saldrás de LumaPrice ahora mismo y solo otro administrador podrá reactivarte.",
+          confirmUndo: "Un administrador puede reactivarla cuando quiera.",
+          confirmYes: "Sí, desactivar",
+          deactivating: "Desactivando…",
+          cancel: "Cancelar",
+          offTitle: "Cuenta desactivada",
+          offText: (e) => `${e} ya no puede usar LumaPrice.`,
+          reactivate: "Reactivar cuenta",
+          reactivating: "Reactivando…",
+          reactivateHint: (r) => `Volverá a entrar como ${r}.`,
+          onTitle: "Cuenta reactivada",
+          onText: (e) => `${e} ya puede entrar otra vez.`,
+          lastTitle: "Es el único administrador activo",
+          last: "No se puede cambiar su rol ni desactivar la cuenta. Primero haz administrador a otra persona.",
+          raceTitle: "No se guardó el cambio",
+          race: "Otro administrador hizo un cambio al mismo tiempo y esta cuenta quedó como el único administrador activo.",
+          saveFailedTitle: "No se guardó el cambio",
+          saveFailed: "La cuenta sigue igual. Intenta otra vez.",
+          google: "Continuar con Google",
+          googleHint: "Usa la cuenta de Google que agregó el administrador.",
+          continueTitle: "Entra para continuar",
+          continueText: "Después te llevamos a la página que querías ver.",
+          endedTitle: "Cerramos tu sesión",
+          ended:
+            "Tu cuenta está desactivada. Habla con el administrador de la tienda para volver a entrar.",
+        },
+        en: {
+          home: "Home",
+          users: "Users",
+          settings: "Settings",
+          nav: "Navigation",
+          account: "My account",
+          openAccount: "Open my account",
+          close: "Close",
+          admin: "Admin",
+          helper: "Helper",
+          language: "Language",
+          theme: "Theme",
+          light: "Light",
+          dark: "Dark",
+          signOut: "Sign out",
+          loading: "Loading…",
+          errorTitle: "We couldn't open this page",
+          error: "Check your connection and try again.",
+          retry: "Try again",
+          offlineTitle: "You're offline",
+          offline: "You can see the list, but not add or change people.",
+          offlineForm: "You need internet to save changes.",
+          refusedTitle: "This page is for admins only",
+          refused:
+            "Yours is a helper account. You can see prices from the home page.",
+          goHome: "Go to home",
+          tagline: "Find any product's price in seconds.",
+          homeSoon: "The price catalog is coming soon.",
+          settingsSoon:
+            "Here you'll change the store's currency and categories. Coming soon.",
+          count: (n) => (n === 1 ? "1 person" : `${n} people`),
+          add: "Add person",
+          you: "You",
+          active: "Active",
+          inactive: "Deactivated",
+          onlyYouTitle: "It's just you for now",
+          onlyYou:
+            "Add the people who work in the store so they can see prices on their phone.",
+          email: "Google email",
+          emailHint: "The email this person uses to sign in to Google.",
+          role: "Role",
+          helperHint: "Searches and sees prices. Can't change anything.",
+          adminHint: "Changes products, prices, settings and people.",
+          noEmail:
+            "We don't send any email. After adding the person, tell them they can sign in.",
+          submitAdd: "Add",
+          adding: "Adding…",
+          emailInvalid: "Enter a valid email, like name@tienda.bo.",
+          duplicate: "This email is already on the list.",
+          duplicateOff: "This email is already on the list, but deactivated.",
+          seePerson: "See this account",
+          addFailedTitle: "We couldn't add the person",
+          addFailed: "Nothing was saved. Try again.",
+          addedTitle: "Person added",
+          addedText: (e, r) => `${e} can now sign in as ${r}.`,
+          tellTitle: "Tell them yourself: we don't send any email",
+          tell: [
+            "Open LumaPrice on their phone.",
+            "Tap “Continue with Google”.",
+            "Choose the account with that email.",
+          ],
+          done: "Done",
+          addAnother: "Add another person",
+          person: "Account",
+          saveRole: "Save role",
+          saving: "Saving…",
+          roleNext: "The change applies the next time this person opens a page.",
+          selfRoleTitle: "This is your own account",
+          selfRole:
+            "If you become a Helper, you can't open Users or Settings anymore. Only another admin can give you the role back.",
+          roleSavedTitle: "Role saved",
+          roleSaved: (e, r) => `${e} is now ${r}.`,
+          deactivate: "Deactivate account",
+          deactivateHint: "They won't be able to use LumaPrice.",
+          confirmTitle: "Deactivate this account?",
+          confirm: (e) =>
+            `${e} won't be able to use LumaPrice, even if they're signed in now.`,
+          confirmSelf:
+            "This is your own account. You'll be signed out right away and only another admin can reactivate you.",
+          confirmUndo: "An admin can reactivate it at any time.",
+          confirmYes: "Yes, deactivate",
+          deactivating: "Deactivating…",
+          cancel: "Cancel",
+          offTitle: "Account deactivated",
+          offText: (e) => `${e} can't use LumaPrice anymore.`,
+          reactivate: "Reactivate account",
+          reactivating: "Reactivating…",
+          reactivateHint: (r) => `They'll sign in as ${r} again.`,
+          onTitle: "Account reactivated",
+          onText: (e) => `${e} can sign in again.`,
+          lastTitle: "This is the only active admin",
+          last: "Their role can't change and the account can't be deactivated. Make another person an admin first.",
+          raceTitle: "The change wasn't saved",
+          race: "Another admin made a change at the same time, and this account is now the only active admin.",
+          saveFailedTitle: "The change wasn't saved",
+          saveFailed: "The account is still the same. Try again.",
+          google: "Continue with Google",
+          googleHint: "Use the Google account the admin added.",
+          continueTitle: "Sign in to continue",
+          continueText: "Then we'll take you to the page you wanted.",
+          endedTitle: "We signed you out",
+          ended:
+            "Your account is deactivated. Talk to the store's admin to get access again.",
+        },
+      };
+
+      const PATHS = {
+        users:
+          '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/>',
+        home: '<path d="M4 11l8-7 8 7v8a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H5.5A1.5 1.5 0 0 1 4 19z"/>',
+        settings:
+          '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.8"/><circle cx="8" cy="17" r="2.8"/>',
+        lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+        alert:
+          '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5M12 16.2v.1"/>',
+        check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+        close: '<path d="M6 6l12 12M18 6L6 18"/>',
+        plus: '<path d="M12 5v14M5 12h14"/>',
+        chevron: '<path d="M9 5l7 7-7 7"/>',
+        ban: '<circle cx="12" cy="12" r="9"/><path d="M5.8 5.8l12.4 12.4"/>',
+        offline:
+          '<path d="M3 3l18 18M5 12.5a10 10 0 0 1 5-2.7M14.5 10a10 10 0 0 1 4.5 2.5M8.5 16a5 5 0 0 1 7 0M12 19.5v.1M2 9a15 15 0 0 1 4.5-2.8M11 5a15 15 0 0 1 11 4"/>',
+        out: '<path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4M15 8l4 4-4 4M19 12H9"/>',
+      };
+      const icon = (name, size = 24) =>
+        `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PATHS[name]}</svg>`;
+      const GOOGLE =
+        '<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
+
+      const ME = "rosa.quispe@tienda.bo";
+      const CARLOS = "carlos.mamani@tienda.bo";
+      const LUIS = "luis.condori@tienda.bo";
+      const ANA = "ana.flores@tienda.bo";
+      const LONG = "maria.fernanda.choquehuanca.gutierrez@tienda.bo";
+      const NEW = "julia.rojas@tienda.bo";
+      const p = (email, role, active = true) => ({ email, role, active });
+      const team = () => [
+        p(ME, "admin"),
+        p(CARLOS, "admin"),
+        p(LUIS, "helper"),
+        p(ANA, "helper", false),
+      ];
+      const soloAdmin = () =>
+        team().map((x) => (x.email === CARLOS ? { ...x, role: "helper" } : x));
+      const form = (more = {}) => ({
+        kind: "add",
+        email: "",
+        role: "helper",
+        ...more,
+      });
+      const person = (email, role, more = {}) => ({
+        kind: "person",
+        email,
+        role,
+        ...more,
+      });
+
+      /** Every state a reviewer can jump to: [label, starting values]. */
+      const STATES = {
+        list: ["Lista de personas", {}],
+        "long-email": [
+          "Lista con un correo muy largo",
+          { people: [p(LONG, "admin"), ...team()] },
+        ],
+        add: ["Agregar: formulario", { sheet: form() }],
+        "add-invalid": [
+          "Agregar: correo no válido",
+          { sheet: form({ email: "julia.rojas@", error: "emailInvalid" }) },
+        ],
+        "add-duplicate": [
+          "Agregar: correo repetido",
+          {
+            sheet: form({
+              email: "Luis.Condori@Tienda.bo",
+              error: "duplicate",
+            }),
+          },
+        ],
+        "add-duplicate-off": [
+          "Agregar: repetido y desactivado",
+          { sheet: form({ email: ANA, error: "duplicateOff" }) },
+        ],
+        "add-busy": [
+          "Agregar: guardando",
+          { sheet: form({ email: NEW, busy: true }) },
+        ],
+        "add-failed": [
+          "Agregar: falló",
+          { sheet: form({ email: NEW, failed: true }) },
+        ],
+        added: [
+          "Agregar: listo",
+          {
+            people: [...team(), p(NEW, "helper")],
+            sheet: { kind: "added", email: NEW, role: "helper" },
+          },
+        ],
+        person: ["Cuenta de una persona", { sheet: person(LUIS, "helper") }],
+        "role-picked": [
+          "Cambiar rol: elegido",
+          { sheet: person(LUIS, "admin") },
+        ],
+        "role-saved": [
+          "Cambiar rol: guardado",
+          {
+            people: team().map((x) =>
+              x.email === LUIS ? { ...x, role: "admin" } : x,
+            ),
+            notice: { title: "roleSavedTitle", text: "roleSaved", email: LUIS },
+          },
+        ],
+        "save-failed": [
+          "Cambiar rol: falló",
+          { sheet: person(LUIS, "admin", { failed: "saveFailed" }) },
+        ],
+        confirm: [
+          "Desactivar: confirmar",
+          { sheet: { kind: "confirm", email: LUIS } },
+        ],
+        deactivated: [
+          "Desactivar: listo",
+          {
+            people: team().map((x) =>
+              x.email === LUIS ? { ...x, active: false } : x,
+            ),
+            notice: { title: "offTitle", text: "offText", email: LUIS },
+          },
+        ],
+        inactive: [
+          "Cuenta desactivada: reactivar",
+          { sheet: person(ANA, "helper") },
+        ],
+        reactivated: [
+          "Reactivar: listo",
+          {
+            people: team().map((x) => ({ ...x, active: true })),
+            notice: { title: "onTitle", text: "onText", email: ANA },
+          },
+        ],
+        "own-role": [
+          "Mi propia cuenta: pasar a Ayudante",
+          { sheet: person(ME, "helper") },
+        ],
+        "own-confirm": [
+          "Mi propia cuenta: desactivar",
+          { sheet: { kind: "confirm", email: ME } },
+        ],
+        "last-admin": [
+          "Único administrador",
+          { people: soloAdmin(), sheet: person(ME, "admin") },
+        ],
+        race: [
+          "Único administrador: dos cambios a la vez",
+          {
+            people: soloAdmin(),
+            sheet: person(ME, "admin", { failed: "race" }),
+          },
+        ],
+        "only-you": [
+          "Todavía sin otras personas",
+          { people: [p(ME, "admin")] },
+        ],
+        loading: ["Cargando", { view: "loading" }],
+        error: ["No se pudo abrir", { view: "error" }],
+        offline: ["Sin conexión: lista", { online: false }],
+        "offline-person": [
+          "Sin conexión: cuenta abierta",
+          { online: false, sheet: person(LUIS, "helper") },
+        ],
+        "offline-add": [
+          "Sin conexión: formulario abierto",
+          { online: false, sheet: form({ email: NEW }) },
+        ],
+        helper: ["Lo que ve un Ayudante", { me: LUIS, view: "refused" }],
+        "signed-out": [
+          "Sin haber entrado",
+          { view: "signin", reason: "continue" },
+        ],
+        ended: [
+          "Cuenta desactivada con sesión abierta",
+          { view: "signin", reason: "ended" },
+        ],
+      };
+
+      const ui = { lang: "es", theme: "light", state: "list" };
+      let s;
+      let run = 0;
+      const $ = (selector) => document.querySelector(selector);
+      const esc = (value) =>
+        value.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+      /** A long address wraps before "." and "@" first. */
+      const mail = (value) => esc(value).replace(/([.@])/g, "<wbr>$1");
+      const bold = (value) => `<b>${mail(value)}</b>`;
+      const find = (email) =>
+        s.people.find((x) => x.email === email.trim().toLowerCase());
+      const isLast = (x) =>
+        x.active &&
+        x.role === "admin" &&
+        s.people.filter((y) => y.active && y.role === "admin").length === 1;
+
+      function load(name) {
+        run++;
+        ui.state = STATES[name] ? name : "list";
+        s = {
+          view: "users",
+          people: team(),
+          me: ME,
+          online: true,
+          sheet: null,
+          notice: null,
+          reason: "",
+          ...structuredClone(STATES[ui.state][1]),
+        };
+        render();
+        window.scrollTo(0, 0);
+      }
+
+      const banner = (tone, name, title, text) =>
+        `<div class="banner ${tone}" role="${tone ? "alert" : "status"}">${icon(name)}<div class="grow"><strong>${title}</strong>${text}</div></div>`;
+      const btn = (kind, act, label, more = "") =>
+        `<button type="button" class="btn ${kind}" data-act="${act}" id="b-${act}" ${more}>${label}</button>`;
+      /** A button that saves: grey while offline or not ready, busy with a spinner. */
+      function save(kind, act, label, busyLabel, ready = true) {
+        if (s.sheet.busy)
+          return btn(
+            kind,
+            "none",
+            `<span class="spin"></span>${busyLabel}`,
+            'aria-busy="true"',
+          );
+        const off = !s.online || !ready;
+        return btn(
+          kind,
+          off ? "none" : act,
+          label,
+          off ? 'aria-disabled="true"' : "",
+        );
+      }
+      const chips = (x, t) =>
+        `<div class="chips"><span class="chip role">${t[x.role]}</span><span class="chip ${x.active ? "" : "off"}">${icon(x.active ? "check" : "ban", 15)}${t[x.active ? "active" : "inactive"]}</span></div>`;
+      const you = (x, t) =>
+        x.email === s.me ? ` <span class="you">(${t.you})</span>` : "";
+      const avatar = (x) =>
+        `<span class="avatar ${x.active ? "" : "off"}" aria-hidden="true">${esc(x.email[0].toUpperCase())}</span>`;
+      const message = (name, title, text, action = "", tone = "") =>
+        `<section class="glass message"><span class="disc ${tone}">${icon(name, 30)}</span><h1>${title}</h1><p class="muted">${text}</p>${action}</section>`;
+
+      function rolePicker(t, value, locked) {
+        return `<fieldset ${locked ? "disabled" : ""}><legend>${t.role}</legend><div class="seg">${[
+          "helper",
+          "admin",
+        ]
+          .map(
+            (r) =>
+              `<label class="${r === value ? "on" : ""}"><input class="sr" type="radio" name="role" id="role-${r}" value="${r}" ${r === value ? "checked" : ""}>${t[r]}</label>`,
+          )
+          .join(
+            "",
+          )}</div><p class="muted small" style="margin-top:8px">${t[value + "Hint"]}</p></fieldset>`;
+      }
+
+      function usersPage(t) {
+        const rows = [...s.people].sort((a, b) => b.active - a.active);
+        const row = (x) => {
+          const inside = `${avatar(x)}<span class="grow"><span class="email">${mail(x.email)}</span>${you(x, t)}${chips(x, t)}</span>`;
+          return s.online
+            ? `<li><button type="button" class="glass row" data-act="open" data-email="${esc(x.email)}">${inside}<span class="chev">${icon("chevron", 20)}</span></button></li>`
+            : `<li><div class="glass row">${inside}</div></li>`;
+        };
+        return `<div class="head"><div><h1 id="title" tabindex="-1">${t.users}</h1><p class="muted small">${t.count(rows.length)}</p></div>${s.online ? btn("primary", "add", icon("plus", 20) + t.add) : ""}</div>${
+          s.notice
+            ? banner(
+                "",
+                "check",
+                t[s.notice.title],
+                t[s.notice.text](
+                  bold(s.notice.email),
+                  t[find(s.notice.email).role],
+                ),
+              )
+            : ""
+        }<ul class="list">${rows.map(row).join("")}</ul>${rows.length === 1 ? `<section class="glass message"><span class="disc">${icon("users", 30)}</span><h2>${t.onlyYouTitle}</h2><p class="muted">${t.onlyYou}</p></section>` : ""}`;
+      }
+
+      function page(t) {
+        if (s.view === "users") return usersPage(t);
+        if (s.view === "loading")
+          return `<div role="status" aria-label="${t.loading}" class="list">${'<div class="glass skeleton"></div>'.repeat(3)}</div>`;
+        if (s.view === "error")
+          return `<div role="alert">${message("alert", t.errorTitle, t.error, btn("primary auto", "users", t.retry), "error")}</div>`;
+        if (s.view === "refused")
+          return message(
+            "lock",
+            t.refusedTitle,
+            t.refused,
+            btn("primary auto", "home", t.goHome),
+          );
+        if (s.view === "settings")
+          return message("settings", t.settings, t.settingsSoon);
+        return `<h1>${t.tagline}</h1><p class="muted">${t.homeSoon}</p>`;
+      }
+
+      function signIn(t) {
+        const ended = s.reason === "ended";
+        return `<main class="auth"><div class="glass card"><h1>LumaPrice</h1>${s.reason ? banner(ended ? "error" : "", "lock", ended ? t.endedTitle : t.continueTitle, ended ? t.ended : t.continueText) : ""}${btn("google", "enter", GOOGLE + t.google)}</div><p class="muted small center">${t.googleHint}</p></main>`;
+      }
+
+      function sheetBody(t) {
+        const x = s.sheet;
+        const offline = s.online
+          ? ""
+          : `<p class="muted small center">${t.offlineForm}</p>`;
+        if (x.kind === "add") {
+          const known = x.error && find(x.email);
+          return [
+            t.add,
+            `<form class="stack" novalidate>${x.failed ? banner("error", "alert", t.addFailedTitle, t.addFailed) : ""}<div class="field"><label for="email">${t.email}</label><input id="email" type="email" inputmode="email" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="254" value="${esc(x.email)}" aria-describedby="email-note" ${x.error ? "aria-invalid='true'" : ""} ${x.busy ? "disabled" : ""}><p id="email-note" class="${x.error ? "bad" : "muted"}">${t[x.error || "emailHint"]}</p>${known ? `<button type="button" class="linkbtn" data-act="open" data-email="${esc(known.email)}">${t.seePerson}</button>` : ""}</div>${rolePicker(t, x.role, x.busy)}<p class="small">${t.noEmail}</p><div class="stack tight">${save("primary", "submit-add", t.submitAdd, t.adding)}${offline}</div></form>`,
+          ];
+        }
+        if (x.kind === "added")
+          return [
+            t.addedTitle,
+            `<div class="stack"><p>${t.addedText(bold(x.email), t[x.role])}</p><div class="banner">${icon("users")}<div class="grow"><strong style="margin-bottom:8px">${t.tellTitle}</strong><ol class="steps">${t.tell.map((step) => `<li>${step}</li>`).join("")}</ol></div></div><div class="stack tight">${btn("primary", "close", t.done)}${btn("glass", "add", t.addAnother)}</div></div>`,
+          ];
+        if (x.kind === "account")
+          return [
+            t.account,
+            `<div class="stack"><div class="who">${avatar(find(s.me))}<div class="grow"><p class="email">${mail(s.me)}</p><div class="chips"><span class="chip role">${t[find(s.me).role]}</span></div></div></div>${segment(
+              t.language,
+              "lang",
+              [
+                ["es", "Español"],
+                ["en", "English"],
+              ],
+            )}${segment(t.theme, "theme", [
+              ["light", t.light],
+              ["dark", t.dark],
+            ])}${btn("glass", "sign-out", icon("out", 20) + t.signOut)}</div>`,
+          ];
+        const who = find(x.email);
+        const own = who.email === s.me;
+        const failed = x.failed
+          ? banner("error", "alert", t[x.failed + "Title"], t[x.failed])
+          : "";
+        if (x.kind === "confirm")
+          return [
+            t.confirmTitle,
+            `<div class="stack">${failed}<p>${own ? `${bold(who.email)}<br>${t.confirmSelf}` : t.confirm(bold(who.email))}</p>${own ? "" : `<p class="muted">${t.confirmUndo}</p>`}<div class="stack tight">${save("danger", "deactivate", t.confirmYes, t.deactivating)}${x.busy ? "" : btn("glass", "back", t.cancel)}${offline}</div></div>`,
+          ];
+        const head = `<div class="who">${avatar(who)}<div class="grow"><p><span class="email">${mail(who.email)}</span>${you(who, t)}</p>${chips(who, t)}</div></div>`;
+        if (!who.active)
+          return [
+            t.person,
+            `<div class="stack">${head}${failed}<div class="stack tight">${save("primary", "reactivate", t.reactivate, t.reactivating)}${offline || `<p class="muted small center">${t.reactivateHint(t[who.role])}</p>`}</div></div>`,
+          ];
+        if (isLast(who))
+          return [
+            t.person,
+            `<div class="stack">${head}${failed}${banner("", "lock", t.lastTitle, t.last)}</div>`,
+          ];
+        const changed = x.role !== who.role;
+        return [
+          t.person,
+          `<div class="stack">${head}${failed}${rolePicker(t, x.role, x.busy || !s.online)}${changed && own ? banner("", "alert", t.selfRoleTitle, t.selfRole) : ""}<div class="stack tight">${save("primary", "save-role", t.saveRole, t.saving, changed)}${offline || (changed && !own ? `<p class="muted small center">${t.roleNext}</p>` : "")}</div>${
+            s.online && !x.busy
+              ? `<div class="rule stack tight">${btn("danger", "ask", t.deactivate)}${own ? "" : `<p class="muted small center">${t.deactivateHint}</p>`}</div>`
+              : ""
+          }</div>`,
+        ];
+      }
+      function segment(title, name, options) {
+        return `<fieldset><legend>${title}</legend><div class="seg">${options.map(([v, label]) => `<label class="${ui[name] === v ? "on" : ""}"><input class="sr" type="radio" name="${name}" id="${name}-${v}" value="${v}" ${ui[name] === v ? "checked" : ""}>${label}</label>`).join("")}</div></fieldset>`;
+      }
+
+      let shown = "";
+      function render() {
+        const t = TEXT[ui.lang];
+        const focused = document.activeElement?.id;
+        document.documentElement.lang = ui.lang;
+        document.documentElement.dataset.theme = ui.theme;
+        $("#review").innerHTML =
+          `<select aria-label="Estado del prototipo" id="jump">${Object.entries(
+            STATES,
+          )
+            .map(
+              ([key, [label]]) =>
+                `<option value="${key}" ${key === ui.state ? "selected" : ""}>${label}</option>`,
+            )
+            .join(
+              "",
+            )}</select><button type="button" data-act="lang" id="b-lang" aria-label="Español / English">${ui.lang === "es" ? "EN" : "ES"}</button><button type="button" data-act="theme" id="b-theme">${ui.theme === "light" ? t.dark : t.light}</button>`;
+
+        if (s.view === "signin") $("#app").innerHTML = signIn(t);
+        else {
+          const me = find(s.me);
+          const current = { home: "home", settings: "settings" }[s.view];
+          const links =
+            me.role === "admin"
+              ? ["home", "users", "settings"]
+                  .map(
+                    (key) =>
+                      `<button type="button" data-act="${key}" ${key === (current || "users") ? 'aria-current="page"' : ""}>${icon(key, 22)}<span>${t[key]}</span></button>`,
+                  )
+                  .join("")
+              : "";
+          $("#app").innerHTML =
+            `<header class="glass top"><button type="button" class="brand" data-act="home">LumaPrice</button>${links ? `<nav aria-label="${t.nav}">${links}</nav>` : ""}<button type="button" class="avatar" data-act="account" aria-label="${t.openAccount}">${s.me[0].toUpperCase()}</button></header><main>${s.online ? "" : banner("", "offline", t.offlineTitle, t.offline)}${page(t)}</main>${links ? `<div class="tab-room"></div><nav class="glass tabs" aria-label="${t.nav}">${links}</nav>` : ""}`;
+        }
+
+        const kind = s.sheet ? s.sheet.kind : "";
+        $("#app").inert = !!kind;
+        if (kind) {
+          const [title, body] = sheetBody(t);
+          const scroll = kind === shown ? $(".sheet")?.scrollTop : 0;
+          $("#layer").innerHTML =
+            `<div class="scrim" data-act="close"></div><section class="glass sheet ${shown ? "" : "enter"}" role="dialog" aria-modal="true" aria-labelledby="sheet-title"><div class="grab"></div><div class="sheet-head"><h2 id="sheet-title" tabindex="-1">${title}</h2><button type="button" class="close" data-act="close" aria-label="${t.close}">${icon("close")}</button></div>${body}</section>`;
+          $(".sheet").scrollTop = scroll || 0;
+        } else $("#layer").innerHTML = "";
+        // Keep the keyboard where it was; a new sheet starts at its title.
+        const target =
+          kind !== shown
+            ? $(kind ? "#sheet-title" : "#title")
+            : focused && document.getElementById(focused);
+        if (target) target.focus({ preventScroll: true });
+        shown = kind;
+      }
+
+      /** Pretends to save, then applies the change unless the state was left. */
+      function pretend(change) {
+        const mine = ++run;
+        s.sheet.busy = true;
+        s.sheet.failed = s.sheet.error = undefined;
+        render();
+        setTimeout(() => {
+          if (mine !== run) return;
+          change();
+          render();
+          window.scrollTo(0, 0);
+        }, 800);
+      }
+      function finish(title, text, email) {
+        s.sheet = null;
+        s.notice = { title, text, email };
+      }
+
+      const ACTIONS = {
+        none() {},
+        lang: () => (ui.lang = ui.lang === "es" ? "en" : "es"),
+        theme: () => (ui.theme = ui.theme === "light" ? "dark" : "light"),
+        home: () => (s.view = "home"),
+        settings: () => (s.view = "settings"),
+        users: () =>
+          (s.view = find(s.me).role === "admin" ? "users" : "refused"),
+        account: () => (s.sheet = { kind: "account" }),
+        add() {
+          s.notice = null;
+          s.sheet = form();
+        },
+        open(el) {
+          s.notice = null;
+          const x = find(el.dataset.email);
+          s.sheet = person(x.email, x.role);
+        },
+        close() {
+          if (s.sheet.busy) return;
+          s.sheet = null;
+        },
+        back: () => (s.sheet = person(s.sheet.email, find(s.sheet.email).role)),
+        ask: () => (s.sheet = { kind: "confirm", email: s.sheet.email }),
+        "submit-add"() {
+          const x = s.sheet;
+          x.email = x.email.trim();
+          const known = find(x.email);
+          x.failed = false;
+          x.error = !/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(x.email)
+            ? "emailInvalid"
+            : known
+              ? known.active
+                ? "duplicate"
+                : "duplicateOff"
+              : undefined;
+          if (x.error) {
+            render();
+            $("#email").focus();
+            return;
+          }
+          pretend(() => {
+            const email = x.email.toLowerCase();
+            s.people.push(p(email, x.role));
+            s.sheet = { kind: "added", email, role: x.role };
+          });
+        },
+        "save-role"() {
+          const { email, role } = s.sheet;
+          pretend(() => {
+            find(email).role = role;
+            finish("roleSavedTitle", "roleSaved", email);
+            if (email === s.me) s.view = "refused";
+          });
+        },
+        deactivate() {
+          const { email } = s.sheet;
+          const who = find(email);
+          if (isLast(who)) {
+            s.sheet = person(email, who.role);
+            return;
+          }
+          pretend(() => {
+            who.active = false;
+            finish("offTitle", "offText", email);
+            if (email === s.me) {
+              s.view = "signin";
+              s.reason = "ended";
+            }
+          });
+        },
+        reactivate() {
+          const { email } = s.sheet;
+          pretend(() => {
+            find(email).active = true;
+            finish("onTitle", "onText", email);
+          });
+        },
+        "sign-out"() {
+          s.sheet = null;
+          s.view = "signin";
+          s.reason = "";
+        },
+        enter: () => load("list"),
+      };
+
+      document.addEventListener("click", (event) => {
+        const el = event.target.closest("[data-act]");
+        if (!el || el.dataset.act === "none") return;
+        ACTIONS[el.dataset.act](el);
+        if (el.dataset.act !== "enter") render();
+        if (s.sheet?.error) $("#email")?.focus();
+      });
+      document.addEventListener("submit", (event) => {
+        event.preventDefault();
+        if (s.online && !s.sheet.busy) {
+          ACTIONS["submit-add"]();
+          render();
+          if (s.sheet.error) $("#email").focus();
+        }
+      });
+      document.addEventListener("input", (event) => {
+        if (event.target.id === "email") s.sheet.email = event.target.value;
+      });
+      document.addEventListener("change", (event) => {
+        const { id, name, value } = event.target;
+        if (id === "jump") load(value);
+        else if (name === "role") s.sheet.role = value;
+        else if (name === "lang" || name === "theme") ui[name] = value;
+        else return;
+        render();
+      });
+      document.addEventListener("keydown", (event) => {
+        if (!s.sheet) return;
+        if (event.key === "Escape") {
+          ACTIONS.close();
+          render();
+        }
+        // The keyboard stays inside the open sheet.
+        if (event.key === "Tab") {
+          const items = [
+            ...document.querySelectorAll(
+              ".sheet button, .sheet input:not(:disabled)",
+            ),
+          ];
+          const edge = event.shiftKey ? items[0] : items[items.length - 1];
+          const atTitle = document.activeElement.id === "sheet-title";
+          if (document.activeElement === edge || (atTitle && event.shiftKey)) {
+            event.preventDefault();
+            (event.shiftKey ? items[items.length - 1] : items[0]).focus();
+          }
+        }
+      });
+
+      function start() {
+        const options = new URLSearchParams(location.hash.slice(1));
+        const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+        ui.lang = options.get("lang") === "en" ? "en" : "es";
+        ui.theme = options.get("theme") || (dark ? "dark" : "light");
+        document.documentElement.classList.toggle("shot", options.has("shot"));
+        shown = "";
+        load(options.get("state") || "list");
+      }
+      window.addEventListener("hashchange", start);
+      start();
+    </script>
+  </body>
+</html>
