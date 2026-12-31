@@ -12,7 +12,7 @@ const EMAIL_MAX_LENGTH = 254;
 const SIGN_IN_PASSWORD_MAX_LENGTH = 1024;
 const TOKEN_HASH_MAX_LENGTH = 256;
 
-const email = z
+export const emailSchema = z
   .string("emailInvalid")
   .trim()
   .toLowerCase()
@@ -22,7 +22,7 @@ const email = z
 export const tokenHashSchema = z.string().min(1).max(TOKEN_HASH_MAX_LENGTH);
 
 export const signInSchema = z.object({
-  email,
+  email: emailSchema,
   // Never trimmed: spaces can be part of a password.
   password: z
     .string("passwordMissing")
@@ -30,7 +30,7 @@ export const signInSchema = z.object({
     .max(SIGN_IN_PASSWORD_MAX_LENGTH, "passwordLong"),
 });
 
-export const resetRequestSchema = z.object({ email });
+export const resetRequestSchema = z.object({ email: emailSchema });
 
 const bothStrings = z.object({ password: z.string(), repeat: z.string() });
 
