@@ -59,12 +59,7 @@ export async function createAccount({
   if (error) throw error;
   const update = await service
     .from("profiles")
-    // `object` until the column is in the generated database types.
-    .update({
-      role,
-      active,
-      ...((fullName ? { full_name: fullName } : {}) as object),
-    })
+    .update({ role, active, ...(fullName ? { full_name: fullName } : {}) })
     .eq("id", data.user.id);
   if (update.error) throw update.error;
   return { id: data.user.id, email };
