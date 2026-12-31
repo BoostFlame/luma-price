@@ -37,6 +37,13 @@ A command that isn't on your allowed list is blocked, not asked about.
 - **Prefer file tools**: Read instead of `cat`, Glob instead of `find`, Grep instead of `grep`, Write to create a file.
 - **A blocked command is not the end.** Use an allowed command or a file tool. Report that you're blocked only when the task can't be done with what you have, and name the command and why you needed it.
 
+## Temporary files
+You can't delete a file (`rm` and `git clean` are blocked), and the runner refuses a run that leaves an uncommitted file behind. So if you may write files, put every temporary one in a folder called `zz-tmp`, from the start:
+- `e2e/zz-tmp/` for a temporary browser test: `pnpm test:e2e e2e/zz-tmp/<name>.spec.ts --project=mobile --no-deps`.
+- `src/app/designs/zz-tmp/` for a temporary page.
+
+Git ignores these folders, so leave the files there when you're done: they never reach a commit or the PR, and the commit check passes. `pnpm lint` and `pnpm typecheck` still read them, so keep them valid. Don't put a temporary change in one of the project's own files.
+
 ## Your answer
 - Return the structured answer your prompt describes, and nothing in place of it. Its schema is in `local-agents/schemas/`.
 - Every field is required. Use an empty list, or `null` where the schema allows it, when a field doesn't apply.

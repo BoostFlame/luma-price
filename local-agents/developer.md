@@ -67,7 +67,7 @@ Chromium is installed. Two commands open it, and they are the only Playwright co
 
 Any other form, such as `pnpm exec playwright --version` or `pnpm exec playwright test`, is blocked. That doesn't mean the browser is missing: don't test for it, use the commands above.
 
-The database isn't running, so nobody can sign in and the sign-in setup of the e2e tests fails. To look at a screen behind sign-in, show its components with sample data in a temporary page or spec. For a temporary spec, clear the saved session (`test.use({ storageState: { cookies: [], origins: [] } })`) and add `--project=mobile --no-deps`, which skips that setup. Remove everything temporary before you commit.
+The database isn't running, so nobody can sign in and the sign-in setup of the e2e tests fails. To look at a screen behind sign-in, show its components with sample data in a temporary page or spec, in a `zz-tmp` folder (`shell-rules.md`, "Temporary files"). For a temporary spec, clear the saved session (`test.use({ storageState: { cookies: [], origins: [] } })`) and add `--project=mobile --no-deps`, which skips that setup. A temporary page in `src/app/designs/zz-tmp/` opens without signing in.
 
 Return `blocked` for a visual check only after one of these two commands failed, and give its error.
 

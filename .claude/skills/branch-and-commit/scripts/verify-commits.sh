@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Checks the commits made in this run, before they are pushed:
-#   1. the working tree is clean (every change is committed);
+#   1. the working tree is clean (every change is committed). Files git ignores don't count, so
+#      temporary ones may stay in a folder called zz-tmp;
 #   2. no file is in more than one of the new commits;
 #   3. no commit has more than 8 files (a warning, not a failure);
 #   4. every message looks like "feat(#<issue>): short imperative subject", 72 characters max;
@@ -19,6 +20,7 @@ branch=$(git rev-parse --abbrev-ref HEAD)
 if [[ -n "$(git status --porcelain)" ]]; then
   echo "FAIL: uncommitted changes. Every changed file must be in exactly one commit:"
   git status --short
+  echo "A temporary file belongs in a folder called zz-tmp, such as e2e/zz-tmp/, which git ignores."
   exit 1
 fi
 
@@ -56,8 +58,26 @@ done
 (( fail == 0 )) || exit 1
 
 # Build every commit on its own, then come back to the branch whatever happens.
+# Temporary files (zz-tmp*, ignored by git) wait outside the project meanwhile: they are in no
+# commit, so they must not break its build.
 log=$(mktemp)
-trap 'git checkout -q "$branch"; rm -f "$log"' EXIT
+aside=$(mktemp -d)
+temporary=$(find . \( -name node_modules -o -name .git -o -name .next \) -prune \
+  -o -name 'zz-tmp*' -prune -print | git check-ignore --stdin || true)
+move_temporary() { # <from> <to>
+  while IFS= read -r file; do
+    [[ -n "$file" ]] || continue
+    mkdir -p "$2/$(dirname "$file")"
+    mv "$1/$file" "$2/$file"
+  done <<<"$temporary"
+}
+put_back() {
+  move_temporary "$aside" .
+  git checkout -q "$branch"
+  rm -f "$log"
+}
+trap put_back EXIT
+move_temporary . "$aside"
 for c in $commits; do
   echo "Building ${c:0:7} $(git log -1 --format=%s "$c")"
   git checkout -q --detach "$c"
