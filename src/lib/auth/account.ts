@@ -12,6 +12,7 @@ import type { Locale } from "@/i18n/routing";
 import type { Role } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
 
+import { AccountUnavailableError } from "./account-unavailable";
 import { SIGN_IN } from "./paths";
 
 export type Account = {
@@ -48,27 +49,54 @@ const readAccount = cache(async (): Promise<Result> => {
   }
   if (!auth) return { account: null, reason: "signed-out" };
 
-  const { data, error } = await supabase
+  const { data, error, status } = await supabase
     .from("profiles")
     .select("id, email, role, active")
     .eq("id", auth.claims.sub)
     .maybeSingle();
   if (error) {
     console.error("auth: account read failed", error.code);
-    return { account: null, reason: "unavailable" };
+    // A refused token means there is no session, as in the proxy.
+    const reason = status === 401 ? "signed-out" : "unavailable";
+    return { account: null, reason };
   }
   if (!data?.active) return { account: null, reason: "deactivated" };
   return { account: data };
 });
 
-/** The signed-in person's active account, or a redirect to sign in. */
-export async function requireAccount(locale: Locale): Promise<Account> {
+export type AccountOptions = {
+  /** The page a server action was called from. Leave out for a page visit. */
+  savingOn?: string;
+};
+
+/** Signs this device out. The sign-in page still opens if it fails. */
+async function endSession() {
+  const supabase = await createClient();
+  const { error } = await supabase.auth.signOut({ scope: "local" });
+  if (error) console.error("auth: sign out failed", error.code);
+}
+
+/**
+ * The signed-in person's active account, or a redirect to sign in. An action
+ * gets `AccountUnavailableError` instead when the account can't be checked, so
+ * its form keeps what was typed (#129).
+ */
+export async function requireAccount(
+  locale: Locale,
+  { savingOn }: AccountOptions = {},
+): Promise<Account> {
   const result = await readAccount();
   if (result.account) return result.account;
 
-  const href =
+  let href =
     result.reason === "signed-out"
       ? SIGN_IN
       : `${SIGN_IN}?reason=${result.reason}`;
+  if (savingOn) {
+    if (result.reason === "unavailable") throw new AccountUnavailableError();
+    // The proxy lets the save through, so the session is ended here.
+    if (result.reason === "deactivated") await endSession();
+    else href = `${SIGN_IN}?${new URLSearchParams({ next: savingOn })}`;
+  }
   return redirect({ href, locale });
 }

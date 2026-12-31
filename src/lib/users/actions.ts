@@ -5,7 +5,9 @@ import { refresh } from "next/cache";
 
 import { redirect } from "@/i18n/navigation";
 import { routing, type Locale } from "@/i18n/routing";
-import { ADMINS_ONLY, SIGN_IN } from "@/lib/auth/paths";
+import type { Account } from "@/lib/auth/account";
+import { AccountUnavailableError } from "@/lib/auth/account-unavailable";
+import { ADMINS_ONLY, SIGN_IN, USERS } from "@/lib/auth/paths";
 import { requireAdmin } from "@/lib/auth/require-admin";
 import type { Role } from "@/lib/roles";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -36,11 +38,13 @@ function toLocale(value: unknown): Locale {
 /**
  * `requireAdmin` for an action. The refresh before its redirect reloads the
  * menu too, so someone who lost the Admin role doesn't keep the Admin links.
+ * Null when the account can't be checked: no refresh, so the form stays.
  */
-async function requireAdminInAction(locale: Locale) {
+async function requireAdminInAction(locale: Locale): Promise<Account | null> {
   try {
-    return await requireAdmin(locale);
+    return await requireAdmin(locale, { savingOn: USERS });
   } catch (redirected) {
+    if (redirected instanceof AccountUnavailableError) return null;
     refresh();
     throw redirected;
   }
@@ -102,7 +106,9 @@ export async function addPerson(
   input: unknown,
   locale: unknown,
 ): Promise<AddPersonResult> {
-  await requireAdminInAction(toLocale(locale));
+  if (!(await requireAdminInAction(toLocale(locale)))) {
+    return { status: "error" };
+  }
   const parsed = addPersonSchema.safeParse(input);
   if (!parsed.success) return { status: "invalid" };
 
@@ -130,6 +136,7 @@ export async function setPersonRole(
 ): Promise<SaveResult> {
   const lang = toLocale(locale);
   const account = await requireAdminInAction(lang);
+  if (!account) return { status: "error" };
   const parsed = personRoleSchema.safeParse(input);
   if (!parsed.success) return { status: "invalid" };
   const { personId, role } = parsed.data;
@@ -154,6 +161,7 @@ export async function setPersonActive(
 ): Promise<SaveResult> {
   const lang = toLocale(locale);
   const account = await requireAdminInAction(lang);
+  if (!account) return { status: "error" };
   const parsed = personActiveSchema.safeParse(input);
   if (!parsed.success) return { status: "invalid" };
   const { personId, active } = parsed.data;
