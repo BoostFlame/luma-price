@@ -33,6 +33,19 @@ function toLocale(value: unknown): Locale {
   return hasLocale(routing.locales, value) ? value : routing.defaultLocale;
 }
 
+/**
+ * `requireAdmin` for an action. The refresh before its redirect reloads the
+ * menu too, so someone who lost the Admin role doesn't keep the Admin links.
+ */
+async function requireAdminInAction(locale: Locale) {
+  try {
+    return await requireAdmin(locale);
+  } catch (redirected) {
+    refresh();
+    throw redirected;
+  }
+}
+
 async function createPerson(
   email: string,
   role: Role,
@@ -89,7 +102,7 @@ export async function addPerson(
   input: unknown,
   locale: unknown,
 ): Promise<AddPersonResult> {
-  await requireAdmin(toLocale(locale));
+  await requireAdminInAction(toLocale(locale));
   const parsed = addPersonSchema.safeParse(input);
   if (!parsed.success) return { status: "invalid" };
 
@@ -116,7 +129,7 @@ export async function setPersonRole(
   locale: unknown,
 ): Promise<SaveResult> {
   const lang = toLocale(locale);
-  const account = await requireAdmin(lang);
+  const account = await requireAdminInAction(lang);
   const parsed = personRoleSchema.safeParse(input);
   if (!parsed.success) return { status: "invalid" };
   const { personId, role } = parsed.data;
@@ -140,7 +153,7 @@ export async function setPersonActive(
   locale: unknown,
 ): Promise<SaveResult> {
   const lang = toLocale(locale);
-  const account = await requireAdmin(lang);
+  const account = await requireAdminInAction(lang);
   const parsed = personActiveSchema.safeParse(input);
   if (!parsed.success) return { status: "invalid" };
   const { personId, active } = parsed.data;

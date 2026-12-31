@@ -328,7 +328,12 @@ test("someone made a Helper while the page was open is refused when they add, ch
   const target = await account();
   const julia = newEmail();
   const { context, page } = await signedIn(browser, me.email);
-  const refused = () => expect(page).toHaveURL(/\/admins-only$/);
+  const refused = async () => {
+    await expect(page).toHaveURL(/\/admins-only$/);
+    await expect(
+      page.getByRole("link", { name: "Usuarios", exact: true }),
+    ).toHaveCount(0);
+  };
 
   await visit(page, "/users");
   const form = await openAddForm(page);

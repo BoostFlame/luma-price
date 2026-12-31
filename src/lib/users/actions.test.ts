@@ -209,4 +209,19 @@ describe("who may call the actions", () => {
     }
     expectNothingTouched();
   });
+
+  // Without it the app keeps the Admin menu on the admins-only page.
+  it("an action refusing someone who is no longer an Admin reloads the app around the admins-only page", async () => {
+    requireAccount.mockResolvedValue(account("helper"));
+
+    for (const run of [
+      () => addPerson({ email: EMAIL, role: "admin" }, "es"),
+      () => setPersonRole({ personId: OTHER_ID, role: "admin" }, "es"),
+      () => setPersonActive({ personId: OTHER_ID, active: true }, "es"),
+    ]) {
+      refresh.mockClear();
+      await expect(run()).rejects.toThrow("NEXT_REDIRECT");
+      expect(refresh).toHaveBeenCalled();
+    }
+  });
 });
