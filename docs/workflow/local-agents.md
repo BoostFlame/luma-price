@@ -291,8 +291,10 @@ Open tickets with the `ready` label, only when the project owner's account added
 | "The Claude plan limit is reached" | Nothing. It goes on by itself after the reset |
 | "usage credits are on" | Turn them off (step 1 above), then `resume` |
 | "Claude refused the sign-in token" | Create a new token (step 2 above), then `resume` |
-| "Stopped: the project owner needs to look", on the ticket | Read the reason there. Then `retry` or `changes` |
+| "Stopped: the project owner needs to look", on the ticket | Read the reason there and fix the cause. Then `retry` or `changes`, or remove `ready` on GitHub and add it again |
 | "Docker isn't running" | Open Docker Desktop and start again. With `login on`, the runner starts by itself |
+
+**Adding `ready` again** on a ticket that stopped on a problem does the same as `retry`: the runner goes on from the step where it stopped. It must be the project owner's account that adds it. If the ticket's text changed since it was last accepted, the runner asks to accept the text first. A ticket that you stopped yourself with `stop` starts from the beginning. On a ticket that is being worked on, or waits for an answer or an approval, adding `ready` again does nothing.
 
 An agent gets 3 tries for a step before the runner asks. If Docker, GitHub or the test database fails, the runner tries again after 5 minutes, 3 times at most.
 
@@ -313,7 +315,7 @@ Everything is in the folder `.luma-agents` in the Mac's home folder, outside the
 Anyone can read this repository and comment on it. So:
 
 - **Agents read only the project owner's account**, including what the runner and Claude posted with it. Comments by others are left out, and `status` shows how many. Only what the project owner wrote themselves counts as an answer: a comment with Claude's footer doesn't.
-- **A ticket's text is fixed when it gets `ready`.** If it changes later, the runner stops and asks.
+- **A ticket's text is fixed when it gets `ready`.** If it changes later, the runner stops and asks. Adding `ready` again to a ticket that stopped on a problem doesn't accept a changed text.
 - **PRs from copies of the repository (forks) are never taken, run or merged.**
 - **Posts are cleaned first**: keys, folders (the home folder and the runner's own included, wherever they are), email addresses and the names of the Mac and its user are taken out.
 - **Secrets are looked for before every push**, because what is pushed stays public.

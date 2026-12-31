@@ -1,7 +1,12 @@
 // @vitest-environment node
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { textOf } from "./context.ts";
 import {
+  goodTicket,
   plan,
   questions,
   writesCode,
@@ -142,6 +147,133 @@ describe("the Claude plan limit", () => {
     expect(w.store.latestPlan(7)?.version).toBe(1);
     expect(w.store.meta("paused")).toContain("usage credits");
     expect(w.calls()).toHaveLength(1);
+  });
+});
+
+describe("ready added again", () => {
+  const addReady = (by?: string) =>
+    w.changeGh((s) => w.label(s, 7, "ready", by));
+  const newBody = "- [ ] AC-1 Something else";
+  const newText = textOf({ title: "Add a sum helper", body: newBody });
+
+  /** The developer agent can't write the tests, twice, so the ticket waits. */
+  async function stopAtTests() {
+    w.addIssue(7);
+    const stuck = {
+      answer: {
+        status: "blocked",
+        blocked_reason: "The page doesn't exist",
+        tests: [],
+        by_screenshot: [],
+        summary: "Stuck",
+      },
+    };
+    w.turns({ answer: plan() }, stuck, { answer: plan() }, stuck);
+    await w.run();
+    expect(step()).toBe("needs_owner");
+    expect(w.store.ticket(7)?.data.retryStep).toBe("tests");
+  }
+
+  it("tries a stopped ticket again from the step where it stopped", async () => {
+    await stopAtTests();
+    w.turns(writesTests, writesCode());
+    addReady();
+    await w.run();
+
+    expect(step()).toBe("merged");
+    expect(w.callsOf("architect")).toHaveLength(2);
+  });
+
+  it("asks to accept a changed text before it tries again", async () => {
+    await stopAtTests();
+    const before = w.allCalls().length;
+    w.changeGh((s) => (s.issues[0]!.body = newBody));
+    addReady();
+    await w.run();
+
+    expect(step()).toBe("needs_owner");
+    expect(w.store.ticket(7)?.data.textToAccept).toBe(newText);
+    expect(w.store.ticket(7)?.data.retryStep).toBe("tests");
+    expect(w.allCalls()).toHaveLength(before);
+
+    w.turns(writesTests, writesCode());
+    w.command("accept", 7, { text: newText });
+    await w.run();
+    expect(step()).toBe("merged");
+  });
+
+  it("asks to accept a changed text before it merges", async () => {
+    goodTicket(w);
+    w.changeGh((s) => (s.ci = "failed"));
+    await w.run();
+    expect(step()).toBe("needs_owner");
+    expect(w.store.ticket(7)?.data.retryStep).toBe("github_checks");
+
+    w.changeGh((s) => {
+      s.ci = "pass";
+      s.issues[0]!.body = newBody;
+    });
+    addReady();
+    await w.run();
+
+    expect(step()).toBe("needs_owner");
+    expect(w.store.ticket(7)?.data.textToAccept).toBe(newText);
+    expect(w.gh().merges).toEqual([]);
+
+    w.command("accept", 7, { text: newText });
+    await w.run();
+    expect(step()).toBe("merged");
+  });
+
+  it("leaves a ticket alone that is worked on or waits for an answer or an approval", async () => {
+    w.addIssue(7);
+    w.turns({ answer: questions("Who can see it?") });
+    await w.run();
+    expect(step()).toBe("answers");
+
+    for (const waiting of [
+      "answers",
+      "build",
+      "github_checks",
+      "design_approval",
+      "approval",
+      "merge_approval",
+    ] as const) {
+      w.store.move(w.store.ticket(7)!, waiting, { note: "As it was" });
+      const before = w.store.ticket(7);
+      addReady();
+      await w.worker.poll();
+      w.worker.handleEvents();
+
+      expect(w.store.ticket(7), waiting).toEqual(before);
+      expect(w.store.openQuestions(7), waiting).toHaveLength(1);
+      expect(
+        w.store.eventResult(`ready:7:${String(w.gh().events.at(-1)?.id)}`),
+        waiting,
+      ).toBe("already known");
+    }
+  });
+
+  it("ignores ready added again by someone else on a stopped ticket", async () => {
+    await stopAtTests();
+    const before = w.store.ticket(7);
+    const calls = w.allCalls().length;
+    addReady("someone-else");
+    await w.run();
+
+    expect(w.store.ticket(7)).toEqual(before);
+    expect(w.allCalls()).toHaveLength(calls);
+  });
+
+  it("is explained in the workflow page", () => {
+    const page = readFileSync(
+      path.resolve(import.meta.dirname, "../../docs/workflow/local-agents.md"),
+      "utf8",
+    );
+    const section = page
+      .split("### When it stops")[1]
+      ?.split("### Where things are")[0];
+    expect(section).toContain("Adding `ready` again");
   });
 });
 

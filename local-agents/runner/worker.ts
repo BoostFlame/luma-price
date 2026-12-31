@@ -308,7 +308,17 @@ export class Worker {
       };
       if (!ticket) store.addTicket(event.issue, title, labels, at);
       else if (ticket.step === "stopped") store.restart(event.issue, at);
-      else return "already known";
+      else if (ticket.step === "needs_owner") {
+        // Returns before the text is saved: a new label doesn't accept a changed text.
+        store.move(ticket, ticket.data.retryStep ?? "architect", {
+          data: { readText: true },
+        });
+        log.say(
+          event.issue,
+          "was marked ready again, so it is tried again from where it stopped",
+        );
+        return "Trying again";
+      } else return "already known";
       store.setMeta(`text:${event.issue}`, text || null);
       log.say(event.issue, `is ready: ${title}`);
       return "added";

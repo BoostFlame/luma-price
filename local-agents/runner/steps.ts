@@ -40,6 +40,15 @@ const LEVELS = ["low", "medium", "high"] as const;
 /** Does the next step of one ticket. Each step can be repeated safely after a crash. */
 export class Steps extends DesignSteps {
   async advance(ticket: Ticket, signal: AbortSignal): Promise<void> {
+    // Not every step reads the ticket, so a changed text is caught here.
+    if (ticket.data.readText) {
+      await this.issueFile(ticket);
+      this.c.store.saveData(ticket, {
+        readText: undefined,
+        textToAccept: undefined,
+        textToRead: undefined,
+      });
+    }
     if (ticket.step === "design") return this.design(ticket, signal);
     if (ticket.step === "design_publish")
       return this.designPublish(ticket, signal);
