@@ -1,6 +1,6 @@
 # 002: Catalog
 
-Status: Draft
+Status: Approved
 Changed 2026-12-31 (the project owner): every product needs a category; a category that products still use can't be deleted; the currencies are Bs and US$, in the Bolivian format in both languages.
 Changed 2026-12-31 (the project owner): Search is built right after Catalog, before Price edits; the category chips are described in AC-3.3 to AC-3.3d.
 Brief section: MVP scope 1 (Product catalog) and 3 (currency display); Decisions (Currency, Price tiers, Categories)
@@ -63,15 +63,18 @@ Prices live on paper and in one person's head, so a Helper doesn't know what to 
 - **AC-5.6** Given an Admin, when they try to delete a category that products still use, then it is refused with how many products use it, and nothing changes.
 - **AC-5.7** Given a Helper, then Settings stays refused for them, and a direct call to add, rename or delete a category is rejected by the server.
 - **AC-5.8** Given no connection, then the add, rename and delete actions are disabled with the offline note.
+- **AC-5.9** Given Settings in Spanish or English, then every label, button, confirmation and error in the Categories section is translated.
 
 ### US-6 Currency setting
 - **AC-6.1** Given an Admin on Settings, then they see the current currency, which is bolivianos (Bs) on a new store. The only choices are bolivianos (`Bs 9,50`) and US dollars (`US$ 9,50`).
 - **AC-6.2** Given an Admin, when they pick another currency from the list and save, then every price in the app shows the new symbol on the next page load, for every user.
 - **AC-6.3** Given a Helper, when they call the save directly, then the server rejects it.
 - **AC-6.4** Given the currency choice, then a sentence explains that prices are not converted, only shown with another symbol.
+- **AC-6.5** Given Settings in Spanish or English, then the Currency section's labels, choices and note are translated.
 
 ## Technical notes
-- Tables (one migration per ticket, each with a rollback in `supabase/rollbacks/`):
+- Rollout and rollback: C1 and C2 each add one migration with a matching rollback in `supabase/rollbacks/`. They reach production only when the project owner runs the Deploy workflow, which shows a dry run first. Both migrations only add new tables, so the app already live keeps working before and after. To undo one, run its rollback file; it drops only the new tables, which hold no data until Price edits or CSV import exist.
+- Tables:
   - `categories (id uuid pk, name text not null, name_key text generated or set by trigger = lowercased, accent-stripped name, unique, created_at, updated_at)`.
   - `products (id uuid pk, name text not null, brand text null, category_id uuid not null → categories on delete restrict, box_price_cents integer null, unit_price_cents integer null, units_per_box integer null, created_at, updated_at)`, with checks for AC-1.2 and AC-1.3, and an index on `category_id`. `updated_at` set by the existing `set_updated_at()` trigger, only when a catalog field changes.
   - `store_settings`, a single row (`id boolean pk default true check (id)`), `currency text not null default 'BOB'` limited to the supported list.
@@ -101,6 +104,14 @@ Prices live on paper and in one person's head, so a Helper doesn't know what to 
 | C6 | Choose the store currency on Settings | low | feature |
 
 C1 and C2 can be built in either order. C3 needs both. C4 needs C3. C5 needs C1. C6 needs C2 and the Settings layout from C5.
+
+## Issues
+- C1 [#133 Products and categories tables with access rules and sample data](https://github.com/BoostFlame/luma-price/issues/133)
+- C2 [#134 Store currency setting and one shared price format](https://github.com/BoostFlame/luma-price/issues/134)
+- C3 [#135 Product list with category filter on the home page](https://github.com/BoostFlame/luma-price/issues/135)
+- C4 [#136 Product detail page](https://github.com/BoostFlame/luma-price/issues/136)
+- C5 [#137 Manage categories on Settings](https://github.com/BoostFlame/luma-price/issues/137)
+- C6 [#138 Choose the store currency on Settings](https://github.com/BoostFlame/luma-price/issues/138)
 
 ## Out of scope
 - Typing to search, typo tolerance and the search bar (the Search epic, built next). Search must match more than the product name: brand and category too, partial words, missing accents and typos.
