@@ -23,7 +23,8 @@ const ALLOW: Access = { type: "allow" };
 
 /**
  * Pages whose actions answer a refused person themselves (#129). Every action
- * used on these pages must check the caller itself.
+ * used on these pages must check the caller itself. The exception is `signOut`
+ * in the account menu, which only ends the caller's own session.
  */
 const ACTION_PAGES: readonly string[] = [USERS];
 
