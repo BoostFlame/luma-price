@@ -86,6 +86,23 @@ describe("decideAccess", () => {
     expect(decide("unavailable", path)).toEqual(allow);
   });
 
+  // #129: on Users, the action itself answers a refused person.
+  it("lets a server action on /users through for every status, but not an action on another protected page or a normal visit to /users", () => {
+    const save = (status: SessionStatus, path: string) =>
+      decideAccess({ status, path, search: "", action: true });
+    const refused = ["signed-out", "inactive", "unavailable"] as const;
+
+    for (const status of [...refused, "active"] as const) {
+      expect(save(status, "/users"), status).toEqual(allow);
+    }
+    for (const status of refused) {
+      for (const path of ["/settings", "/"]) {
+        expect(save(status, path).type, `${status} ${path}`).toBe("redirect");
+      }
+      expect(decide(status, "/users").type, status).toBe("redirect");
+    }
+  });
+
   it("refuses a protected page when the check can't be done", () => {
     expect(decide("unavailable", "/")).toEqual(
       to("/sign-in?reason=unavailable"),
