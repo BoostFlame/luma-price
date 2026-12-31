@@ -52,7 +52,7 @@ Only for tickets with the `design` label. Nothing is planned or built until the 
 3. The project owner looks at the screenshots on the dashboard. To try the prototype, they open the preview on the PR and add `/designs/<ticket>/index.html` to its address.
 4. **Approve**, and the runner adds the `design:approved` label and starts the architect. **Ask for a change**, and the designer makes the next version, as often as needed. The approval counts only for the version they looked at.
 
-The architect, the developer and QA then work from the approved screenshots, on the same branch and PR. The developer deletes the prototype; the screenshots stay in `docs/designs/`.
+The architect, the developer and QA then work from the approved screenshots, on the same branch and PR. The developer deletes the prototype; the screenshots stay in `docs/designs/`. It compares the built page with them in its own browser, using sample data because no database runs there. [Its instructions](../../local-agents/developer.md) name the two browser commands it may use.
 
 - **The designer can't approve its own design**, and neither can the runner: only the dashboard's button, the command or a label from the project owner's account counts.
 - **A ticket that already has `design:approved`** from the project owner goes straight to the architect.
