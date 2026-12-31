@@ -1,11 +1,12 @@
 # 002: Catalog
 
 Status: Draft
+Changed 2026-12-31 (the project owner): Search is built right after Catalog, before Price edits; the category chips are described in AC-3.3 to AC-3.3d.
 Brief section: MVP scope 1 (Product catalog) and 3 (currency display); Decisions (Currency, Price tiers, Categories)
 Risk: high (adds the products, categories and store settings tables with RLS, and stores money)
 
 ## Problem
-Prices live on paper and in one person's head, so a Helper doesn't know what to charge when that person is away. The app can sign people in, but it has nowhere to keep products, and its home page is still a placeholder. This epic stores the catalog and lets anyone signed in browse it and open a product to see its box and unit prices. Adding and editing products comes in epic 004 (Price edits), search in 005 and bulk import in 006. Until then the local and preview databases get realistic sample products, so every screen can be built and tested.
+Prices live on paper and in one person's head, so a Helper doesn't know what to charge when that person is away. The app can sign people in, but it has nowhere to keep products, and its home page is still a placeholder. This epic stores the catalog and lets anyone signed in browse it and open a product to see its box and unit prices. Search comes right after this epic, then adding and editing products (Price edits), then bulk import. A brand filter is left out on purpose: two filters crowd a phone, and search will find brands. Until then the local and preview databases get realistic sample products, so every screen can be built and tested.
 
 ## User stories
 - **US-1** As a developer, I want products, categories and the store's settings stored in the database with access rules, so that later tickets can read and write the catalog safely.
@@ -35,7 +36,11 @@ Prices live on paper and in one person's head, so a Helper doesn't know what to 
 ### US-3 Product list (home)
 - **AC-3.1** Given a signed-in user opens the home page, then they see every product sorted by name A to Z (ignoring capitals and accents), each row showing the name, the brand when there is one, and each price the product has with a small caption ("Caja × 12", "Unidad").
 - **AC-3.2** Given a product with only one price, then its row shows only that price, with no empty slot or dash for the missing one.
-- **AC-3.3** Given the category filter at the top, when the user picks a category, then only its products are shown, and "Todas" / "All" shows them all again. The choice is kept if they open a product and come back.
+- **AC-3.3** Given the home page, then a row of category chips sits above the list: "Todas" / "All" first, then every category A to Z with its product count (for example "Bebidas 42"). Each chip is at least 44 px high, and the picked chip is highlighted.
+- **AC-3.3a** Given more chips than fit on a phone, then the row scrolls sideways and the picked chip is scrolled into view. From 768 px the chips wrap onto more lines instead.
+- **AC-3.3b** Given a user taps a category chip, then only that category's products are shown, still A to Z, and tapping "Todas" / "All" shows every product again.
+- **AC-3.3c** Given a user opens a product from a filtered list, when they come back, then the same chip is picked and the list is at the same scroll position.
+- **AC-3.3d** Given a category with no products, then its chip shows 0, and picking it says the category has no products yet, with a "Todas" / "All" button to see every product.
 - **AC-3.4** Given 500 products, then the list is ready to scroll in under 1 second after the page loads on a mid-range phone, and scrolling stays smooth.
 - **AC-3.5** Given the catalog is empty, then the page says there are no products yet. An Admin also sees that products can be added soon; a Helper is told to ask an Admin.
 - **AC-3.6** Given a long product name or brand, then it wraps onto more lines and the prices stay on one line, at 360, 768, 1280 and 1920 px wide.
@@ -70,9 +75,9 @@ Prices live on paper and in one person's head, so a Helper doesn't know what to 
   - `products (id uuid pk, name text not null, brand text null, category_id uuid not null → categories on delete restrict, box_price_cents integer null, unit_price_cents integer null, units_per_box integer null, created_at, updated_at)`, with checks for AC-1.2 and AC-1.3, and an index on `category_id`. `updated_at` set by the existing `set_updated_at()` trigger, only when a catalog field changes.
   - `store_settings`, a single row (`id boolean pk default true check (id)`), `currency text not null default 'BOB'` limited to the supported list.
 - RLS: select for active users through a helper like `is_active_user()`; insert, update and delete only when `is_admin()`. Writes go through server actions that also check the role with the existing `require-admin` helper.
-- `deleted_at` for hidden products is added by epic 004, not here.
+- `deleted_at` for hidden products is added by the Price edits epic, not here.
 - Price format: one function in `src/lib/money/` that takes centavos and the currency code and uses `Intl.NumberFormat` with the store's locale (`es-BO`), whatever the UI language. Search text normalizing (lowercase, no accents) lives in one shared function, reused for `name_key` and the A to Z sort, as `CLAUDE.md` asks.
-- The home list is read on the server for now. Epic 007 moves it to the IndexedDB cache, so keep the reading code in one place (`src/lib/catalog/`).
+- The home list is read on the server for now. The PWA and offline epic moves it to the IndexedDB cache, so keep the reading code in one place (`src/lib/catalog/`).
 - New routes: `/products/[id]` under `(app)`. Home becomes the list. Settings gets two sections.
 - Docs: new `docs/pages/product.md`; update `docs/pages/home.md`, `docs/pages/settings.md`, `docs/architecture/overview.md` (new tables), and `supabase/seed.sql` notes in `docs/development/getting-started.md`.
 - i18n: new `Catalog`, `Product`, `Categories` and `Currency` groups in both message files.
@@ -97,8 +102,9 @@ Prices live on paper and in one person's head, so a Helper doesn't know what to 
 C1 and C2 can be built in either order. C3 needs both. C4 needs C3. C5 needs C1. C6 needs C2 and the Settings layout from C5.
 
 ## Out of scope
-- Adding, editing, hiding, restoring and deleting products, the suggested unit price, duplicate product warnings (epic 004).
-- Search, typo tolerance and the search bar (epic 005).
+- Typing to search, typo tolerance and the search bar (the Search epic, built next). Search must match more than the product name: brand and category too, partial words, missing accents and typos.
+- A brand filter.
+- Adding, editing, hiding, restoring and deleting products, the suggested unit price, duplicate product warnings (Price edits, after Search).
 - CSV import (epic 006).
 - Offline cache and installing the app (epic 007).
 - Product photos, barcodes, stock, price history, price tiers, currency conversion.
