@@ -80,7 +80,7 @@ To turn it off, delete the `SUPABASE_AUTH_EXTERNAL_GOOGLE_ENABLED` line and repe
 | `pnpm test` | Runs the unit tests. `pnpm test:watch` reruns them as you save. |
 | `pnpm build` then `pnpm start` | Builds and serves the production version on port 3000. |
 | `pnpm check:bundle` | After `pnpm build`: fails if the secret service-role key ended up in any file sent to the browser. |
-| `pnpm test:e2e` | Runs the browser tests on a phone and a desktop screen. Needs the local database running and `.env.local`; run `pnpm build` first. Set `E2E_MAILPIT_URL=http://127.0.0.1:54324` to also test the real reset email. |
+| `pnpm test:e2e` | Runs the browser tests on a phone and a desktop screen. Needs the local database running and `.env.local`; run `pnpm build` first. Set `E2E_MAILPIT_URL=http://127.0.0.1:54324` to also test the real reset email. The last-Admin test runs after the others; to run only that one: `pnpm test:e2e --project=last-admin --no-deps`. |
 
 These are the same checks CI runs on every PR (see [CI](../operations/ci.md)). If they pass on your computer, they should pass on GitHub.
 
@@ -121,7 +121,7 @@ Code talks to Supabase through one of three helpers in `src/lib/supabase/`:
 |---|---|---|
 | `client.ts` | Browser code (`"use client"` components) | Public anon key. Row Level Security decides what it can do. |
 | `server.ts` | Server components, server actions, route handlers | Public anon key plus the signed-in person's login cookie. |
-| `admin.ts` | Server code that truly needs to skip Row Level Security (such as inviting a user), only after checking the caller is an Admin | Secret service-role key. |
+| `admin.ts` | Server code that truly needs to skip Row Level Security (such as adding a person), only after checking the caller is an Admin | Secret service-role key. |
 
 `server.ts` and `admin.ts` start with `import "server-only"`, so the build fails if browser code imports them. A unit test (`src/lib/supabase/boundaries.test.ts`) and `pnpm check:bundle` add two more guards.
 

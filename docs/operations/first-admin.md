@@ -1,6 +1,6 @@
 # The first Admin
 
-Accounts in LumaPrice are created by an Admin, so the very first one is made by hand. The project owner runs one command on their own computer. Later accounts come from invites inside the app (the Login and roles epic, spec 002).
+Accounts in LumaPrice are created by an Admin, so the very first one is made by hand. The project owner runs one command on their own computer. After that, an Admin adds people on the [Users page](../pages/users.md).
 
 The command is `pnpm db:first-admin <email>`. It needs the project set up as in [Getting started](../development/getting-started.md).
 

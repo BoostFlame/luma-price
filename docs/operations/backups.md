@@ -23,7 +23,7 @@ One file named `luma-price-db-<date>.tar.gz.gpg` (the date is in UTC). Once decr
 | `schema.sql` | The structure: tables, columns, row-level security rules, functions. |
 | `data.sql` | The rows: products, prices, categories, settings and the rest of the app's data. |
 
-Supabase's own internal schemas (such as login accounts in `auth` and file storage) are left out by the Supabase tool. App accounts can be invited again; product photos (post-MVP) aren't in the backup.
+Supabase's own internal schemas (such as login accounts in `auth` and file storage) are left out by the Supabase tool. The people on the Users page are in the backup, with their names and emails, but their login accounts aren't: add them again on the Users page. Product photos (post-MVP) aren't in the backup.
 
 ## Where to find a backup
 
@@ -81,18 +81,22 @@ This follows Supabase's documented steps for restoring a dump. You need `psql` (
    ```
 
    It loads the roles, then the structure, then the rows. `session_replication_role = replica` turns off triggers while the rows load, so they go in exactly as they were saved. It all runs as one transaction: if anything fails, nothing is changed.
-3. If you restored into a **new** project, put back the step that gives each new account a profile. The export leaves out Supabase's login schema, so this trigger isn't in the backup. Run this in `psql` (or Supabase's SQL editor):
+3. If you restored into a **new** project, put back the steps that give each new account a profile and copy the person's Google name. The export leaves out Supabase's login schema, so these triggers aren't in the backup. Run this in `psql` (or Supabase's SQL editor):
 
    ```sql
    create trigger on_auth_user_created
      after insert on auth.users
      for each row execute function public.handle_new_user();
 
+   create trigger on_auth_user_signed_in
+     after update of last_sign_in_at on auth.users
+     for each row execute function public.copy_google_name();
+
    delete from public.profiles
    where id not in (select id from auth.users);
    ```
 
-   The `delete` removes profiles whose login account didn't come across; it does nothing when there are none. Then create an Admin again with [the first-admin command](first-admin.md), and invite the others.
+   The `delete` removes profiles whose login account didn't come across; it does nothing when there are none. Then create an Admin again with [the first-admin command](first-admin.md), and add the others on the Users page.
 4. Open the app against that database and check that products and prices are there.
 
 Restoring into a database that already has the same tables fails (the tables already exist). For a fresh local test, run `pnpm db:stop --no-backup` and then `pnpm db:start`, which starts with only the migrations and seed data. To load only the rows into a local database that already has the structure, use `--file data.sql` alone (with the `SET session_replication_role = replica` line), after removing the seed rows.

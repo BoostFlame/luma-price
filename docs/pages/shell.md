@@ -27,7 +27,7 @@ If the app can't check who is signed in (the login service is down or too busy),
 - A header with the app name (goes home) and a round account button with the first letter of the person's email.
 - Navigation, for Admins only: a bar at the bottom on phones (under 768 px), links in the header from 768 px.
 - The account menu: a sheet from the bottom on phones, a dropdown at the top right from 768 px. It holds the email, the role, Language, Theme (Light, Dark, System) and Sign out.
-- A "You're offline" notice above the page while there is no connection.
+- A "You're offline" notice above the page while there is no connection. On [Users](users.md) it has its own text.
 - On the pages in `(app)`: a loading placeholder, and an error message with "Try again".
 
 ## Data
