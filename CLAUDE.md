@@ -48,7 +48,7 @@ Decided 2026-12-19 (see stack comparison: https://claude.ai/artifact/5oRwuHWqLJC
 Add a dependency only when it removes real work; say why in the PR.
 
 ## Operations
-- **Keep-alive** (planned in #19, not built yet): daily GitHub Actions ping so the free Supabase project never pauses (it pauses after 7 idle days).
+- **Keep-alive**: daily GitHub Actions read against SpeedSix-Dev and SpeedSix-Prod, so neither free project pauses (they pause after 7 idle days). See `docs/operations/keep-alive.md`.
 - **Backups**: nightly encrypted database export from GitHub Actions, kept 30 days (free tier has no backups). See `docs/operations/backups.md`.
 
 ## Coding rules

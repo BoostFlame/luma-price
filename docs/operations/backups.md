@@ -111,5 +111,5 @@ One missed night isn't urgent: the last 30 days of backups are still there. Seve
 
 ## Not covered here
 
-- This doesn't stop the free Supabase project from pausing after 7 idle days. That's the job of the daily keep-alive ping, which is still to do. A paused project also makes the backup fail.
+- This doesn't stop the free Supabase project from pausing after 7 idle days. That's the job of the daily [keep-alive](keep-alive.md). A paused project also makes the backup fail.
 - Backups are kept for 30 days only. To keep one longer (for example before a big change), download it and store it somewhere safe and private.
