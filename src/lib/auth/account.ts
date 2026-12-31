@@ -35,13 +35,9 @@ function isTemporary(error: AuthError) {
   );
 }
 
-/** Read once per request: the header, the tabs and the page share it. */
-const readAccount = cache(async (): Promise<Result> => {
-  // Never while Next.js prerenders a page to prefetch it: the login library
-  // reads the clock and its requests are cut off, which looks like a failed
-  // read and would send a signed-in person to sign in.
-  await io();
-  const supabase = await createClient();
+async function lookUpAccount(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+): Promise<Result> {
   const { data: auth, error: authError } = await supabase.auth.getClaims();
   if (authError && isTemporary(authError)) {
     console.error("auth: login check failed", authError.code);
@@ -62,6 +58,27 @@ const readAccount = cache(async (): Promise<Result> => {
   }
   if (!data?.active) return { account: null, reason: "deactivated" };
   return { account: data };
+}
+
+/** Read once per request: the header, the tabs and the page share it. */
+const readAccount = cache(async (): Promise<Result> => {
+  // Never while Next.js prerenders a page to prefetch it: the login library
+  // reads the clock and its requests are cut off, which looks like a failed
+  // read and would send a signed-in person to sign in.
+  await io();
+  const writes: { removal: boolean; write: () => void }[] = [];
+  const supabase = await createClient((cookies, write) => {
+    writes.push({ removal: cookies.every(({ value }) => !value), write });
+  });
+  const result = await lookUpAccount(supabase);
+
+  // The library removes the session on a rate limit, and an action can pass
+  // that on to the phone. Drop it, as src/lib/supabase/proxy.ts does (#129).
+  const unavailable = !result.account && result.reason === "unavailable";
+  if (!unavailable || writes.some(({ removal }) => !removal)) {
+    for (const { write } of writes) write();
+  }
+  return result;
 });
 
 export type AccountOptions = {

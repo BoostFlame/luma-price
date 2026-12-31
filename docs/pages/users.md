@@ -69,6 +69,7 @@ The list stays on screen, but nothing can be added or opened. A form that was al
 - `e2e/shell.spec.ts`: an Admin opens it from the navigation.
 - `src/lib/users/*.test.ts`: the add form's rules, the actions and who may call them.
 - `src/lib/users/actions-session.test.ts`: a save by someone deactivated or signed out, and a check that can't be done.
+- `src/lib/users/actions-renewal.test.ts`: a save while the session can't be renewed keeps the login cookie.
 - `src/components/users/users-panel.test.tsx`: failed saves, including with no connection, keep what was typed.
 - `src/lib/supabase/people.db.test.ts` and `last-admin.db.test.ts`: names, database functions, the last Admin and the rollback.
 - `src/components/shell/admin-only.test.tsx`: the role check.
