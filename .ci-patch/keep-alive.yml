@@ -61,16 +61,24 @@ jobs:
             esac
 
             # Runs a query in Postgres that returns only the word "Query".
-            # Only the status is shown: curl's own messages name the address.
-            status=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 \
+            # Only the status is shown: the response and curl's own messages
+            # can name the address. The status comes on the last line.
+            response=$(curl -s -w '\n%{http_code}' --max-time 30 \
               -X POST "$url/rest/v1/rpc/graphql" \
               -H "apikey: $key" \
               -H "Content-Type: application/json" \
               -H "Content-Profile: graphql_public" \
               --data '{"query":"{ __typename }"}') || true
+            status="${response##*$'\n'}"
 
             if [ "$status" != "200" ]; then
               fail "$name" "the read failed (HTTP status $status)."
+              return 1
+            fi
+            # An error can also come with status 200.
+            answered='"__typename"[[:space:]]*:[[:space:]]*"Query"'
+            if ! [[ "$response" =~ $answered ]]; then
+              fail "$name" "the query did not run (HTTP status 200)."
               return 1
             fi
             echo "$name: the read worked."

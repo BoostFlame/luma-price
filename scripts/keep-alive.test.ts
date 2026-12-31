@@ -70,9 +70,10 @@ function script(): string {
   return body.join("\n");
 }
 
-// A stand-in for curl: it saves its arguments, then answers with the status and
-// exit code set for the address. Like curl, it names the address when it fails
-// without -s and prints the response without -o.
+// A stand-in for curl: it saves its arguments, then answers with the status,
+// response and exit code set for the address. Like curl, it names the address
+// when it fails without -s and prints the response without -o. A good read
+// answers with the word "Query"; any other default response names the address.
 const curlStandIn = `#!${process.execPath}
 const fs = require("node:fs");
 const args = process.argv.slice(2);
@@ -80,17 +81,20 @@ fs.appendFileSync(process.env.CURL_CALLS, JSON.stringify(args) + "\\n");
 const address = args.find((arg) => arg.startsWith("http")) ?? "";
 const answers = JSON.parse(process.env.CURL_ANSWERS);
 const origin = Object.keys(answers).find((url) => address.startsWith(url + "/"));
-const { status, exit = 0 } = answers[origin] ?? { status: "000", exit: 6 };
+const { status, body, exit = 0 } = answers[origin] ?? { status: "000", exit: 6 };
 const silent = args.some((arg) => arg === "--silent" || /^-[a-zA-Z]*s/.test(arg));
 if (exit !== 0 && !silent) process.stderr.write("curl: failed for " + address + "\\n");
 if (!args.includes("-o") && !args.includes("--output")) {
-  process.stdout.write("response from " + address);
+  const good = '{"data": {"__typename": "Query"}}';
+  const other = "response from " + address;
+  process.stdout.write(body ?? (status === "200" ? good : other));
 }
-process.stdout.write(status);
+const format = args[args.indexOf("-w") + 1] ?? "";
+process.stdout.write((format.startsWith("\\\\n") ? "\\n" : "") + status);
 process.exit(exit);
 `;
 
-type Answer = { status: string; exit?: number };
+type Answer = { status: string; body?: string; exit?: number };
 type Project = { url: string; key: string };
 
 const ok: Answer = { status: "200" };
@@ -197,6 +201,21 @@ describe("keep-alive workflow", () => {
     expect(result.errors).toHaveLength(1);
     expect(result.errors[0]).toContain("SpeedSix-Prod");
     expect(result.errors[0]).not.toContain("SpeedSix-Dev");
+  });
+
+  it("fails when a read answers 200 with an error, without printing the response", () => {
+    // What a project with pg_graphql turned off answers.
+    const body = `{"errors": [{"message": "pg_graphql extension is not enabled. ${dev.url}"}]}`;
+    const result = run({}, { dev: { status: "200", body } });
+
+    expect(addresses(result.calls)).toEqual([address(dev), address(prod)]);
+    expect(result.status).toBe(1);
+    expect(result.errors).toHaveLength(1);
+    expect(result.errors[0]).toContain("SpeedSix-Dev");
+    expect(result.errors[0]).not.toContain("SpeedSix-Prod");
+    const log = `${result.output}${result.summary}`;
+    expect(log).not.toContain("pg_graphql extension");
+    expect(log).not.toContain("example.test");
   });
 
   it("names the project whose secrets are missing and still reads the other one", () => {

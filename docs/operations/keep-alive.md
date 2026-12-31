@@ -14,7 +14,7 @@ Each run reads from SpeedSix-Dev and then from SpeedSix-Prod. If one fails, the 
 
 ## What it reads
 
-One tiny query, `{ __typename }`. It runs inside the database, answers only with the word "Query" and returns no store data. It uses each project's publishable key, so it can do no more than a visitor who isn't signed in.
+One tiny query, `{ __typename }`. It runs inside the database, answers only with the word "Query" and returns no store data. A run counts a read as good only when that word comes back. It uses each project's publishable key, so it can do no more than a visitor who isn't signed in.
 
 ## One-time setup (project owner)
 
@@ -39,6 +39,7 @@ A failed run turns red, and GitHub emails the person who last changed the schedu
 | Its key is not a publishable key | The wrong kind of key was saved. It was not sent. | Save the publishable key in the secret. If the value was a secret key, also replace that key in Supabase. |
 | HTTP status 000 | The project wasn't reached: a wrong address, a network problem or a paused project. | Check the address secret and that the project is running in Supabase, then run it again. |
 | HTTP status 401 | The key is wrong for that project. | Copy the project's publishable key again into its secret. |
+| The query did not run (HTTP status 200) | The project answered, but with an error instead of the word "Query". This happens when its GraphQL extension (`pg_graphql`) is off. | Open a ticket: the workflow needs a different read. |
 | HTTP status 404 or 406 | The read isn't available on that project. | Open a ticket: the workflow needs a different read. |
 | Any other status | The project may be paused. | Check it in Supabase, restore it if it's paused, then run the workflow again. |
 
