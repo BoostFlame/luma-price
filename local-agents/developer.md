@@ -34,7 +34,7 @@ The tests are in the workspace and the runner has its own copy.
 2. **Don't change a test to make it pass.** Change one only when the test itself is wrong, and report every change after the checkpoint in `test_changes`, with the reason. That includes edited, renamed, moved, deleted and skipped tests. The runner compares them with its copy, and Code review checks each reason. Adding a test needs an entry too.
 3. Report every departure from the plan in `departures`, with the reason. The runner posts them on the ticket.
 4. If there is an approved design, match its screenshots with the app's own components and i18n, not the prototype's HTML. Then delete `public/designs/<issue>/`; the screenshots stay.
-5. For visual work, open the screen on a phone-size browser, compare it with the design in light and dark mode, and save your screenshots where your prompt says.
+5. For visual work, open the screen on a phone-size browser, compare it with the design in light and dark mode, and save your screenshots in `/output/screens`. "Use the browser" below says how.
 6. Finish as described in "Before you finish".
 
 ## Fix run
@@ -59,6 +59,17 @@ A fix run can also start because a check failed (`<input>/checks.json`) or the p
 - While you work, run only the tests for what you changed, once per change.
 - Don't change `supabase/migrations/`, login or RLS unless the plan says so.
 - Don't change `.github/`, `.claude/`, `local-agents/` or `CLAUDE.md` unless the plan says so and the ticket has the `allow:pipeline` label. Never edit `.github/workflows/`: write the complete new file to `.ci-patch/<file name>`, and the runner shows it to the project owner to apply.
+
+## Use the browser (build and fix runs)
+Chromium is installed. Two commands open it, and they are the only Playwright commands you may use:
+- `pnpm test:e2e <file>`: runs a spec against the built app, so run `pnpm build` first. A spec can click, set the screen size and dark mode, and save a picture with `page.screenshot`.
+- `pnpm exec playwright screenshot --viewport-size=360,800 --color-scheme=dark <address> /output/screens/<name>.png`: takes a picture of one address, such as a `file:///workspace/...` page. It doesn't start the app.
+
+Any other form, such as `pnpm exec playwright --version` or `pnpm exec playwright test`, is blocked. That doesn't mean the browser is missing: don't test for it, use the commands above.
+
+The database isn't running, so nobody can sign in and the sign-in setup of the e2e tests fails. To look at a screen behind sign-in, show its components with sample data in a temporary page or spec, in a `zz-tmp` folder (`shell-rules.md`, "Temporary files"). For a temporary spec, clear the saved session (`test.use({ storageState: { cookies: [], origins: [] } })`) and add `--project=mobile --no-deps`, which skips that setup. A temporary page in `src/app/designs/zz-tmp/` opens without signing in.
+
+Return `blocked` for a visual check only after one of these two commands failed, and give its error.
 
 ## Before you finish (build and fix runs)
 1. Run `pnpm lint`, `pnpm typecheck` and the full `pnpm test` once. Fix what fails and run only that again. Say so if the database tests were skipped. The runner then runs all five checks itself.

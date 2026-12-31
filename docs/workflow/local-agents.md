@@ -52,7 +52,7 @@ Only for tickets with the `design` label. Nothing is planned or built until the 
 3. The project owner looks at the screenshots on the dashboard. To try the prototype, they open the preview on the PR and add `/designs/<ticket>/index.html` to its address.
 4. **Approve**, and the runner adds the `design:approved` label and starts the architect. **Ask for a change**, and the designer makes the next version, as often as needed. The approval counts only for the version they looked at.
 
-The architect, the developer and QA then work from the approved screenshots, on the same branch and PR. The developer deletes the prototype; the screenshots stay in `docs/designs/`.
+The architect, the developer and QA then work from the approved screenshots, on the same branch and PR. The developer deletes the prototype; the screenshots stay in `docs/designs/`. It compares the built page with them in its own browser, using sample data because no database runs there. [Its instructions](../../local-agents/developer.md) name the two browser commands it may use.
 
 - **The designer can't approve its own design**, and neither can the runner: only the dashboard's button, the command or a label from the project owner's account counts.
 - **A ticket that already has `design:approved`** from the project owner goes straight to the architect.
@@ -331,6 +331,7 @@ Each agent runs in a Docker container: a small closed computer inside the Mac, m
 - Agents that only read (all but the designer and the developer) can't change a file. The designer has a browser for its own prototype, and can't run the project's code. QA gets the built app at `localhost:3000` with sample data, a browser and the emails the app sends, but not the database.
 - **No real email is sent.** During the checks and QA, the app's emails land in a small inbox in its own container. It has no internet and can't reach the Mac, not even when it is asked to open a link in an email.
 - **A ticket can change only plain login settings of its own test database**, such as the shortest password or how often someone can sign in, and the text of the app's emails. They come from the ticket's `supabase/config.jsonc` and `supabase/templates/`. Everything else in that file is ignored: addresses, keys, mail servers, other services and anything that reads the Mac. The list is in `local-agents/runner/login-settings.ts`. When a check fails, its log names what was ignored.
+- **An agent can't delete files freely.** It puts temporary ones, such as a test that only takes screenshots, in a folder called `zz-tmp` (`e2e/zz-tmp/` or `src/app/designs/zz-tmp/`). Git ignores it, so nothing there reaches a commit or the PR, and it disappears with the container. An uncommitted file anywhere else still sends the step back.
 - The security scanners run in their own containers and never run the code. Only the check for known holes in packages uses the network, through the gateway.
 - The runner pushes only to the ticket's branch and never overwrites commits there. Changes to the agents' rules need the `allow:pipeline` label from the project owner, and workflow files are never pushed.
 
