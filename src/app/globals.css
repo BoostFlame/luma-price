@@ -1,6 +1,16 @@
 @import "tailwindcss";
 
-@custom-variant dark (@media (prefers-color-scheme: dark));
+/* Dark: a dark device unless Light was picked, or Dark picked in the app. */
+@custom-variant dark {
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme="light"]) *) {
+      @slot;
+    }
+  }
+  &:where(:root[data-theme="dark"] *) {
+    @slot;
+  }
+}
 
 /*
  * Ledger Glass theme (design ticket #13). Source of truth: docs/designs/design-system.md.
@@ -51,9 +61,13 @@
   }
 }
 
-/* Dark follows the device setting (prefers-color-scheme). No class, no script, no flash. */
+/*
+ * Dark follows the device setting unless the person picks a theme in the
+ * account menu: a small script sets data-theme on <html> before the page is
+ * drawn. The two dark blocks must stay identical (globals.test.ts).
+ */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     color-scheme: dark;
     --background: #0b0f19;
     --foreground: #f3f4f6;
@@ -84,6 +98,38 @@
     --blob-3: #0c4a6e;
     --logo-from: #c7d2fe;
   }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #0b0f19;
+  --foreground: #f3f4f6;
+  --card: #151b2b;
+  --card-foreground: #f3f4f6;
+  --popover: #151b2b;
+  --popover-foreground: #f3f4f6;
+  --primary: #a5b4fc;
+  --primary-foreground: #0b0f19;
+  --secondary: #1c2338;
+  --secondary-foreground: #f3f4f6;
+  --muted: #1c2338;
+  --muted-foreground: #aab2c5;
+  --accent: #2a3358;
+  --accent-foreground: #e0e7ff;
+  --destructive: #fca5a5;
+  --border: #2b3450;
+  --input: #aab2c5;
+  --ring: #a5b4fc;
+  --glass: rgb(24 30 48 / 0.72);
+  --glass-solid: #151b2b;
+  --glass-border: rgb(255 255 255 / 0.12);
+  --glass-edge: rgb(0 0 0 / 0.4);
+  --glass-shadow: 0 10px 34px rgb(0 0 0 / 0.45), 0 1px 2px rgb(0 0 0 / 0.4);
+  --scrim: rgb(0 0 0 / 0.55);
+  --blob-1: #2e2a8a;
+  --blob-2: #4c1d95;
+  --blob-3: #0c4a6e;
+  --logo-from: #c7d2fe;
 }
 
 @theme inline {
@@ -117,6 +163,21 @@
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
+  /* The account menu: a sheet on phones, a dropdown from 768 px. */
+  --animate-sheet-up: sheet-up 320ms ease;
+  --animate-menu-drop: menu-drop 180ms ease;
+
+  @keyframes sheet-up {
+    from {
+      transform: translateY(100%);
+    }
+  }
+  @keyframes menu-drop {
+    from {
+      opacity: 0;
+      transform: translateY(-8px);
+    }
+  }
 }
 
 @layer base {

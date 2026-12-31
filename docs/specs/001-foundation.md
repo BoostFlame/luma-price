@@ -6,6 +6,7 @@ Changed 2026-12-22 (the project owner): people stay signed in after closing the 
 Changed 2026-12-22 (the project owner): screens grow with the device instead of staying at phone width (#17, design system).
 Changed 2026-12-28 (the project owner): Google is the main way to sign in, and email and password is an optional backup (#114).
 Changed 2026-12-30 (the project owner): Deploy no longer repeats the checks CI already passed on the same commit (AC-3.6).
+Changed 2026-12-30 (the project owner): signed in, the language choice is in the account menu, not the header; the sign-in page keeps its switch at the top (#18, AC-6.1).
 Brief section: Constraints and technical direction (stack); Users and roles; Decisions (Login, Merging PRs)
 Risk: high (adds the database, auth, secrets and new GitHub Actions workflows)
 
@@ -18,7 +19,7 @@ The app today is a scaffold: a home page in Spanish and English, with lint, test
 - **US-3** As a user, I want each new version of the app to go live only after its database changes are in place so that the app never breaks after an update.
 - **US-4** As an Admin, I want every account to have a role (Admin or Helper) stored in the database, with the first admin created at setup, so that permissions can be enforced on the server and in RLS.
 - **US-5** As a store worker (Admin or Helper), I want to sign in with my Google account (or, as a backup, my email and password) so that only people the store registered can see prices.
-- **US-6** As a signed-in user, I want a simple app shell (header, language switch, my account, sign out) so that I can move around the app on my phone.
+- **US-6** As a signed-in user, I want a simple app shell (header, my account with language and theme, sign out) so that I can move around the app on my phone.
 - **US-7** As a user, I want the app's database to stay awake so that the app is available whenever I open it, even after a quiet week.
 - **US-8** As an Admin, I want the database backed up every night so that the catalog and accounts can be restored if something goes wrong.
 
@@ -67,7 +68,7 @@ The app today is a scaffold: a home page in Spanish and English, with lint, test
 - **AC-5.8** Given the sign-in and reset pages on any screen from 360 px wide up to a large desktop, then the card keeps growing with the screen instead of stopping at phone width, text is one step smaller from 768 px up, and nothing is cut off or scrolls sideways.
 
 ### US-6 App shell
-- **AC-6.1** Given a signed-in user on a phone, then every page shows a header with the app name, the language switch, and an account menu with their email and Sign out.
+- **AC-6.1** Given a signed-in user on a phone, then every page shows a header with the app name and an account menu with their email, the language choice and Sign out. The sign-in page keeps the language switch at the top.
 - **AC-6.2** Given an Admin, then the navigation shows admin entries (Users, Settings) as placeholders; given a Helper, then those entries are not shown.
 - **AC-6.3** Given a Helper who opens an admin page URL directly, then the server refuses it (redirect or 403), not just the menu.
 - **AC-6.4** Given a user taps Sign out, then the session ends and the sign-in page shows.

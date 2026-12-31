@@ -1,6 +1,10 @@
 import { expect, test } from "@playwright/test";
 
-import { expectNoSidewaysScroll } from "./support/accounts";
+import {
+  expectNoSidewaysScroll,
+  openAccountMenu,
+  visit,
+} from "./support/accounts";
 
 // These run signed in, with the session made by auth.setup.ts.
 
@@ -42,14 +46,18 @@ for (const url of ["/", "/en"]) {
 }
 
 test("user can switch to English and back", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("link", { name: "English" }).click();
+  await visit(page, "/");
+  const menu = await openAccountMenu(page);
+  await menu.getByText("English", { exact: true }).click();
   await expect(page).toHaveURL(/\/en$/);
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  // Only inside <main>: Next.js can repeat the page's heading in its hidden
+  // announcer. Not by role: the open menu hides the page from role queries.
   await expect(
-    page.getByText("Find any product's price in seconds."),
+    page.locator("main").getByText("Find any product's price in seconds."),
   ).toBeVisible();
 
-  await page.getByRole("link", { name: "Español" }).click();
+  // The menu stays open after the language changes.
+  await page.getByRole("dialog").getByText("Español", { exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("lang", "es");
 });

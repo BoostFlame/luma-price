@@ -9,7 +9,7 @@ The theme lives in code at `src/app/globals.css` (colors, radius, glass) and `sr
 - Quiet and clear first: large bold prices, high contrast, readable in bright store light.
 - Glass is a surface style, not decoration. Use it on the top bar, search bar, cards, floating tab bar and bottom sheets.
 - Same look in light and dark. Every screen is designed and checked in both.
-- The theme follows the phone or computer's light/dark setting unless the user picks Light or Dark. It never depends on the user's role. The choice (Light, Dark or System, in the account menu, remembered on that device) isn't built yet: it comes with ticket #18. Today the app only follows the device. In code, the dark tokens sit in a `@media (prefers-color-scheme: dark)` block in `globals.css` (so there is no flash and it changes live), and `color-scheme` is set so native controls match.
+- The theme follows the phone or computer's light/dark setting unless the user picks Light or Dark. It never depends on the user's role. The choice (Light, Dark or System) is in the account menu and remembered on that device. In code, a picked theme is `data-theme="light"` or `"dark"` on `<html>`, set by a small script before the page is drawn; System sets nothing. `globals.css` holds the dark tokens twice, for a dark device without `data-theme="light"` and for `data-theme="dark"`; a test keeps the two identical. The Tailwind `dark:` variant follows the same rule, and `color-scheme` is set so native controls match.
 - Phone first, and responsive: every screen grows with the device and never stays at phone width on a bigger one. See [Screen sizes](#screen-sizes).
 
 ## Colors
@@ -90,7 +90,9 @@ Changed 2026-12-22 (the project owner): content used to stop at about 412 px on 
 
 | Component | Style |
 |---|---|
-| Top bar | Sticky `glass` card, 64 px, rounded 24 px, 10 px from the edges |
+| Top bar | Sticky `glass` card, 64 px, rounded 24 px, 10 px from the edges. From 768 px it holds the navigation instead of the tab bar |
+| Account menu | `glass`. A bottom sheet on phones; from 768 px a 380 px dropdown at the top right with no scrim |
+| Segmented choice | A few options side by side on a `muted` track, the picked one `primary`; at least 48 px high, 64 px with icons (`SegmentedChoice`) |
 | Search bar | `glass`, fully rounded, 56 px high |
 | Product row | `glass`, name and brand on the left (name bold), box and unit prices on the right with small captions |
 | Detail card | `glass`; big prices side by side; category, brand, units per box and updated date as label and value rows |

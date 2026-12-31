@@ -1,6 +1,6 @@
 /**
- * The sign-in related page addresses, without a language prefix. Pure and safe
- * to import from browser code.
+ * The page addresses that login and roles care about, without a language prefix.
+ * Pure and safe to import from browser code.
  */
 import { hasLocale } from "next-intl";
 
@@ -10,6 +10,9 @@ export const SIGN_IN = "/sign-in";
 export const RESET = "/reset-password";
 export const NEW_PASSWORD = "/reset-password/new";
 export const PASSWORD_SAVED = "/reset-password/done";
+export const USERS = "/users";
+export const SETTINGS = "/settings";
+export const ADMINS_ONLY = "/admins-only";
 
 /** Pages anyone can open. Every other page needs an active account. */
 const PUBLIC_PATHS: readonly string[] = [SIGN_IN, RESET, NEW_PASSWORD];

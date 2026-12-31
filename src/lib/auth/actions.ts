@@ -34,9 +34,14 @@ export type NewPasswordState =
   | { status: "idle" | "expired" | "error" }
   | { status: "invalid"; errors: FieldErrors };
 
+export type SignOutState = { status: "idle" | "error" };
+
+function toLocale(value: unknown): Locale {
+  return hasLocale(routing.locales, value) ? value : routing.defaultLocale;
+}
+
 function localeFrom(formData: FormData): Locale {
-  const locale = formData.get("locale");
-  return hasLocale(routing.locales, locale) ? locale : routing.defaultLocale;
+  return toLocale(formData.get("locale"));
 }
 
 /** Back to sign in, when password sign-in is off (#114). */
@@ -84,6 +89,22 @@ export async function signIn(
   if (account !== "active") return { status: account };
 
   return redirect({ href: next, locale });
+}
+
+/** Ends this device's session only. Other devices stay signed in. */
+export async function signOut(locale: unknown): Promise<SignOutState> {
+  try {
+    const supabase = await createClient();
+    const { error } = await supabase.auth.signOut({ scope: "local" });
+    if (error) {
+      console.error("auth: sign out failed", error.code);
+      return { status: "error" };
+    }
+  } catch (error) {
+    console.error("auth: sign out failed", (error as { code?: string }).code);
+    return { status: "error" };
+  }
+  return redirect({ href: SIGN_IN, locale: toLocale(locale) });
 }
 
 export async function requestReset(

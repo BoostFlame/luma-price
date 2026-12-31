@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { notFound } from "next/navigation";
 import { hasLocale, NextIntlClientProvider } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import { ThemeScript, ThemeSync } from "@/components/theme-sync";
 import { routing } from "@/i18n/routing";
 import "../globals.css";
 
@@ -32,9 +33,14 @@ export default async function LocaleLayout({
   setRequestLocale(locale);
 
   return (
-    <html lang={locale} className="h-full antialiased">
+    // The theme script sets data-theme before React takes over the page.
+    <html lang={locale} className="h-full antialiased" suppressHydrationWarning>
       <body className="flex min-h-full flex-col font-sans">
-        <NextIntlClientProvider>{children}</NextIntlClientProvider>
+        <ThemeScript />
+        <NextIntlClientProvider>
+          <ThemeSync />
+          {children}
+        </NextIntlClientProvider>
       </body>
     </html>
   );

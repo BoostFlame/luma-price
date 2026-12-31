@@ -13,6 +13,8 @@ import type { Database } from "../../src/lib/database.types";
 export const PASSWORD = "clave-de-prueba";
 export const HELPER_STATE = "e2e/.auth/helper.json";
 export const HELPER_ID = "e2e/.auth/helper-id.txt";
+export const ADMIN_STATE = "e2e/.auth/admin.json";
+export const ADMIN_ID = "e2e/.auth/admin-id.txt";
 
 function variable(name: string): string {
   const file = path.resolve(".env.local");
@@ -69,6 +71,25 @@ export async function setActive(id: string, active: boolean) {
 export async function deleteAccount(id: string) {
   const { error } = await admin().auth.admin.deleteUser(id);
   if (error) throw error;
+}
+
+/** The email of a shared account, from the file that holds its id. */
+export async function accountEmail(idFile: string): Promise<string> {
+  const { data, error } = await admin().auth.admin.getUserById(
+    readFileSync(idFile, "utf8"),
+  );
+  if (error) throw error;
+  return data.user.email!;
+}
+
+/** Opens the account menu, in either language, and returns it. */
+export async function openAccountMenu(page: Page) {
+  await page
+    .getByRole("button", { name: /^(Abrir mi cuenta|Open my account): / })
+    .click();
+  const menu = page.getByRole("dialog");
+  await expect(menu).toBeVisible();
+  return menu;
 }
 
 /** The one-time token that the reset email carries. */

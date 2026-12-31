@@ -2,7 +2,7 @@
 import { AuthApiError, AuthRetryableFetchError } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { requestReset, saveNewPassword, signIn } from "./actions";
+import { requestReset, saveNewPassword, signIn, signOut } from "./actions";
 
 const auth = {
   signInWithPassword: vi.fn(),
@@ -223,6 +223,45 @@ describe("while password sign-in is off or unknown", () => {
       status: "error",
     });
     expectNoLoginCalls();
+  });
+});
+
+describe("signOut", () => {
+  it("signOut ends only this device's session and redirects to sign in in the current language", async () => {
+    // The real redirect never returns.
+    redirect.mockImplementation(() => {
+      throw new Error("NEXT_REDIRECT");
+    });
+    auth.signOut.mockResolvedValue({ error: null });
+
+    await expect(signOut("en")).rejects.toThrow("NEXT_REDIRECT");
+    expect(auth.signOut).toHaveBeenCalledTimes(1);
+    expect(auth.signOut).toHaveBeenCalledWith({ scope: "local" });
+    expect(redirect).toHaveBeenLastCalledWith({
+      href: "/sign-in",
+      locale: "en",
+    });
+
+    await expect(signOut("xx")).rejects.toThrow("NEXT_REDIRECT");
+    expect(redirect).toHaveBeenLastCalledWith({
+      href: "/sign-in",
+      locale: "es",
+    });
+  });
+
+  it("signOut answers error and doesn't redirect when the login service returns an error or throws", async () => {
+    auth.signOut.mockResolvedValue({
+      error: apiError(500, "unexpected_failure"),
+    });
+    expect(await signOut("es")).toEqual({ status: "error" });
+
+    auth.signOut.mockRejectedValue(networkError());
+    expect(await signOut("es")).toEqual({ status: "error" });
+
+    expect(redirect).not.toHaveBeenCalled();
+    // Only the code is logged, never the login service's message.
+    const logged = vi.mocked(console.error).mock.calls.flat().map(String);
+    expect(logged.join(" ")).not.toContain("raw message");
   });
 });
 
