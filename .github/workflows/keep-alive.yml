@@ -60,25 +60,23 @@ jobs:
                 ;;
             esac
 
-            # Runs a query in Postgres that returns only the word "Query".
+            # Calls keep_alive(), a database function that only answers "ok".
             # Only the status is shown: the response and curl's own messages
             # can name the address. The status comes on the last line.
             response=$(curl -s -w '\n%{http_code}' --max-time 30 \
-              -X POST "$url/rest/v1/rpc/graphql" \
+              -X POST "$url/rest/v1/rpc/keep_alive" \
               -H "apikey: $key" \
               -H "Content-Type: application/json" \
-              -H "Content-Profile: graphql_public" \
-              --data '{"query":"{ __typename }"}') || true
+              --data '{}') || true
             status="${response##*$'\n'}"
 
             if [ "$status" != "200" ]; then
               fail "$name" "the read failed (HTTP status $status)."
               return 1
             fi
-            # An error can also come with status 200.
-            answered='"__typename"[[:space:]]*:[[:space:]]*"Query"'
-            if ! [[ "$response" =~ $answered ]]; then
-              fail "$name" "the query did not run (HTTP status 200)."
+            # Something else can also answer with status 200.
+            if [ "${response%$'\n'*}" != '"ok"' ]; then
+              fail "$name" "the answer was not ok (HTTP status 200)."
               return 1
             fi
             echo "$name: the read worked."
