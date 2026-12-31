@@ -11,7 +11,7 @@ Source of truth for scope and decisions: the project brief (https://claude.ai/ar
 1. **Catalog**: name, brand, category, box price, unit price, units per box, last-updated date. At least one of box or unit price is required; units per box is required when both exist. Categories are a list the admin manages (add, rename, delete) and picks from a dropdown.
 2. **Search**: by name, brand or category; typo-tolerant, partial words, accent-insensitive.
 3. **Price edits**: a few taps, admin only. With box price and units per box filled in, the form suggests a unit price (box ÷ units) that the admin can use or overwrite; only the saved value is stored. Delete hides a product (restore from a Deleted products list); Delete forever needs a second confirmation; products deleted for 30 days are removed automatically.
-4. **Login and roles**: sign in with email and password, accounts created by an admin. Admins invite by email (Admin or Helper), change roles and deactivate accounts. The first admin is created by hand at setup; the last admin can't be removed or demoted.
+4. **Login and roles**: sign in with Google, only with an account an Admin added. Email and password is a backup, off by default. On the Users page, Admins add people by their Google email (Admin or Helper; no email is sent), change roles and deactivate accounts. The first admin is created by hand at setup; the last admin can't be removed or demoted.
 5. **i18n**: Spanish default, English supported.
 6. **PWA**: installable, mobile-first, usable on desktop. Light and dark mode follow the phone's setting unless the user picks one.
 7. **Slow connection**: catalog cached on the device; lookups work offline. **Offline is read-only.** No offline edits or sync.
@@ -33,7 +33,7 @@ Enforce roles on the server and in the database (RLS), never only in the UI.
 Decided 2026-12-19 (see stack comparison: https://claude.ai/artifact/5oRwuHWqLJCytgPUEWJmQR).
 - **App**: Next.js (App Router) + TypeScript (strict), one full-stack app. No separate backend; server logic in server actions and route handlers. This Next.js version differs from what you know: read the matching guide in `node_modules/next/dist/docs/` before writing Next.js code.
 - **Data**: Supabase Postgres. Schema changes only through SQL migrations in `supabase/migrations/`; use generated DB types.
-- **Auth and roles**: Supabase Auth (admin invites by email) + Row Level Security.
+- **Auth and roles**: Supabase Auth (Google sign-in, new sign-ups off, accounts added by an Admin) + Row Level Security.
 - **Files**: Supabase Storage (product photos, post-MVP).
 - **UI**: Tailwind CSS + shadcn/ui. Mobile-first, large tap targets. Every screen follows `docs/designs/design-system.md`.
 - **i18n**: next-intl. Every user-facing string goes in `messages/es.json` and `messages/en.json`.
