@@ -39,6 +39,7 @@ export type Database = {
           active: boolean;
           created_at: string;
           email: string;
+          full_name: string | null;
           id: string;
           role: Database["public"]["Enums"]["user_role"];
           updated_at: string;
@@ -48,6 +49,7 @@ export type Database = {
           active?: boolean;
           created_at?: string;
           email: string;
+          full_name?: string | null;
           id: string;
           role?: Database["public"]["Enums"]["user_role"];
           updated_at?: string;
@@ -56,6 +58,7 @@ export type Database = {
           active?: boolean;
           created_at?: string;
           email?: string;
+          full_name?: string | null;
           id?: string;
           role?: Database["public"]["Enums"]["user_role"];
           updated_at?: string;
@@ -69,6 +72,14 @@ export type Database = {
     Functions: {
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean };
       keep_alive: { Args: Record<PropertyKey, never>; Returns: string };
+      set_person_active: {
+        Args: { new_active: boolean; person_id: string };
+        Returns: undefined;
+      };
+      set_person_role: {
+        Args: { new_role: string; person_id: string };
+        Returns: undefined;
+      };
     };
     Enums: {
       user_role: "admin" | "helper";
