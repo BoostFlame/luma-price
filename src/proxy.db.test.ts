@@ -45,6 +45,17 @@ function open(path: string, jar: Jar = new Map()) {
   );
 }
 
+/** What a form on a page sends when it calls a server action. */
+function save(path: string, jar: Jar = new Map()) {
+  const cookie = [...jar].map(([name, value]) => `${name}=${value}`).join("; ");
+  return proxy(
+    new NextRequest(`${ORIGIN}${path}`, {
+      method: "POST",
+      headers: { "next-action": "test-action", ...(cookie ? { cookie } : {}) },
+    }),
+  );
+}
+
 const location = (response: Response) => {
   const value = response.headers.get("location");
   return value && value.replace(ORIGIN, "");
@@ -136,6 +147,30 @@ describe.skipIf(!runDbTests)("proxy with real accounts", () => {
     for (const name of jar.keys()) {
       expect(response.headers.get("set-cookie")).toContain(`${name}=;`);
     }
+  });
+
+  // #129: on Users the action answers, so the form can follow its redirect.
+  it("passes a deactivated or signed-out person's action on /users and /en/users to the action with the session cookie untouched, and still refuses their visit to /users and their action on /settings", async () => {
+    const { id, jar } = await signedIn();
+    await deactivate(id);
+
+    for (const path of ["/users", "/en/users"]) {
+      const response = await save(path, jar);
+      expect(location(response), path).toBeNull();
+      for (const name of jar.keys()) {
+        expect(response.cookies.get(name), path).toBeUndefined();
+      }
+      expect(location(await save(path)), path).toBeNull();
+    }
+
+    expect(location(await open("/users", jar))).toBe(
+      "/sign-in?reason=deactivated",
+    );
+    expect(location(await save("/settings", jar))).toBe(
+      "/sign-in?reason=deactivated",
+    );
+    expect(location(await open("/users"))).toBe("/sign-in?next=%2Fusers");
+    expect(location(await save("/settings"))).toBe("/sign-in?next=%2Fsettings");
   });
 
   // AC-5.7: an expired access token is renewed, with a long-lived cookie.

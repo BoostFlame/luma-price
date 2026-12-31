@@ -117,6 +117,19 @@ describe("a ticket someone else opened", () => {
     },
   );
 
+  it("doesn't take a new ready label as accepting someone else's text", async () => {
+    goodTicket(w, { author: "stranger" });
+    await w.run();
+    expect(step()).toBe("needs_owner");
+
+    w.changeGh((s) => w.label(s, 7, "ready"));
+    await w.run();
+
+    expect(step()).toBe("needs_owner");
+    expect(ticket().data.textToAccept).toBeDefined();
+    expect(prompts()).toBe(0);
+  });
+
   it("stops when the text changes after `ready`, at the next step that reads it", async () => {
     goodTicket(w, { labels: ["feature", "risk:low", "needs-human-review"] });
     await w.run();

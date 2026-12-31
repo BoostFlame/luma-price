@@ -39,6 +39,8 @@ States, each as a banner in the card or a note under a field: opening Google (th
 | `reason=many` | Too many attempts. |
 | `reason=unavailable` | Shows the server error: the app couldn't check the account. |
 
+A save on [Users](users.md) also leads here: with `reason=deactivated` when the account was deactivated, and with `next=/users` when the session ended.
+
 Other values are ignored. Switching language keeps `next` and `reason`.
 
 ## How Google sign-in works

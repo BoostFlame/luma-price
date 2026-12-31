@@ -86,6 +86,8 @@ export type TicketData = {
   replanned?: boolean;
   /** Where `retry` picks up again. */
   retryStep?: Step;
+  /** `ready` was added again: the ticket's text is compared before anything else runs. */
+  readText?: boolean;
   /** Read-only agents that gave an unusable answer in this step: how often, and why. */
   redo?: Partial<Record<string, { tries: number; problem: string }>>;
 
