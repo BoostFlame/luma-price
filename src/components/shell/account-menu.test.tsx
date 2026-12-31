@@ -96,6 +96,30 @@ describe("AccountMenu", () => {
     }
   });
 
+  it("draws Sign out flat and grey, without the glass style, offline and while signing out", async () => {
+    // `glass` sets its own background, border and shadow, which beat the grey
+    // classes, so a button that can't be used must not have it.
+    const flat = ["bg-muted", "border", "border-border", "shadow-none"];
+    const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    render(menu("es"));
+    fireEvent.click(button("Abrir mi cuenta: ayudante@tienda.bo"));
+    expect(button("Cerrar sesión")).toHaveClass(...flat);
+    expect(button("Cerrar sesión")).not.toHaveClass("glass");
+    cleanup();
+
+    onLine.mockReturnValue(true);
+    signOut.mockReturnValue(new Promise(() => {}));
+    render(menu("es"));
+    fireEvent.click(button("Abrir mi cuenta: ayudante@tienda.bo"));
+    expect(button("Cerrar sesión")).toHaveClass("glass");
+    fireEvent.click(button("Cerrar sesión"));
+    const waiting = await screen.findByRole("button", {
+      name: "Cerrando sesión…",
+    });
+    expect(waiting).toHaveClass(...flat);
+    expect(waiting).not.toHaveClass("glass");
+  });
+
   it("keeps each page's language choice working when Next.js hides one page and shows another", async () => {
     // As after a language change: both pages stay in the document.
     const pages = (shown: "es" | "en") => (

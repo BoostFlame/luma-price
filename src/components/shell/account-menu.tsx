@@ -62,6 +62,7 @@ export function AccountMenu({ email, role, locale }: Props) {
   const currentLanguage = useRef<HTMLInputElement>(null);
   const initial = email.charAt(0).toUpperCase();
   const busy = status === "busy";
+  const unavailable = busy || !online;
 
   // Next.js hides a page it leaves and keeps its state. Come back to it closed.
   useLayoutEffect(
@@ -219,16 +220,17 @@ export function AccountMenu({ email, role, locale }: Props) {
             </div>
           )}
           {/* aria-disabled, not disabled: the button keeps the focus. */}
+          {/* The outline look is `glass`, which would beat the grey classes. */}
           <Button
             type="button"
-            variant="outline"
+            variant={unavailable ? "secondary" : "outline"}
             onClick={leave}
-            aria-disabled={busy || !online || undefined}
+            aria-disabled={unavailable || undefined}
             aria-busy={busy || undefined}
             className={cn(
               "min-h-13 w-full gap-2.5 rounded-2xl",
-              (busy || !online) &&
-                "bg-muted text-muted-foreground border-border hover:bg-muted cursor-default shadow-none active:scale-100",
+              unavailable &&
+                "bg-muted text-muted-foreground border-border hover:bg-muted cursor-default border shadow-none active:scale-100",
             )}
           >
             {busy ? <Spinner /> : <SignOutIcon size={20} />}
