@@ -34,11 +34,13 @@ The first `pnpm db:start` loads three made-up accounts from `supabase/seed.sql`,
 | `ayudante@tienda.bo` | Helper |
 | `inactiva@tienda.bo` | Deactivated Helper |
 
-They exist only locally and in CI. Never load `seed.sql` into a hosted project.
+It also loads 25 real products with sample prices in 6 categories.
+
+The three accounts exist only locally and in CI, so never load `seed.sql` into a hosted project. The sample products alone can also be [loaded by hand into SpeedSix-Dev](../operations/environments.md#sample-products-in-speedsix-dev), never into production.
 
 Sign in with "Entrar con correo y contraseña" and one of these accounts. The Google button works only after the optional setup in [Google sign-in on your computer](#google-sign-in-on-your-computer).
 
-If sign-in says the email or password is wrong, your local database may be older than these accounts. This adds the ones that are missing and keeps your other data:
+If sign-in says the email or password is wrong, or there are no sample products, your local database may be older than them. Run `pnpm db:migrate` first. Then this adds what is missing and keeps your other data; it is safe to repeat:
 
 ```bash
 docker exec -i supabase_db_luma-price psql -U postgres -d postgres < supabase/seed.sql

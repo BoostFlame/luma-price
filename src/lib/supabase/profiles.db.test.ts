@@ -257,8 +257,8 @@ describe.skipIf(!runDbTests)("profiles and roles", () => {
   // so the local database is left as it was.
   describe("rollback file", () => {
     const supabaseDir = path.resolve(__dirname, "../../../supabase");
-    const read = (folder: string) =>
-      readFileSync(path.join(supabaseDir, folder, MIGRATION), "utf8");
+    const read = (folder: string, file = MIGRATION) =>
+      readFileSync(path.join(supabaseDir, folder, file), "utf8");
 
     const triggerExists = `exists (
       select 1 from pg_trigger
@@ -283,6 +283,9 @@ describe.skipIf(!runDbTests)("profiles and roles", () => {
       const output = psql(`
         begin;
         set local lock_timeout = '10s';
+        -- The catalog's policies and triggers depend on is_admin() and
+        -- set_updated_at(), so its rollback runs first.
+        ${read("rollbacks", "20270101120000_products_and_categories.sql")}
         ${read("rollbacks")}
         select 'removed',
           to_regclass('public.profiles') is null,
