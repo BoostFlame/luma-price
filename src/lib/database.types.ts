@@ -34,6 +34,76 @@ export type Database = {
   };
   public: {
     Tables: {
+      categories: {
+        Row: {
+          created_at: string;
+          id: string;
+          name: string;
+          name_key: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          id?: string;
+          name: string;
+          name_key?: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          name?: string;
+          name_key?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      products: {
+        Row: {
+          box_price_cents: number | null;
+          brand: string | null;
+          category_id: string;
+          created_at: string;
+          id: string;
+          name: string;
+          unit_price_cents: number | null;
+          units_per_box: number | null;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          box_price_cents?: number | null;
+          brand?: string | null;
+          category_id: string;
+          created_at?: string;
+          id?: string;
+          name: string;
+          unit_price_cents?: number | null;
+          units_per_box?: number | null;
+          updated_at?: string;
+        };
+        Update: {
+          box_price_cents?: number | null;
+          brand?: string | null;
+          category_id?: string;
+          created_at?: string;
+          id?: string;
+          name?: string;
+          unit_price_cents?: number | null;
+          units_per_box?: number | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "products_category_id_fkey";
+            columns: ["category_id"];
+            isOneToOne: false;
+            referencedRelation: "categories";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       profiles: {
         Row: {
           active: boolean;
@@ -70,8 +140,10 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      is_active_user: { Args: Record<PropertyKey, never>; Returns: boolean };
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean };
       keep_alive: { Args: Record<PropertyKey, never>; Returns: string };
+      normalize_text: { Args: { raw: string }; Returns: string };
       set_person_active: {
         Args: { new_active: boolean; person_id: string };
         Returns: undefined;

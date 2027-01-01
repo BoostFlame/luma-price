@@ -4,6 +4,10 @@
 -- the migration again, everyone is a Helper until the first-admin command is
 -- run again.
 --
+-- Run the newer rollbacks first, newest first: 20270101120000 and then
+-- 20261231060000. The catalog's rules and triggers use is_admin() and
+-- set_updated_at().
+--
 -- The Supabase CLI never runs this folder. To use it on production, copy it
 -- into a new migration, merge it and deploy.
 
