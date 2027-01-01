@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   checkFailing,
   checkPassing,
+  databaseTests,
   isTestFile,
   readPlaywright,
   readVitest,
@@ -201,4 +202,24 @@ it("knows which files are tests", () => {
     "src/latest.ts",
   ])
     expect(isTestFile(file), file).toBe(false);
+});
+
+it("counts the database tests that ran and the ones that were skipped", () => {
+  const result = (file: string, status: "passed" | "skipped") => ({
+    ...{ file, name: "x", status, message: "" },
+  });
+  expect(
+    databaseTests({
+      broken: [],
+      results: [
+        result("src/a.db.test.ts", "passed"),
+        result("src/a.db.test.ts", "passed"),
+        result("src/b.db.test.ts", "skipped"),
+        result("src/c.test.ts", "passed"),
+      ],
+    }),
+  ).toEqual([
+    { file: "src/a.db.test.ts", passed: 2, skipped: 0 },
+    { file: "src/b.db.test.ts", passed: 0, skipped: 1 },
+  ]);
 });

@@ -19,7 +19,7 @@ Your prompt gives the workspace (`<workspace>`, a copy of the code on the ticket
 | `threads.json` | Every finding thread on the PR: `thread_id`, `raised_by`, `round`, `severity`, `finding`, place, `replies`, `status` (`open` or `resolved`), `tracked_in` (the ticket that holds it, when it's tracked elsewhere) and `needs_check` (true when the agent that raised it still has to check the developer's answer) |
 | `test-changes.diff` | What changed in the tests after the runner saved its copy of the failing tests |
 | `departures.json` | Where the developer departed from the plan and the reasons they gave for that and for each test change |
-| `checks.json` | Results of the checks the runner ran itself, with the commit they ran on |
+| `checks.json` | Results of the checks the runner ran itself, with the commit they ran on. `database_tests` lists each database test file with how many of its tests passed and were skipped |
 | `findings.json`, `tickets.json` | For the product owner agent: findings to settle, and the other tickets |
 | `pr.json` | For the merge agent: the commit, risk, changed files and what each agent concluded |
 | `scan/` | Security scanner reports |

@@ -78,6 +78,18 @@ export function readVitest(json: string): TestReport {
   return report;
 }
 
+/** Says for each database test file how many tests ran, so nobody has to guess if they were skipped. */
+export function databaseTests({ results }: TestReport) {
+  const files = new Map<string, { passed: number; skipped: number }>();
+  for (const { file, status } of results) {
+    if (!/\.db\.test\.tsx?$/.test(file) || status === "failed") continue;
+    const count = files.get(file) ?? { passed: 0, skipped: 0 };
+    count[status]++;
+    files.set(file, count);
+  }
+  return [...files].map(([file, count]) => ({ file, ...count }));
+}
+
 export function readPlaywright(json: string): TestReport {
   const data = JSON.parse(json) as PlaywrightJson;
   const report: TestReport = {
