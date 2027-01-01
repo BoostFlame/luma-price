@@ -52,7 +52,7 @@
     "prettier-plugin-tailwindcss": "^0.8.1",
     "supabase": "^3.7.0",
     "tailwindcss": "4.3.3",
-    "typescript": "^5",
+    "typescript": "^6",
     "vitest": "^5.1.2"
   },
   "packageManager": "pnpm@10.28.0",
