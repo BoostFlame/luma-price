@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 // numbers or writes a currency symbol.
 const root = path.resolve(__dirname, "../../..");
 const FORMATS_PRICES =
-  /NumberFormat|format\.number\(|formatter\.number\(|\bBs\b|\bUS\$/;
+  /NumberFormat|format\.number\(|formatter\.number\(|\.toFixed\(|\.toLocaleString\(|\bBs\b|\bUS\$/;
 
 const appFiles = () =>
   readdirSync(path.join(root, "src"), { recursive: true, encoding: "utf8" })
