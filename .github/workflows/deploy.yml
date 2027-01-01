@@ -35,7 +35,7 @@ concurrency:
 env:
   NEXT_TELEMETRY_DISABLED: 1
   # The exact Supabase CLI version in pnpm-lock.yaml (the scan job checks they match).
-  SUPABASE_CLI_VERSION: 3.7.0
+  SUPABASE_CLI_VERSION: 3.8.0
   # Exact version, never latest or a range. Update by hand.
   VERCEL_CLI_VERSION: 69.6.0
   GITLEAKS_VERSION: 8.30.1

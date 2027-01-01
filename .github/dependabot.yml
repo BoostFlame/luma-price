@@ -16,6 +16,11 @@ updates:
       # One PR a month for all minor and patch updates; majors come one by one.
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # Node's type definitions must match the Node version the app runs on (22).
+      # Remove this when the app moves to a newer Node.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
