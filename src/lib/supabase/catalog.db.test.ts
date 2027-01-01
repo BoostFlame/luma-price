@@ -653,6 +653,9 @@ describe.skipIf(!runDbTests)("products and categories", () => {
       const output = psql(`
         begin;
         set local lock_timeout = '10s';
+        -- The store settings' policies depend on is_active_user(), so its
+        -- rollback runs first.
+        ${readSql("rollbacks/20270101130000_store_settings.sql")}
         ${readSql(`rollbacks/${MIGRATION}`)}
         select 'removed', ${found};
         ${readSql(`migrations/${MIGRATION}`)}

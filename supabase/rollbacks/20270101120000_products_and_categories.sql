@@ -4,6 +4,9 @@
 -- first (docs/operations/backups.md). Roll back any later app version that
 -- reads them before running this.
 --
+-- Run the 20270101130000 rollback first: the store settings' access rules use
+-- is_active_user().
+--
 -- The Supabase CLI never runs this folder. To use it on production, copy it
 -- into a new migration, merge it and deploy.
 
