@@ -90,6 +90,31 @@ describe("when master moves", () => {
     expect(w.gh().merges).toEqual([{ number: 101, sha: head }]);
   });
 
+  it("QA tries again what it couldn't test before", async () => {
+    goodTicket(w, HUMAN);
+    w.round(1, "qa", {
+      answer: {
+        verdict: "bugs",
+        results: [
+          {
+            criterion: "AC-1",
+            status: "not_tested",
+            note: "No way to ask the database",
+            screenshot: null,
+          },
+        ],
+      },
+    });
+    await w.run();
+    expect(ticket().note).toContain("No way to ask the database");
+    master();
+    approve();
+    await w.run();
+    expect(w.callsOf("qa")[1]?.prompt).toContain("Never repeat `not_tested`");
+    expect(ticket().note).not.toContain("No way to ask the database");
+    expect(step()).toBe("merge_approval");
+  });
+
   it("after the approval, it asks again even when the old reason is gone", async () => {
     goodTicket(w);
     w.round(1, "merge", {
