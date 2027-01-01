@@ -135,6 +135,22 @@ export type Database = {
         };
         Relationships: [];
       };
+      store_settings: {
+        Row: {
+          currency: string;
+          id: boolean;
+        };
+        ComputedFields: never;
+        Insert: {
+          currency?: string;
+          id?: boolean;
+        };
+        Update: {
+          currency?: string;
+          id?: boolean;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       [_ in never]: never;
