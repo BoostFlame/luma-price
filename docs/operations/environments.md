@@ -119,6 +119,26 @@ For the Users page, first apply its database change to SpeedSix-Dev (`supabase/m
 - After that sign-in, their name shows on the Users page.
 - No email arrives when they are added.
 
+### Sample products in SpeedSix-Dev
+
+PR previews use SpeedSix-Dev and need products to show. Loading them is done by hand. They are real products with sample prices, not the store's prices. **Never do this in SpeedSix-Prod.**
+
+1. On your computer, open the project folder on an up-to-date `master`, after the change that added the sample products is merged.
+2. In Supabase, open SpeedSix-Dev and check that the project name at the top says **SpeedSix-Dev**.
+3. Apply the database change once: open SQL Editor, paste everything in `supabase/migrations/20270101120000_products_and_categories.sql` and press Run. The earlier files in `supabase/migrations/` must already be there. If it says something "already exists", the change was applied before: go on.
+4. Copy the samples. On a Mac, run `node scripts/sample-data.mjs | pbcopy`. On another computer, run `node scripts/sample-data.mjs` and copy everything it prints.
+5. In a new SQL Editor query, paste. Check that accents read well (for example "Azúcar extrafina Guabirá 1 kg"), check the project name again and press Run.
+6. In Table Editor, check that `products` has the 25 samples and `categories` the 6 sample names.
+
+Running it again adds nothing and changes no other data, except that a sample product someone deleted, or a sample category someone deleted or renamed, comes back.
+
+Never paste `supabase/seed.sql` itself: it also holds three accounts with a public password.
+
+**To take the samples out** (also after loading them into the wrong project):
+
+1. In the SQL Editor, run `delete from public.products where id::text like 'aaaaaaaa-0000-4000-8000-%';`
+2. In Table Editor, delete the sample categories. The database refuses to delete one that a product still uses. A category the store itself uses must stay, even if it has a sample name.
+
 ### Only if password resets are used again
 
 Nothing in the app links to them. They need your own email sending service (SMTP, because Supabase's built-in sender is only for testing), the "Reset password" email template (subject `Crea tu contraseña nueva / Create your new password`, body from `supabase/templates/recovery.html`) and a minimum password length of 8 with no extra character rules.
