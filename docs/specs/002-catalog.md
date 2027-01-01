@@ -3,11 +3,12 @@
 Status: Approved
 Changed 2026-12-31 (the project owner): every product needs a category; a category that products still use can't be deleted; the currencies are Bs and US$, in the Bolivian format in both languages.
 Changed 2026-12-31 (the project owner): Search is built right after Catalog, before Price edits; the category chips are described in AC-3.3 to AC-3.3d.
+Changed 2026-12-31 (the project owner): the sample products are real products sold in Bolivia, and SpeedSix-Dev gets them too; production never does (AC-1.8).
 Brief section: MVP scope 1 (Product catalog) and 3 (currency display); Decisions (Currency, Price tiers, Categories)
 Risk: high (adds the products, categories and store settings tables with RLS, and stores money)
 
 ## Problem
-Prices live on paper and in one person's head, so a Helper doesn't know what to charge when that person is away. The app can sign people in, but it has nowhere to keep products, and its home page is still a placeholder. This epic stores the catalog and lets anyone signed in browse it and open a product to see its box and unit prices. Search comes right after this epic, then adding and editing products (Price edits), then bulk import. A brand filter is left out on purpose: two filters crowd a phone, and search will find brands. Until then the local and preview databases get realistic sample products, so every screen can be built and tested.
+Prices live on paper and in one person's head, so a Helper doesn't know what to charge when that person is away. The app can sign people in, but it has nowhere to keep products, and its home page is still a placeholder. This epic stores the catalog and lets anyone signed in browse it and open a product to see its box and unit prices. Search comes right after this epic, then adding and editing products (Price edits), then bulk import. A brand filter is left out on purpose: two filters crowd a phone, and search will find brands. Until then the local, CI and SpeedSix-Dev databases get sample products, so every screen can be built and tested, also from a PR's preview link. Production never gets them.
 
 ## User stories
 - **US-1** As a developer, I want products, categories and the store's settings stored in the database with access rules, so that later tickets can read and write the catalog safely.
@@ -26,7 +27,7 @@ Prices live on paper and in one person's head, so a Helper doesn't know what to 
 - **AC-1.5** Given the categories table, then each category has a name, and two categories can't have the same name ignoring capitals and accents ("Bebidas" and "bebidas" clash).
 - **AC-1.6** Given a signed-in, active Admin or Helper, when they read products, categories or the store settings, then they get them. Given someone signed out or deactivated, then they get nothing.
 - **AC-1.7** Given a Helper, when they try to insert, change or delete a product, a category or the store settings, directly against the database or through the app's server, then it is refused.
-- **AC-1.8** Given the local database or CI, when it is reset, then it holds about 25 realistic sample products across at least 5 categories, covering every case in the design system's sample content (box and unit, unit only, box only, long name, accents, no brand). Hosted projects never get this sample data.
+- **AC-1.8** Given the local database or CI, when it is reset, then it holds about 25 sample products across at least 5 categories, covering every case in the design system's sample content (box and unit, unit only, box only, long name, accents, no brand). They are real products sold in Bolivia, with real names, brands and sizes; their prices are only samples. The same products, without the sample accounts, can be loaded into SpeedSix-Dev by hand, so PR previews show them. Production never gets sample data, and a test fails if Deploy would load it.
 
 ### US-2 Price format
 - **AC-2.1** Given the store currency is bolivianos, when any price is shown, then it reads like `Bs 9,50`: the symbol, a space, a comma before the centavos, a dot for thousands (`Bs 1.250,00`), always two decimals.
