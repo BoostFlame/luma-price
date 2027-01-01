@@ -372,7 +372,7 @@ export class ReviewSteps extends AgentSteps {
     if (looked.qa && (await this.c.repo.onlyMasterAdded(looked.qa, head))) {
       files["last-results.json"] = json(ticket.data.qaResults ?? []);
       news.push(
-        "Your last results are in last-results.json. Test again what the merge can affect. For any other criterion, repeat the last result and say in the note that it wasn't tested again.",
+        "Your last results are in last-results.json. Test again what the merge can affect. For any other criterion that has a result, repeat it and say in the note that it wasn't tested again. Never repeat `not_tested`: try those criteria now with the tools you have today, because they may be new.",
       );
     }
     const result = await this.look<ReviewAnswer>(

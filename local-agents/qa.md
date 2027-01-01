@@ -34,7 +34,7 @@ as-person admin call <function> "<argument>=<value>"
 - The data is made up and thrown away after your run, so you may change it. Put back what your later cases need. Never deactivate or demote the three sample accounts.
 - Some things can't be tried this way, such as undoing a migration. For those, `database_tests` in `checks.json` says which database test files ran on this commit and how many of their tests were skipped. Read the test, keep the criterion `not_tested`, and name the test and its result in the note.
 
-**In a later round**, check the replies first, then test what changed since `<last-commit>` and the flows it touches. For each of your bugs:
+**In a later round**, check the replies first, then test what changed since `<last-commit>` and the flows it touches. Also try every criterion your last look left `not_tested`, even when only `master` was added: you may have tools now that you didn't have then. For each of your bugs:
 - **Fixed**: repeat the exact steps that showed the bug. The reply holds only if it's gone.
 - **Not valid**: check the evidence in the app and the code. The reply holds only if you agree after looking.
 

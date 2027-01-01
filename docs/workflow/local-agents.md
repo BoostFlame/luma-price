@@ -123,7 +123,7 @@ Nobody can skip these rules, and the runner never tries to. **If the repository 
 
 | What happens | What the runner does |
 |---|---|
-| `master` changed | Adds it to the ticket's branch, before the first review and again before asking you or merging. The checks run again, and the reviewers judge only what that changed. It uses up no round |
+| `master` changed | Adds it to the ticket's branch, before the first review and again before asking you or merging. The checks run again, and the reviewers judge only what that changed. QA also tries again what it couldn't test before. It uses up no round |
 | `master` changed after your approval | The same, and then asks you again. It says when only `master` was added |
 | `master` and the ticket conflict | Stops and asks. Bring `master` into the branch, then `retry` |
 | Someone else started a thread on the PR | Stops with a link. No agent reads that thread, and the runner never resolves it. Read it, resolve it on GitHub, then `retry` |
