@@ -39,10 +39,12 @@ The [Deploy workflow](deploy.md) runs gitleaks over the whole repo history and `
 
 [Dependabot](https://docs.github.com/en/code-security/dependabot) is free on private repos and set up in `.github/dependabot.yml`:
 
-- **Monthly update PRs**: one PR for all small package updates, one per big (major) update, and one for GitHub Actions versions.
+- **Monthly update PRs**: one PR for all small package updates, one per big (major) update, and one for GitHub Actions versions. Big updates of `@types/node` are skipped on purpose: it must match the Node version the app runs on (22).
 - **Security updates**: when a package the app uses gets a known vulnerability, Dependabot opens a PR to fix it straight away. This needs two settings turned on once (below).
 
 Dependabot PRs don't go through the board agents (their branches aren't ticket branches). CI runs on them; read the PR, check CI is green, and merge it yourself. Updates to GitHub Actions change CI, so look at them with the same care as any CI change.
+
+If a Dependabot PR updates `supabase`, also change `SUPABASE_CLI_VERSION` in `.github/workflows/deploy.yml` and `.github/workflows/backup.yml` to the same version, in the same PR. CI doesn't check this, but Deploy stops when they differ.
 
 ## One-time setup (project owner)
 
