@@ -173,7 +173,7 @@ jobs:
           persist-credentials: false
       # Only the pinned Supabase CLI: no app packages run in the job that holds the
       # database password.
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@v3
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
       - name: List pending database changes
