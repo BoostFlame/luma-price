@@ -99,7 +99,7 @@ This follows Supabase's documented steps for restoring a dump. You need `psql` (
    The `delete` removes profiles whose login account didn't come across; it does nothing when there are none. Then create an Admin again with [the first-admin command](first-admin.md), and add the others on the Users page.
 4. Open the app against that database and check that products and prices are there.
 
-Restoring into a database that already has the same tables fails (the tables already exist). For a fresh local test, run `pnpm db:stop --no-backup` and then `pnpm db:start`, which starts with only the migrations and seed data. To load only the rows into a local database that already has the structure, use `--file data.sql` alone (with the `SET session_replication_role = replica` line), after removing the seed rows.
+Restoring into a database that already has the same tables fails (the tables already exist). For a fresh local test, run `pnpm db:stop --no-backup` and then `pnpm db:start`, which starts with only the migrations and seed data. To load only the rows into a local database that already has the structure, use `--file data.sql` alone (with the `SET session_replication_role = replica` line), after removing the seed rows. Also remove the store settings row that the database change creates by itself: run `delete from public.store_settings;` first, on the local database only.
 
 ## What a red run means
 
