@@ -129,6 +129,8 @@ export type TicketData = {
   adding?: { head: string; commit: string; master: string };
   /** Master was added before the reviewers looked, so the round doesn't go up. */
   sameRound?: boolean;
+  /** The database tests in the last full check: how many ran in each file, and how many were skipped. */
+  databaseTests?: { file: string; passed: number; skipped: number }[];
   /** What QA found last, for a look at only what master changed. */
   qaResults?: unknown;
   /** A change the project owner asked for on the PR. */

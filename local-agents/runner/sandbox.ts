@@ -266,7 +266,12 @@ export class DockerSandbox implements Sandbox {
   }
 
   /** How an agent's container starts. The isolation test uses the same one. */
-  agentBox(dir: string, volumes: string[], part = "agent"): string[] {
+  agentBox(
+    dir: string,
+    volumes: string[],
+    part = "agent",
+    settings: string[] = [],
+  ): string[] {
     return [
       ...limits(nameOf(part, "agent"), NET.inside),
       "-i",
@@ -293,6 +298,7 @@ export class DockerSandbox implements Sandbox {
         "-e",
         "SUPABASE_SERVICE_ROLE_KEY=not-a-real-service-key",
       ],
+      ...settings,
       this.image,
     ];
   }
@@ -305,7 +311,7 @@ export class DockerSandbox implements Sandbox {
         // The designer runs none of the project's code.
         packages: (writes && job.kind !== "designer") || job.app,
       });
-      if (job.app) await this.startApp(job, volumes);
+      const key = job.app ? await this.startApp(job, volumes) : null;
       // Agents that only read can't change a file, not even by mistake.
       const mounted = writes
         ? volumes
@@ -313,7 +319,13 @@ export class DockerSandbox implements Sandbox {
       const result = await exec(
         "docker",
         [
-          ...this.agentBox(job.dir, mounted, job.kind),
+          ...this.agentBox(
+            job.dir,
+            mounted,
+            job.kind,
+            // Only the public key, which every page of the app carries too. Never the service key.
+            key ? ["-e", `LUMA_TEST_PUBLIC_KEY=${key}`] : [],
+          ),
           ...(job.app
             ? [
                 "/opt/luma/with-local.sh",
@@ -354,11 +366,17 @@ export class DockerSandbox implements Sandbox {
     return ["/opt/luma/with-local.sh", this.database.doors, ...command];
   }
 
-  /** Builds the app and runs it next to the test database. The agent's container reaches the app, the login and the inbox, but not the database itself. */
-  private async startApp(job: AgentJob, volumes: string[]): Promise<void> {
-    const env = Object.entries(
-      await this.database.start(this.repo, job.start, NET.checks),
-    ).flatMap(([name, value]) => ["-e", `${name}=${value}`]);
+  /** Builds the app and runs it next to the test database. The agent's container reaches the app, the login with its data service, and the inbox, but not the database itself. Returns the public key. */
+  private async startApp(job: AgentJob, volumes: string[]): Promise<string> {
+    const settings = await this.database.start(
+      this.repo,
+      job.start,
+      NET.checks,
+    );
+    const env = Object.entries(settings).flatMap(([name, value]) => [
+      "-e",
+      `${name}=${value}`,
+    ]);
     await must(
       "docker",
       [
@@ -384,7 +402,7 @@ export class DockerSandbox implements Sandbox {
       'fetch("http://localhost:3000").then(() => process.exit(0), () => process.exit(1))';
     for (let i = 0; i < 60; i++) {
       if ((await exec("docker", ["exec", APP, "node", "-e", ask])).code === 0)
-        return;
+        return settings.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
       await new Promise((resolve) => setTimeout(resolve, 1000));
     }
     throw new ToolError("The built app didn't start for QA");

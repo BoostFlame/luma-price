@@ -189,6 +189,7 @@ export class ReviewSteps extends AgentSteps {
           name,
           passed: ticket.data.checked === head,
         })),
+        database_tests: ticket.data.databaseTests ?? [],
       }),
     };
   }

@@ -8,6 +8,7 @@ import {
   checkPassing,
   isTestFile,
   type WrittenTest,
+  databaseTests,
 } from "./planned-tests.ts";
 import {
   clean,
@@ -430,7 +431,12 @@ export class Steps extends DesignSteps {
         sameRound: undefined,
       });
     }
-    store.move(ticket, "publish", { data: { checked: ticket.data.head } });
+    store.move(ticket, "publish", {
+      data: {
+        checked: ticket.data.head,
+        databaseTests: databaseTests(this.report(results)),
+      },
+    });
     log.say(ticket.issue, "all five checks passed");
   }
 

@@ -83,7 +83,8 @@ export function claudeArgs(kind: AgentKind, schema: string): string[] {
   const allowed = [
     ...READ_TOOLS,
     ...(kind === "designer" ? DESIGN_TOOLS : writes ? CODE_TOOLS : []),
-    ...(kind === "qa" ? ["Bash(ls:*)"] : []),
+    // Asks the test database as a sample account: container/as-person.mjs.
+    ...(kind === "qa" ? ["Bash(ls:*)", "Bash(as-person:*)"] : []),
     ...(browser ? ["mcp__playwright"] : []),
   ];
   return [
