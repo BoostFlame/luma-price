@@ -123,7 +123,7 @@ Nobody can skip these rules, and the runner never tries to. **If the repository 
 
 | What happens | What the runner does |
 |---|---|
-| `master` changed | Adds it to the ticket's branch, before the first review and again before asking you or merging. The checks run again, and the reviewers judge only what that changed. It uses up no round |
+| `master` changed | Adds it to the ticket's branch, before the first review and again before asking you or merging. The checks run again, and the reviewers judge only what that changed. QA also tries again what it couldn't test before. It uses up no round |
 | `master` changed after your approval | The same, and then asks you again. It says when only `master` was added |
 | `master` and the ticket conflict | Stops and asks. Bring `master` into the branch, then `retry` |
 | Someone else started a thread on the PR | Stops with a link. No agent reads that thread, and the runner never resolves it. Read it, resolve it on GitHub, then `retry` |
@@ -321,6 +321,19 @@ Anyone can read this repository and comment on it. So:
 - **Secrets are looked for before every push**, because what is pushed stays public.
 - **A security problem in code already on `master` isn't described on GitHub.** The PR only says that a private finding exists. Read it with `status`, then mark it with `seen`. Until then, that PR waits for approval. Problems in a PR's own new code are discussed on the PR.
 
+## How QA tests who can do what
+
+QA signs in to the app with the three sample accounts from `supabase/seed.sql`: an Admin, a Helper (can only look) and a deactivated person (no access). It uses email and password, because Google sign-in doesn't work in its closed container.
+
+Some rules live in the database and have no screen yet. For those, QA has one small command, `as-person`. It signs in as one of the three accounts, or as nobody, and asks the database to read, add, change or delete something. The database answers as it would answer the app, so QA sees whether its access rules really hold.
+
+- **It only knows the runner's own test database**, at a fixed address inside the container. It can't reach the project owner's local database, SpeedSix-Dev or SpeedSix-Prod.
+- **It has only the public key**, which every page of the app also carries. It never gets the service key, which skips the access rules.
+- **The sample accounts exist only in local and test databases.** Their password is public, so never add them to SpeedSix-Dev or SpeedSix-Prod.
+- What QA changes is thrown away with the test database after each run.
+
+The runner also tells the reviewers which database tests ran on the commit, and how many were skipped.
+
 ## How the agents are locked in
 
 Each agent runs in a Docker container: a small closed computer inside the Mac, made new for every run.
@@ -330,7 +343,7 @@ Each agent runs in a Docker container: a small closed computer inside the Mac, m
 - It has no internet. One small program, the gateway, passes on only questions to Claude and package downloads. The gateway adds the sign-in token on the way out, so **the agent never has the token**.
 - Its work comes back as plain git data. What an agent wrote never runs on the Mac itself: the runner's checks run in a container too.
 - **It can't reach the dashboard**, so an agent can't approve its own work. That includes the address for the phone. Neither can the checks, the scanners or the app that QA tests.
-- Agents that only read (all but the designer and the developer) can't change a file. The designer has a browser for its own prototype, and can't run the project's code. QA gets the built app at `localhost:3000` with sample data, a browser and the emails the app sends, but not the database.
+- Agents that only read (all but the designer and the developer) can't change a file. The designer has a browser for its own prototype, and can't run the project's code. QA gets the built app at `localhost:3000` with sample data, a browser and the emails the app sends. It can't open the database itself, but it can [ask it something as a sample account](#how-qa-tests-who-can-do-what).
 - **No real email is sent.** During the checks and QA, the app's emails land in a small inbox in its own container. It has no internet and can't reach the Mac, not even when it is asked to open a link in an email.
 - **A ticket can change only plain login settings of its own test database**, such as the shortest password or how often someone can sign in, and the text of the app's emails. They come from the ticket's `supabase/config.jsonc` and `supabase/templates/`. Everything else in that file is ignored: addresses, keys, mail servers, other services and anything that reads the Mac. The list is in `local-agents/runner/login-settings.ts`. When a check fails, its log names what was ignored.
 - **An agent can't delete files freely.** It puts temporary ones, such as a test that only takes screenshots, in a folder called `zz-tmp` (`e2e/zz-tmp/` or `src/app/designs/zz-tmp/`). Git ignores it, so nothing there reaches a commit or the PR, and it disappears with the container. An uncommitted file anywhere else still sends the step back.
@@ -351,7 +364,7 @@ The code is in `local-agents/runner/`: plain TypeScript that Node 22 runs direct
 node local-agents/runner/dashboard/sample.ts
 ```
 
-`pnpm test` covers it with a stand-in Claude and GitHub, so it costs nothing. The tests with real containers need Docker and run only with `LUMA_DOCKER_TESTS=1`, and not in CI. They use containers of their own, so they can run while the runner is on. Run them one after the other: two of them share ports.
+`pnpm test` covers it with a stand-in Claude and GitHub, so it costs nothing. The tests with real containers need Docker and run only with `LUMA_DOCKER_TESTS=1`, and not in CI. They use containers of their own, so they can run while the runner is on. Run them one after the other: three of them share ports.
 
 ```bash
 LUMA_DOCKER_TESTS=1 pnpm test local-agents/runner/isolation.test.ts
@@ -359,6 +372,10 @@ LUMA_DOCKER_TESTS=1 pnpm test local-agents/runner/isolation.test.ts
 
 ```bash
 LUMA_DOCKER_TESTS=1 pnpm test local-agents/runner/database.docker.test.ts
+```
+
+```bash
+LUMA_DOCKER_TESTS=1 pnpm test local-agents/runner/as-person.docker.test.ts
 ```
 
 ```bash
