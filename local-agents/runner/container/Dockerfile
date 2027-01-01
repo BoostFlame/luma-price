@@ -20,7 +20,9 @@ RUN apt-get update \
 
 COPY gateway.mjs load.sh export.sh audit.sh with-local.sh browser.json browser-files.json /opt/luma/
 COPY docker-psql.sh /opt/luma/db-only/docker
-RUN chmod 755 /opt/luma/*.sh /opt/luma/db-only/docker \
+COPY as-person.mjs /opt/luma/as-person.mjs
+RUN chmod 755 /opt/luma/*.sh /opt/luma/db-only/docker /opt/luma/as-person.mjs \
+  && ln -s /opt/luma/as-person.mjs /usr/local/bin/as-person \
   && mkdir -p /workspace /store /output && chown node:node /workspace /store /output
 
 ENV DISABLE_UPDATES=1 \
