@@ -72,6 +72,97 @@ describe("messages", () => {
     });
   });
 
+  it("has the product list texts in both languages", () => {
+    expect((es as unknown as Tree).Catalog).toMatchObject({
+      title: "Productos",
+      categories: "Categorías",
+      all: "Todas",
+      product: "Producto",
+      brand: "Marca",
+      box: "Caja",
+      boxOf: "Caja × {units}",
+      unit: "Unidad",
+      category: "Categoría",
+      updated: "Actualizado",
+      updatedOn: "Actualizado: {date}",
+      columns: "Columnas",
+      details: "Qué mostrar",
+      changed: "con cambios",
+      columnsHint: "Solo cambia lo que ves en este dispositivo.",
+      always: "Siempre visible",
+      boxPrice: "Precio por caja",
+      unitPrice: "Precio por unidad",
+      keepOne: "Tiene que quedar al menos un precio",
+      onlyBox: "Solo por caja",
+      onlyUnit: "Solo por unidad",
+      reset: "Restablecer",
+      done: "Listo",
+      noneTitle: "Todavía no hay productos",
+      noneAdmin: "Pronto podrás agregarlos desde aquí.",
+      noneHelper: "Pide a un administrador que los agregue.",
+      emptyTitle: "Esta categoría todavía no tiene productos",
+      empty: "Elige otra categoría o vuelve a ver todos los productos.",
+      both: "Prueba con otra marca u otra categoría, o quita los filtros.",
+      clear: "Quitar filtros",
+      findBrand: "Buscar marca",
+      noBrands: "Esta categoría no tiene marcas",
+    });
+    expect((en as unknown as Tree).Catalog).toMatchObject({
+      title: "Products",
+      categories: "Categories",
+      all: "All",
+      product: "Product",
+      brand: "Brand",
+      box: "Box",
+      boxOf: "Box × {units}",
+      unit: "Unit",
+      category: "Category",
+      updated: "Updated",
+      updatedOn: "Updated: {date}",
+      columns: "Columns",
+      details: "What to show",
+      changed: "changed",
+      columnsHint: "This only changes what you see on this device.",
+      always: "Always visible",
+      boxPrice: "Box price",
+      unitPrice: "Unit price",
+      keepOne: "At least one price has to stay",
+      onlyBox: "Box only",
+      onlyUnit: "Unit only",
+      reset: "Reset",
+      done: "Done",
+      noneTitle: "There are no products yet",
+      noneAdmin: "You'll be able to add them here soon.",
+      noneHelper: "Ask an admin to add them.",
+      emptyTitle: "This category has no products yet",
+      empty: "Pick another category or go back to every product.",
+      both: "Try another brand or category, or clear the filters.",
+      clear: "Clear filters",
+      findBrand: "Find a brand",
+      noBrands: "This category has no brands",
+    });
+    // These carry values, so only their presence is checked here.
+    for (const messages of [es, en] as unknown as Tree[]) {
+      for (const key of [
+        "count",
+        "bothTitle",
+        "clearBrand",
+        "brandsIn",
+        "noBrand",
+      ]) {
+        expect(messages.Catalog, key).toHaveProperty(key);
+      }
+    }
+    expect((es as unknown as Tree).Product).toMatchObject({
+      soon: "Pronto verás aquí todos los detalles de este producto.",
+      back: "Volver",
+    });
+    expect((en as unknown as Tree).Product).toMatchObject({
+      soon: "You'll see all of this product's details here soon.",
+      back: "Back",
+    });
+  });
+
   it("has no empty strings", () => {
     for (const messages of [es, en] as Tree[]) {
       const flat = keysOf(messages);

@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import {
   expectNoSidewaysScroll,
+  expectTitle,
   openAccountMenu,
   visit,
 } from "./support/accounts";
@@ -23,9 +24,7 @@ test("home page is in Spanish by default", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveURL(/\/$/);
   await expect(page.locator("html")).toHaveAttribute("lang", "es");
-  await expect(
-    page.getByText("Encuentra el precio de cualquier producto en segundos."),
-  ).toBeVisible();
+  await expectTitle(page, "Productos");
 });
 
 // AC-2.1/2.5: CI runs these with Supabase env variables set (local Supabase).
@@ -54,8 +53,8 @@ test("user can switch to English and back", async ({ page }) => {
   // Only inside <main>: Next.js can repeat the page's heading in its hidden
   // announcer. Not by role: the open menu hides the page from role queries.
   await expect(
-    page.locator("main").getByText("Find any product's price in seconds."),
-  ).toBeVisible();
+    page.locator("main h1").getByText("Products", { exact: true }),
+  ).toBeAttached();
 
   // The menu stays open after the language changes.
   await page.getByRole("dialog").getByText("Español", { exact: true }).click();
