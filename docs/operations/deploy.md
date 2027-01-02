@@ -72,7 +72,7 @@ Repository secrets can be read by any workflow file on any branch. They stay saf
 
 ## Previews
 
-Every PR still gets a Vercel preview link (`vercel.json` turns off Vercel's own deploys for `master` only). Previews use the dev Supabase project, never run this workflow and never apply migrations.
+Every PR still gets a Vercel preview link (`vercel.json` turns off Vercel's own deploys for `master` only). Previews use the dev Supabase project, never run this workflow and never apply migrations. The dev project gets its migrations after each merge, from a separate workflow (see [The dev database](dev-database.md)).
 
 ## Rollback
 

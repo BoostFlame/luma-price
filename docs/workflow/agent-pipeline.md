@@ -123,8 +123,9 @@ Agents only read, write code or report. They never move cards, post the verdict 
 | `agent-qa.yml` | Started by Security when clean | `qa.md` | `verdict`, `results`, `bugs`, `summary` | Pass: checks that no review thread is open (if one is, it doesn't merge or announce the PR, and restarts `agent-dev.yml` with `reason=review`), that Security passed this exact commit and that the 5 CI checks did, then squash-merges with `AGENT_PUSH_TOKEN` so GitHub closes the ticket, and closes it itself if it's still open (or Needs Human if high risk). Bugs: restarts `agent-dev.yml` with `reason=qa`. Bugs outside the ticket (`in_scope: false`) go to `agent-requirements.yml` |
 | `agent-requirements.yml` | Started by Review, Security or QA when they have follow-ups | `requirements.md` (follow-up mode of the requirements analyst) | `tickets` (each `create`, `duplicate` or `skip`), `summary` | Creates each new ticket with labels `follow-up`, its type, `risk:`, its spec and `needs-human-review` if high risk, puts it in Backlog, and comments on the source ticket with what it did. Never adds `agent:go` |
 | `deploy.yml` (name `Deploy`) | The project owner runs it by hand on `master` (Actions > Deploy > Run workflow); it stops for anyone else | none | none | Checks CI passed on that commit; runs `pnpm audit` and gitleaks; lists, then applies, the database changes to production; then publishes on Vercel. Secrets are repository secrets. See [Deploys](../operations/deploy.md) |
+| `dev-database.yml` (name `Dev database`) | Every merge to `master`, or by hand on `master` | none | none | Applies new database changes to SpeedSix-Dev and loads the sample products. Never touches production. See [The dev database](../operations/dev-database.md) |
 
-Agents never start or change `deploy.yml`.
+Agents never start or change `deploy.yml` or `dev-database.yml`.
 
 **Dependabot** (`.github/dependabot.yml`) is GitHub's free update bot, not a board agent. Once a month it opens PRs that update packages and GitHub Actions, and with Dependabot alerts turned on it opens a PR as soon as a package has a known vulnerability. Its branches don't start with a ticket type, so the board agents skip them: CI runs, and the project owner merges. See [Security checks](../operations/security.md).
 
@@ -265,7 +266,7 @@ GitHub's runners give every job full admin rights (`sudo`) on its machine. An ag
 | Dev `publish`, Design `publish` | Writes issues and PRs. Design's can only read code. Dev's also starts workflows, writes commit statuses and can write code, because GitHub lets a token resolve review threads only with that permission | One step only | Yes, through `agent-push.sh` | No: master's scripts only |
 | Review, Security, QA agent jobs | Read-only | No | No | Yes (the agent; QA also builds and runs the PR) |
 | Review, Security, QA `act` jobs | Writes issues, PRs and statuses; QA can merge | QA's merge step only | Only QA's squash merge | No |
-| Deploy, Backup | Read-only | No (Deploy holds the Vercel and database secrets) | No | No (Deploy's scan runs with no secrets) |
+| Deploy, Backup, Dev database | Read-only | No (Deploy holds the Vercel and database secrets) | No | No (Deploy's scan runs with no secrets) |
 
 How Dev and Design hand over their work:
 
@@ -349,7 +350,7 @@ Good to know:
 
 - Runs already going keep running. To stop one now, open it in the **Actions** tab and click **Cancel workflow**.
 - While paused, events are skipped, not queued: a label added, a comment written or a CI run finished in that time starts nothing, now or later. After resuming, restart what you need: add `agent:go` to the ticket again, re-run the skipped run from the Actions tab, or start the workflow by hand (**Run workflow**).
-- CI, Deploy and Backup don't read the variable and keep working, so PR checks, deploys and the nightly backup go on as usual.
+- CI, Deploy, Backup and Dev database don't read the variable and keep working, so PR checks, deploys and the nightly backup go on as usual.
 - `.github/scripts/check-pause.test.sh` fails if a job in one of the seven workflows is missing the check. CI runs it on every pull request with the other script tests, and the log names the workflow file and the job: add `vars.AGENTS_PAUSED != 'true'` to that job's `if:`.
 
 ## Agent commands

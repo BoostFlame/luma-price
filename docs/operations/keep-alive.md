@@ -16,12 +16,12 @@ Each run reads from SpeedSix-Dev and then from SpeedSix-Prod. If one fails, the 
 
 It calls `keep_alive()`, a tiny function inside the database that only answers "ok". It reads no table, so it returns no store data. A run counts a read as good only when "ok" comes back. It uses each project's publishable key, so it can do no more than a visitor who isn't signed in.
 
-The function comes from `supabase/migrations/20261231050000_keep_alive.sql`. [Deploy](deploy.md) adds it to SpeedSix-Prod. Nothing adds it to SpeedSix-Dev automatically, so see step 2 of the setup.
+The function comes from `supabase/migrations/20261231050000_keep_alive.sql`. [Deploy](deploy.md) adds it to SpeedSix-Prod. The [Dev database](dev-database.md) workflow adds it to SpeedSix-Dev.
 
 ## One-time setup (project owner)
 
 1. On GitHub, open **Settings** > **Secrets and variables** > **Actions** > **New repository secret**, and add the four secrets below.
-2. In Supabase, open SpeedSix-Dev > **SQL Editor**, paste everything in `supabase/migrations/20261231050000_keep_alive.sql` and choose **Run**. Running it twice does no harm.
+2. Set up the [Dev database](dev-database.md) workflow, which adds the function to SpeedSix-Dev.
 3. Start [Deploy](deploy.md), which adds the function to SpeedSix-Prod.
 
 | Secret | What to paste | Where to copy it from in Supabase |
