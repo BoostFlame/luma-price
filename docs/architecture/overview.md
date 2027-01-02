@@ -4,7 +4,7 @@ LumaPrice is one Next.js app that serves the pages and runs the server logic. Th
 
 ## Today: the scaffold
 
-Everyone signs in with Google, using an account an Admin added. Email and password is a backup that is off unless the project owner turns it on in Supabase. After signing in the app shows a home page in Spanish (at `/`) or English (at `/en`), inside a shared frame with an account menu (language, light or dark theme, sign out). Admins also get links to [Users](../pages/users.md), where they add people and set roles, and Settings, which is a placeholder. The database knows who is an Admin and who is a Helper. It also has tables for [products and categories](#catalog) and for the [store's currency](#store-settings), but no screen shows them yet.
+Everyone signs in with Google, using an account an Admin added. Email and password is a backup that is off unless the project owner turns it on in Supabase. After signing in the app shows the [price list](../pages/home.md) in Spanish (at `/`) or English (at `/en`), inside a shared frame with an account menu (language, light or dark theme, sign out). Admins also get links to [Users](../pages/users.md), where they add people and set roles, and Settings, which is a placeholder. The database knows who is an Admin and who is a Helper. It also has tables for [products and categories](#catalog) and for the [store's currency](#store-settings), which the price list shows.
 
 | Piece | What it does | Where |
 |---|---|---|
@@ -25,14 +25,14 @@ src/
   app/[locale]/     pages; [locale] is "es" or "en"
     layout.tsx      page shell: sets the language, title and translations
     page.tsx        home page (each page is described in docs/pages/)
-    (app)/          the other signed-in pages: users, settings, admins-only.
-                    The folder name is not part of the address.
+    (app)/          the other signed-in pages: products, users, settings,
+                    admins-only. The folder name is not part of the address.
     sign-in/        sign-in page
     reset-password/ ask for a link, new password, saved
   components/       shared UI pieces (ui/ holds shadcn/ui components,
                     auth/ the sign-in and reset forms, shell/ the header,
                     navigation and account menu of signed-in pages,
-                    users/ the Users page)
+                    users/ the Users page, catalog/ the price list)
   i18n/             language setup: supported languages, how messages load, links
   lib/              small helpers
     env.ts          reads and checks the Supabase settings
@@ -41,6 +41,8 @@ src/
     theme.ts        the Light, Dark or System choice kept on the device
     search-text.ts  lowercases and strips accents, the same way the database does
     money/          the one way to write a price, used by every screen
+    catalog/        reading the catalog, sorting and filtering it, and what
+                    the list remembers
     auth/           who may open which page, form rules, sign-in and sign-out
                     actions, and account.ts (who is signed in)
     users/          the Users page's list, form rules and actions

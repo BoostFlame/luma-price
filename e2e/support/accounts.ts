@@ -167,9 +167,7 @@ export async function signInThroughPage(
 }
 
 export async function expectHome(page: Page) {
-  await expect(
-    page.getByText("El catálogo de precios llega pronto."),
-  ).toBeVisible();
+  await expectTitle(page, "Productos");
 }
 
 // Next.js can repeat the title in a hidden announcer for screen readers, so a search by text can match twice.

@@ -2,7 +2,7 @@
 
 The frame around every signed-in page: header, navigation, account menu and offline notice.
 
-- **URL**: none of its own. It is on `/`, `/users`, `/settings` and `/admins-only`, and the same under `/en`.
+- **URL**: none of its own. It is on `/`, `/products/[id]`, `/users`, `/settings` and `/admins-only`, and the same under `/en`.
 - **Code**: `src/components/shell/`. The home page puts `AppShell` around itself (`src/app/[locale]/page.tsx`); every other signed-in page lives in `src/app/[locale]/(app)/`, whose layout adds it.
 - **Status**: built in #18
 

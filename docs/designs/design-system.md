@@ -51,6 +51,8 @@ The page background has three soft color blobs (`body::before`) so the blur has 
 
 Add `glass` to a surface: 22 px background blur with 180% saturation, a thin light border and a soft shadow. Fallbacks, already in the CSS: a solid `glass-solid` background where `backdrop-filter` is unsupported, and also when the device asks for reduced transparency. Text on glass must still pass AA on the solid fallback.
 
+Two classes change it. `glass-still` removes the blur, for long lists: only the soft page color is behind them, so they look the same and scroll well. `glass-panel` uses the `glass-panel` fill (92%, white or `#181E30`), for panels that open on top of prices.
+
 ## Type
 
 - System font stack: `-apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, Roboto, sans-serif` (Tailwind `font-sans`). No web fonts to download.
@@ -66,7 +68,7 @@ Changed 2026-12-22 (the project owner): content used to stop at about 412 px on 
 - **Phones** (under 768 px): as in the approved screenshots.
 - **Tablets and computers** (768 px and up): layouts use the extra space, with no fixed maximum width on the page.
   - **Forms and single cards** (sign in, password reset, edit form): centered, and always growing with the screen, but slower than it, so fields stay easy to use. Width: `min(100%, max(412px, 240px + 22vw))`, which is about 465 px on a 1024 px screen, 520 px at 1280 px and 660 px at 1920 px.
-  - **Lists and app pages** (search, products, users, settings): fill the width with 24 to 32 px side padding. Add columns as space allows instead of stretching one row across the screen, so a price stays close to its product name.
+  - **Lists and app pages** (search, products, users, settings): fill the width with 24 to 32 px side padding. Add columns as space allows instead of stretching one row across the screen, so a price stays close to its product name. The product list is the exception (#135): it becomes one [product table](#components).
   - **Text**: one step smaller. Body goes from 17 to 16 px and screen titles from 22 to 20 px. Prices and the 13 px minimum don't change.
 - Tap targets keep their sizes everywhere.
 - Every design ticket shows its main screens at 1280 px wide as well as on a phone. Check every built screen at 360, 768, 1280 and 1920 px: nothing cut off, no sideways scrolling.
@@ -95,6 +97,10 @@ Changed 2026-12-22 (the project owner): content used to stop at about 412 px on 
 | Segmented choice | A few options side by side on a `muted` track, the picked one `primary`; at least 48 px high, 64 px with icons (`SegmentedChoice`) |
 | Search bar | `glass`, fully rounded, 56 px high |
 | Product row | `glass`, name and brand on the left (name bold), box and unit prices on the right with small captions |
+| Product table | From 768 px. `glass glass-still`, 24 px corners, a `muted` header row, 68 px rows with a thin line between them, prices aligned right; the whole row opens the product |
+| Filter chips | 48 px high pills; the picked one `primary`. One line that scrolls sideways on phones, wrapping from 768 px |
+| Brand button | 48 px high, 16 px corners, on its own line, with an arrow because it opens a list; `primary` with a × when a brand is picked |
+| Columns panel | A bottom sheet on phones, a 340 px menu from 768 px (`Panel`), with one switch per column |
 | Detail card | `glass`; big prices side by side; category, brand, units per box and updated date as label and value rows |
 | Primary button | `primary` fill, white (light) or near-black (dark) text |
 | Secondary button | `glass` fill, thin border |

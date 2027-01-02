@@ -4,6 +4,7 @@ import {
   authCookies,
   createAccount,
   deleteAccount,
+  expectTitle,
   openPasswordForm,
   PASSWORD,
   visit,
@@ -48,7 +49,7 @@ const languages = [
     email: "Correo electrónico",
     password: "Contraseña",
     submit: "Entrar",
-    home: "El catálogo de precios llega pronto.",
+    home: "Productos",
   },
   {
     prefix: "/en",
@@ -64,7 +65,7 @@ const languages = [
     email: "Email",
     password: "Password",
     submit: "Sign in",
-    home: "The price catalog is coming soon.",
+    home: "Products",
   },
 ];
 
@@ -211,7 +212,7 @@ test("with password sign-in on, the option opens the form, an active account sig
     await page
       .getByRole("button", { name: language.submit, exact: true })
       .click();
-    await expect(page.getByText(language.home)).toBeVisible();
+    await expectTitle(page, language.home);
   }
 });
 

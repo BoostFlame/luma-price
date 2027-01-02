@@ -40,6 +40,8 @@
   /* Glass layer */
   --glass: rgb(255 255 255 / 0.74);
   --glass-solid: #ffffff;
+  /* Less see-through: a panel opens on top of prices. */
+  --glass-panel: rgb(255 255 255 / 0.92);
   --glass-border: rgb(255 255 255 / 0.85);
   --glass-edge: rgb(17 24 39 / 0.08);
   --glass-shadow:
@@ -89,6 +91,7 @@
     --ring: #a5b4fc;
     --glass: rgb(24 30 48 / 0.72);
     --glass-solid: #151b2b;
+    --glass-panel: rgb(24 30 48 / 0.92);
     --glass-border: rgb(255 255 255 / 0.12);
     --glass-edge: rgb(0 0 0 / 0.4);
     --glass-shadow: 0 10px 34px rgb(0 0 0 / 0.45), 0 1px 2px rgb(0 0 0 / 0.4);
@@ -122,6 +125,7 @@
   --ring: #a5b4fc;
   --glass: rgb(24 30 48 / 0.72);
   --glass-solid: #151b2b;
+  --glass-panel: rgb(24 30 48 / 0.92);
   --glass-border: rgb(255 255 255 / 0.12);
   --glass-edge: rgb(0 0 0 / 0.4);
   --glass-shadow: 0 10px 34px rgb(0 0 0 / 0.45), 0 1px 2px rgb(0 0 0 / 0.4);
@@ -218,6 +222,16 @@
   backdrop-filter: blur(22px) saturate(180%);
   border: 1px solid var(--glass-border);
   box-shadow: var(--glass-shadow);
+}
+
+/* The glass look without the live blur, for long lists. */
+.glass-still {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.glass-panel {
+  background: var(--glass-panel);
 }
 
 @supports not (
