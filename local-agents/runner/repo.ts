@@ -49,6 +49,9 @@ export class Repo {
       // Otherwise git starts its housekeeping in the background, and that goes on after the
       // command has ended and gets in the way of the next one. tidy() does it instead.
       ...["-c", "maintenance.auto=false", "-c", "gc.auto=0"],
+      // Git streams a push over 1 MB, such as a design's screenshots, and GitHub answers that
+      // with HTTP 400. Up to this size (50 MB) git sends it in one piece instead.
+      ...["-c", "http.postBuffer=52428800"],
       ...(network
         ? ["-c", `credential.helper=!'${this.gh}' auth git-credential`]
         : []),
