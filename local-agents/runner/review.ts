@@ -7,7 +7,12 @@ import {
 } from "node:fs";
 import path from "node:path";
 
-import { AgentSteps, type DeveloperAnswer, tail } from "./agents.ts";
+import {
+  AgentSteps,
+  type DeveloperAnswer,
+  failedCheck,
+  tail,
+} from "./agents.ts";
 import { FIVE_CHECKS } from "./checks.ts";
 import { CHECKS_EVERY_MS, CHECKS_LIMIT_MS } from "./config.ts";
 import { promptFor } from "./context.ts";
@@ -190,6 +195,9 @@ export class ReviewSteps extends AgentSteps {
           passed: ticket.data.checked === head,
         })),
         database_tests: ticket.data.databaseTests ?? [],
+        database_types: ticket.data.typesChecked
+          ? "match the real tables"
+          : "not compared",
       }),
     };
   }
@@ -1545,9 +1553,7 @@ export class ReviewSteps extends AgentSteps {
     );
     const problems = [
       ...checkPassing(ticket.data.written ?? [], this.report(results)),
-      ...results
-        .filter((r) => !r.ok)
-        .map((r) => `The ${r.name} check failed:\n${tail(r.log)}`),
+      ...results.filter((r) => !r.ok).map((r) => failedCheck(r)),
     ];
     if (problems.length)
       return this.askOwner(

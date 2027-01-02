@@ -74,6 +74,7 @@ Every ticket gets a plan, at every risk level, with nine sections: 1 In short, 2
 3. The runner saves a copy. This is a checkpoint, not a commit, so every commit in the PR still builds.
 4. The developer agent writes the code until the tests pass.
 5. The runner runs all five checks: lint, typecheck, unit, browser tests and build.
+6. When the ticket changes the database, the runner also compares `src/lib/database.types.ts`, the file that tells the code which tables exist, with the real tables in its test database. The developer agent has no database, so it writes that file by hand. If a line differs, the runner sends back the exact lines to change. Nobody is asked.
 
 A test changed after step 3 needs a reason, and Code review checks it. Purely visual work is checked with screenshots. Any departure from the plan is recorded on the ticket.
 

@@ -13,6 +13,9 @@ const PORTS = NAME === "luma-agents" ? "5532" : "5632";
 export const INBOX = `${NAME}-inbox`;
 export const INBOX_IMAGE = "public.ecr.aws/supabase/mailpit:v1.31.3";
 
+/** Describes every table to TypeScript. Agents write it without a database, so the runner checks it. */
+export const TYPES_FILE = "src/lib/database.types.ts";
+
 /** Gives the approved database settings another name and other ports (55320-55329, or 56320-56329 in tests). */
 export function ownSettings(config: string): string {
   const changed = config
@@ -144,6 +147,23 @@ export class TestDatabase {
       SUPABASE_SERVICE_ROLE_KEY: key("SERVICE_ROLE_KEY"),
       LUMA_TEST_DB_HOST: `supabase_db_${PROJECT}`,
     };
+  }
+
+  /** The TypeScript types of the running database, exactly as `pnpm db:types` writes them. */
+  async types(): Promise<string> {
+    const made = await this.supabase(
+      ...["gen", "types", "typescript", "--local", "--workdir", this.dir],
+    );
+    // The approved code's own formatter. It only reads the text and never runs it.
+    return must(
+      process.execPath,
+      [
+        path.join(this.rules, "node_modules/prettier/bin/prettier.cjs"),
+        "--stdin-filepath",
+        TYPES_FILE,
+      ],
+      { cwd: this.rules, input: made, timeoutMs: 60_000 },
+    );
   }
 
   /** For a failed check: which of the ticket's settings its test database doesn't have. */

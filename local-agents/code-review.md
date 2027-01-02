@@ -18,6 +18,7 @@ Go as deep as the risk in your prompt asks:
 
 Then, at every level:
 - **The plan**: compare the change with it. A departure that isn't in `departures.json`, or one that skips a planned test or safeguard, is a `rule` finding. So is one whose reason doesn't hold in the code.
+- **Database types**: the developer writes `src/lib/database.types.ts` by hand, on purpose. That is never a finding. `database_types` in `checks.json` says whether the runner compared it with the real tables. If the change has a migration that touches tables, columns or functions and the file wasn't updated, that is a `rule` finding.
 - **Edited tests**: check every change in `test-changes.diff` against the reason given, and record it in `test_change_checks`. A test that was weakened, skipped, deleted or changed only to match the code is a `rule` finding. So is a change with no reason.
 - **The agents' own rules**: a change to `.github/`, `.claude/`, `local-agents/` or `CLAUDE.md` that the ticket didn't ask for is a `rule` finding.
 - **The commits**: check `git log --name-only origin/master..HEAD` against the `branch-and-commit` skill. Mention a miss in `summary`, not as a finding: pushed commits can't be rewritten.

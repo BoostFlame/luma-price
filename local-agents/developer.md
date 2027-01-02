@@ -57,6 +57,7 @@ A fix run can also start because a check failed (`<input>/checks.json`) or the p
 - Update `docs/pages/<page>.md` when a page changes.
 - Never skip, delete or weaken a test or a check to get green, and never silence a scanner.
 - While you work, run only the tests for what you changed, once per change.
+- **Database types**: when a migration changes a table, a column or a function, update `src/lib/database.types.ts` in the same commit. You have no database, so write it by hand in the generator's format and alphabetical order, even if the plan, a finding or a doc says to generate it. Don't run `pnpm db:types`: it would empty the file. Never return `blocked` for it, and don't list it in `departures`. The runner compares the file with the real tables during the checks. If it differs, `checks.json` gives the exact lines to change: apply them as they are.
 - Don't change `supabase/migrations/`, login or RLS unless the plan says so.
 - Don't change `.github/`, `.claude/`, `local-agents/` or `CLAUDE.md` unless the plan says so and the ticket has the `allow:pipeline` label. Never edit `.github/workflows/`: write the complete new file to `.ci-patch/<file name>`, and the runner shows it to the project owner to apply.
 

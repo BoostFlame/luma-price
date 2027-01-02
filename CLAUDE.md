@@ -32,7 +32,7 @@ Enforce roles on the server and in the database (RLS), never only in the UI.
 ## Tech stack
 Decided 2026-12-19 (see stack comparison: https://claude.ai/artifact/5oRwuHWqLJCytgPUEWJmQR).
 - **App**: Next.js (App Router) + TypeScript (strict), one full-stack app. No separate backend; server logic in server actions and route handlers. This Next.js version differs from what you know: read the matching guide in `node_modules/next/dist/docs/` before writing Next.js code.
-- **Data**: Supabase Postgres. Schema changes only through SQL migrations in `supabase/migrations/`; use generated DB types.
+- **Data**: Supabase Postgres. Schema changes only through SQL migrations in `supabase/migrations/`; use the DB types in `src/lib/database.types.ts`: generate them with `pnpm db:types`. The local agents have no database, so they write them by hand and the runner compares them with the real tables.
 - **Auth and roles**: Supabase Auth (Google sign-in, new sign-ups off, accounts added by an Admin) + Row Level Security.
 - **Files**: Supabase Storage (product photos, post-MVP).
 - **UI**: Tailwind CSS + shadcn/ui. Mobile-first, large tap targets. Every screen follows `docs/designs/design-system.md`.

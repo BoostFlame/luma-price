@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { TYPES_CHECK } from "./sandbox.ts";
 import {
   built,
   CODE_FILE,
@@ -158,6 +159,63 @@ describe("the build", () => {
     expect(w.calls()[3]?.prompt).toContain("unused variable");
     expect(w.calls()[4]?.prompt).toContain("is in two commits");
     expect(step()).toBe("merged");
+  });
+
+  const MIGRATION = "supabase/migrations/20270102120000_sums.sql";
+  const TYPES = "src/lib/database.types.ts";
+  const files = [CODE_FILE, TEST_FILE, MIGRATION, TYPES];
+  const withTable = {
+    ...writesCode(),
+    write: {
+      ...writesCode().write,
+      [MIGRATION]: "create table public.sums ();\n",
+      [TYPES]: "export type Database = { wrong: true };\n",
+    },
+    commits: [["feat(#7): add sum", files]] as [string, string[]][],
+  };
+
+  it("gives the developer agent the exact lines when the database types are wrong, and asks nobody", async () => {
+    const long = `+ first line\n${"+ a field\n".repeat(600)}`;
+    let compared = 0;
+    w.checks = (job) => [
+      ...w.goodChecks(job),
+      ...(job.types
+        ? [
+            {
+              name: TYPES_CHECK,
+              ok: ++compared > 1,
+              log: long,
+              report: null,
+            },
+          ]
+        : []),
+    ];
+    w.turns(withTable, {
+      reset: "refs/remotes/origin/master",
+      write: { [TYPES]: "export type Database = { right: true };\n" },
+      commits: [["feat(#7): add sum", files]],
+      answer: built(),
+    });
+    await w.run();
+    expect(compared).toBe(2);
+    expect(w.calls()[3]?.prompt).toContain("The database types check failed");
+    // The whole difference, not only the end of it.
+    expect(w.calls()[3]?.prompt).toContain("+ first line");
+    // It changes the database, so the only thing to ask is the merge.
+    expect(step()).toBe("merge_approval");
+    expect(w.store.ticket(7)?.data.typesChecked).toBe(true);
+  });
+
+  it("doesn't compare the database types for a ticket that leaves the database alone", async () => {
+    const asked: unknown[] = [];
+    w.checks = (job) => {
+      asked.push(job.types ?? false);
+      return w.goodChecks(job);
+    };
+    w.turns(writesCode());
+    await w.run();
+    expect(step()).toBe("merged");
+    expect(asked.every((types) => types === false)).toBe(true);
   });
 
   it("goes back when something isn't committed", async () => {
