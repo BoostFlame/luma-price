@@ -5,11 +5,12 @@ Changed 2026-12-31 (the project owner): every product needs a category; a catego
 Changed 2026-12-31 (the project owner): Search is built right after Catalog, before Price edits; the category chips are described in AC-3.3 to AC-3.3d.
 Changed 2026-12-31 (the project owner): the sample products are real products sold in Bolivia, and SpeedSix-Dev gets them too; production never does (AC-1.8).
 Changed 2027-01-01 (the project owner): SpeedSix-Dev gets database changes and the sample products by itself after every merge, not by hand (AC-1.8).
+Changed 2027-01-02 (the project owner): the home list is a table from 768 px (AC-3.2, AC-3.10), it has a brand filter (AC-3.8) and a choice of columns (AC-3.9), and its filters last while the app is open (AC-3.3c).
 Brief section: MVP scope 1 (Product catalog) and 3 (currency display); Decisions (Currency, Price tiers, Categories)
 Risk: high (adds the products, categories and store settings tables with RLS, and stores money)
 
 ## Problem
-Prices live on paper and in one person's head, so a Helper doesn't know what to charge when that person is away. The app can sign people in, but it has nowhere to keep products, and its home page is still a placeholder. This epic stores the catalog and lets anyone signed in browse it and open a product to see its box and unit prices. Search comes right after this epic, then adding and editing products (Price edits), then bulk import. A brand filter is left out on purpose: two filters crowd a phone, and search will find brands. Until then the local, CI and SpeedSix-Dev databases get sample products, so every screen can be built and tested, also from a PR's preview link. Production never gets them.
+Prices live on paper and in one person's head, so a Helper doesn't know what to charge when that person is away. The app can sign people in, but it has nowhere to keep products, and its home page is still a placeholder. This epic stores the catalog and lets anyone signed in browse it and open a product to see its box and unit prices. Search comes right after this epic, then adding and editing products (Price edits), then bulk import. Until then the local, CI and SpeedSix-Dev databases get sample products, so every screen can be built and tested, also from a PR's preview link. Production never gets them.
 
 ## User stories
 - **US-1** As a developer, I want products, categories and the store's settings stored in the database with access rules, so that later tickets can read and write the catalog safely.
@@ -38,16 +39,19 @@ Prices live on paper and in one person's head, so a Helper doesn't know what to 
 
 ### US-3 Product list (home)
 - **AC-3.1** Given a signed-in user opens the home page, then they see every product sorted by name A to Z (ignoring capitals and accents), each row showing the name, the brand when there is one, and each price the product has with a small caption ("Caja × 12", "Unidad").
-- **AC-3.2** Given a product with only one price, then its row shows only that price, with no empty slot or dash for the missing one.
+- **AC-3.2** Given a product with only one price, then on a phone its row shows only that price, with no empty slot or dash for the missing one. In the table (AC-3.10) the other price cell stays blank, with no dash.
 - **AC-3.3** Given the home page, then a row of category chips sits above the list: "Todas" / "All" first, then every category A to Z with its product count (for example "Bebidas 42"). Each chip is at least 44 px high, and the picked chip is highlighted.
 - **AC-3.3a** Given more chips than fit on a phone, then the row scrolls sideways and the picked chip is scrolled into view. From 768 px the chips wrap onto more lines instead.
 - **AC-3.3b** Given a user taps a category chip, then only that category's products are shown, still A to Z, and tapping "Todas" / "All" shows every product again.
-- **AC-3.3c** Given a user opens a product from a filtered list, when they come back, then the same chip is picked and the list is at the same scroll position.
+- **AC-3.3c** Given a user opens a product from a filtered list, when they come back, then the same chip and brand are picked and the list is at the same scroll position. The filters stay while the app is open, also after visiting other pages; a reload starts with all products.
 - **AC-3.3d** Given a category with no products, then its chip shows 0, and picking it says the category has no products yet, with a "Todas" / "All" button to see every product.
 - **AC-3.4** Given 500 products, then the list is ready to scroll in under 1 second after the page loads on a mid-range phone, and scrolling stays smooth.
 - **AC-3.5** Given the catalog is empty, then the page says there are no products yet. An Admin also sees that products can be added soon; a Helper is told to ask an Admin.
 - **AC-3.6** Given a long product name or brand, then it wraps onto more lines and the prices stay on one line, at 360, 768, 1280 and 1920 px wide.
 - **AC-3.7** Given the page in Spanish or English, then every label, caption, empty message and filter is translated.
+- **AC-3.8** Given the home page, then a "Marca" / "Brand" button below the chips opens the brands A to Z with their product counts and a box to find one by typing (a bottom sheet on phones, a menu from 768 px). One brand is picked at a time and combines with the category: with a category picked only its brands are listed, and with a brand picked the chip counts are for that brand. Brands that differ only in capitals or accents are one brand. Products with no brand show when no brand is picked. The button names the picked brand and can clear it, and when nothing matches both filters the page says so and offers to clear them.
+- **AC-3.9** Given the home page, then a "Columnas" / "Columns" button ("Qué mostrar" / "What to show" on phones) shows or hides brand, category, updated date, box price and unit price. It starts with brand, box and unit, is remembered on the device, and never hides the last price. A product whose only price is hidden says "Solo por caja" or "Solo por unidad".
+- **AC-3.10** Given a screen 768 px or wider, then the products are in one table with the product and the chosen columns, prices aligned to the right, and a tap anywhere on a row opens the product.
 
 ### US-4 Product detail
 - **AC-4.1** Given a user taps a product row, then a detail page opens with the name, brand, category, box price, unit price, units per box and last-updated date.
@@ -117,7 +121,6 @@ C1 and C2 can be built in either order. C3 needs both. C4 needs C3. C5 needs C1.
 
 ## Out of scope
 - Typing to search, typo tolerance and the search bar (the Search epic, built next). Search must match more than the product name: brand and category too, partial words, missing accents and typos.
-- A brand filter.
 - Adding, editing, hiding, restoring and deleting products, the suggested unit price, duplicate product warnings (Price edits, after Search).
 - CSV import (epic 006).
 - Offline cache and installing the app (epic 007).
