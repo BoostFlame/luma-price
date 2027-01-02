@@ -3,7 +3,8 @@
   Design prototype for ticket 135: the product list on the home page. Not app code.
   Colors, sizes and components follow docs/designs/design-system.md.
   Address options: #state=<name>&cat=<category>&lang=es|en&theme=light|dark&shot=1
-  (shot hides the review bar).
+  (shot hides the review bar), &cols=brand,category,updated,box,unit (what is
+  shown) and &panel=1 (opens the columns panel).
 -->
 <html lang="es">
   <head>
@@ -37,6 +38,8 @@
         --blob-1: #c7d2fe;
         --blob-2: #e9d5ff;
         --blob-3: #bae6fd;
+        --scrim: rgb(17 24 39 / 0.35);
+        --panel: rgb(255 255 255 / 0.92);
         --text-body: 1.0625rem;
         --text-title: 1.375rem;
         --side: 18px;
@@ -63,6 +66,8 @@
         --blob-1: #2e2a8a;
         --blob-2: #4c1d95;
         --blob-3: #0c4a6e;
+        --scrim: rgb(0 0 0 / 0.55);
+        --panel: rgb(24 30 48 / 0.92);
       }
       @media (min-width: 48rem) {
         :root {
@@ -263,12 +268,22 @@
 
       /* Category chips: one line that scrolls sideways on a phone, edge to
          edge, so a cut-off chip shows there is more. */
+      .filters {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
       .chips {
+        flex: 1;
+        min-width: 0;
         display: flex;
         align-items: center;
         gap: 8px;
-        margin: -6px calc(-1 * var(--side));
-        padding: 6px var(--side);
+        margin: -6px 0 -6px calc(-1 * var(--side));
+        padding: 6px 24px 6px var(--side);
+        /* Fades out before the columns button, which stays in place. */
+        -webkit-mask-image: linear-gradient(to left, transparent, #000 24px);
+        mask-image: linear-gradient(to left, transparent, #000 24px);
         overflow-x: auto;
         overscroll-behavior-x: contain;
         scrollbar-width: none;
@@ -278,7 +293,8 @@
       }
       .chip {
         flex: none;
-        max-width: 280px;
+        /* The longest chip still fits between the edge and the fade. */
+        max-width: min(280px, 100vw - 112px);
         min-height: 48px;
         padding: 6px 16px;
         border-radius: 24px;
@@ -314,6 +330,163 @@
       }
       .chip[aria-pressed="true"] .n {
         color: inherit;
+      }
+
+      /* Columns button: an icon on a phone, icon and word from 768 px */
+      .cols {
+        position: relative;
+        flex: none;
+        min-width: 48px;
+        min-height: 48px;
+        padding: 0;
+        border-radius: 24px;
+        border: 1.5px solid var(--border);
+        background: var(--card);
+        color: var(--foreground);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        font-size: 16px;
+        font-weight: 600;
+        transition: transform 150ms ease;
+      }
+      .cols:active {
+        transform: scale(0.97);
+      }
+      .cols[aria-expanded="true"] {
+        background: var(--accent);
+        color: var(--accent-foreground);
+        border-color: var(--primary);
+      }
+      /* The dot says this list isn't showing the usual columns. */
+      .cols .dot {
+        position: absolute;
+        top: -2px;
+        right: -2px;
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: var(--primary);
+        border: 2px solid var(--card);
+      }
+
+      /* Columns panel: a bottom sheet on a phone, a dropdown from 768 px */
+      .panel {
+        position: fixed;
+        inset: auto 0 0;
+        width: 100%;
+        max-width: none;
+        max-height: 90vh;
+        margin: 0;
+        overflow-y: auto;
+        padding: 10px 18px calc(18px + env(safe-area-inset-bottom));
+        border-radius: 32px 32px 0 0;
+        border-bottom: 0;
+        color: var(--foreground);
+        animation: rise 320ms ease;
+      }
+      /* Less see-through than other glass: it opens on top of prices. */
+      .panel.glass {
+        background: var(--panel);
+      }
+      .panel h2:focus {
+        outline: none;
+      }
+      @media (prefers-reduced-transparency: reduce) {
+        .panel.glass {
+          background: var(--glass-solid);
+        }
+      }
+      .panel::backdrop {
+        background: var(--scrim);
+      }
+      .panel .grab {
+        width: 44px;
+        height: 5px;
+        margin: 0 auto 14px;
+        border-radius: 3px;
+        background: var(--muted-foreground);
+      }
+      .panel .hint {
+        margin: 2px 0 8px;
+        font-size: 15px;
+        color: var(--muted-foreground);
+      }
+      .opt {
+        width: 100%;
+        min-height: 56px;
+        padding: 6px 0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        border-top: 1px solid var(--border);
+        font-size: 16px;
+        font-weight: 600;
+        text-align: left;
+      }
+      .opt:focus-visible {
+        outline-offset: 0;
+        border-radius: 12px;
+      }
+      .opt small {
+        display: block;
+        font-size: 14px;
+        font-weight: 400;
+        color: var(--muted-foreground);
+      }
+      .opt[aria-disabled="true"] {
+        cursor: default;
+      }
+      .switch {
+        flex: none;
+        width: 52px;
+        height: 32px;
+        padding: 4px;
+        border-radius: 16px;
+        border: 2px solid var(--muted-foreground);
+        background: var(--muted);
+      }
+      .switch::before {
+        content: "";
+        display: block;
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        background: var(--muted-foreground);
+        transition: transform 150ms ease;
+      }
+      [aria-checked="true"] .switch {
+        border-color: var(--primary);
+        background: var(--primary);
+      }
+      [aria-checked="true"] .switch::before {
+        background: var(--primary-foreground);
+        transform: translateX(20px);
+      }
+      [aria-disabled="true"] .switch {
+        opacity: 0.5;
+      }
+      .panel .ends {
+        display: flex;
+        gap: 10px;
+        padding-top: 12px;
+        border-top: 1px solid var(--border);
+      }
+      .panel .ends .btn {
+        flex: 1;
+        min-width: 0;
+      }
+      .btn.second {
+        background: var(--card);
+        color: var(--foreground);
+        border: 1.5px solid var(--border);
+      }
+      @keyframes rise {
+        from {
+          transform: translateY(100%);
+        }
       }
 
       /* Product rows */
@@ -398,7 +571,16 @@
         padding: 10px 12px;
         text-align: left;
         vertical-align: middle;
+        /* Columns are never narrower than their longest word. */
+        overflow-wrap: break-word;
+      }
+      .table .name {
         overflow-wrap: anywhere;
+      }
+      @media (max-width: 63.99rem) {
+        .table :is(th, td) {
+          padding-inline: 8px;
+        }
       }
       .table :is(th, td):first-child {
         padding-left: 22px;
@@ -413,14 +595,8 @@
         color: var(--muted-foreground);
         background: var(--muted);
       }
-      .table .c-name {
-        width: 42%;
-      }
-      .table .c-brand {
-        width: 26%;
-      }
-      .table .c-price {
-        width: 16%;
+      .table .date {
+        white-space: nowrap;
       }
       .table .num {
         text-align: right;
@@ -575,11 +751,36 @@
         .tab-room {
           display: none;
         }
+        .filters {
+          align-items: flex-start;
+          gap: 16px;
+        }
         .chips {
           flex-wrap: wrap;
           overflow: visible;
           margin: 0;
           padding: 0;
+          -webkit-mask-image: none;
+          mask-image: none;
+        }
+        .cols {
+          padding: 0 18px 0 14px;
+        }
+        .panel {
+          position: absolute;
+          z-index: 20;
+          width: 340px;
+          max-height: none;
+          padding: 16px 18px;
+          border-radius: 24px;
+          border: 1px solid var(--glass-border);
+          animation: none;
+        }
+        .panel .grab {
+          display: none;
+        }
+        .opt {
+          min-height: 52px;
         }
         .chip {
           max-width: 100%;
@@ -612,6 +813,11 @@
       <button id="theme" type="button"></button>
     </div>
     <div id="app"></div>
+    <dialog
+      id="panel"
+      class="panel glass"
+      aria-labelledby="panel-title"
+    ></dialog>
     <div id="live" class="sr" role="status"></div>
 
     <script>
@@ -629,6 +835,20 @@
           brand: "Marca",
           box: "Caja",
           unit: "Unidad",
+          category: "Categoría",
+          updated: "Actualizado",
+          columns: "Columnas",
+          details: "Qué mostrar",
+          changed: "con cambios",
+          columnsHint: "Solo cambia lo que ves en este dispositivo.",
+          always: "Siempre visible",
+          boxPrice: "Precio por caja",
+          unitPrice: "Precio por unidad",
+          keepOne: "Tiene que quedar al menos un precio",
+          onlyBox: "Solo por caja",
+          onlyUnit: "Solo por unidad",
+          reset: "Restablecer",
+          done: "Listo",
           count: (n) => `${n} ${n === 1 ? "producto" : "productos"}`,
           noneTitle: "Todavía no hay productos",
           noneAdmin: "Pronto podrás agregarlos desde aquí.",
@@ -659,6 +879,20 @@
           brand: "Brand",
           box: "Box",
           unit: "Unit",
+          category: "Category",
+          updated: "Updated",
+          columns: "Columns",
+          details: "What to show",
+          changed: "changed",
+          columnsHint: "This only changes what you see on this device.",
+          always: "Always visible",
+          boxPrice: "Box price",
+          unitPrice: "Unit price",
+          keepOne: "At least one price has to stay",
+          onlyBox: "Box only",
+          onlyUnit: "Unit only",
+          reset: "Reset",
+          done: "Done",
           count: (n) => `${n} ${n === 1 ? "product" : "products"}`,
           noneTitle: "There are no products yet",
           noneAdmin: "You'll be able to add them here soon.",
@@ -775,8 +1009,10 @@
           19900,
           null,
         ],
-      ].map(([name, brand, category, box, unit, units]) => ({
+      ].map(([name, brand, category, box, unit, units], i) => ({
         name,
+        // Made-up dates, spread over the last weeks of 2026.
+        updated: new Date(2026, 11, 30 - ((i * 7) % 45)),
         brand,
         category: CATEGORIES[category],
         box,
@@ -795,6 +1031,7 @@
           box: 9999999,
           unit: 1250000,
           units: 144,
+          updated: new Date(2026, 11, 28),
         },
         {
           name: "Detergenteconcentradomultiusoextrafuerte 15 kg",
@@ -803,6 +1040,7 @@
           box: 125000,
           unit: null,
           units: null,
+          updated: new Date(2026, 10, 24),
         },
       ];
 
@@ -816,6 +1054,8 @@
           '<circle cx="12" cy="12" r="9" /><path d="M12 7.5v5M12 16.2v.1" />',
         offline:
           '<path d="M3 3l18 18M5 12.5a10 10 0 0 1 5-2.7M14.5 10a10 10 0 0 1 4.5 2.5M8.5 16a5 5 0 0 1 7 0M12 19.5v.1M2 9a15 15 0 0 1 4.5-2.8M11 5a15 15 0 0 1 11 4" />',
+        columns:
+          '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5" /><path d="M9.2 4.5v15M14.8 4.5v15" />',
         box: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9" />',
       };
       const icon = (name, size = 24) =>
@@ -839,8 +1079,47 @@
       });
       const price = (cents) => `Bs\u00a0${amount.format(cents / 100)}`;
 
+      // "12 dic 2026" in Spanish, "Dec 12, 2026" in English.
+      function date(day) {
+        if (view.lang === "en")
+          return day.toLocaleDateString("en-US", { dateStyle: "medium" });
+        const month = day.toLocaleDateString("es", { month: "short" });
+        return `${day.getDate()}\u00a0${month.replace(".", "")}\u00a0${day.getFullYear()}`;
+      }
+
+      // What can be shown or hidden, in table order: shown at first or not, and
+      // its share of the table's width. The name is always there.
+      const COLUMNS = {
+        brand: { on: true, share: 26 },
+        category: { on: false, share: 22 },
+        updated: { on: false, share: 16 },
+        box: { on: true, share: 16 },
+        unit: { on: true, share: 16 },
+      };
+      const NAME_SHARE = 42;
+      const usual = () =>
+        Object.keys(COLUMNS).filter((column) => COLUMNS[column].on);
+      const STORE = "design-135-columns";
+      // A browser can refuse to store things; the choice then lasts until reload.
+      function savedColumns() {
+        try {
+          return JSON.parse(localStorage.getItem(STORE)) ?? usual();
+        } catch {
+          return usual();
+        }
+      }
+      function saveColumns() {
+        try {
+          localStorage.setItem(STORE, JSON.stringify(view.cols));
+        } catch {}
+      }
+      const has = (column) => view.cols.includes(column);
+      const changed = () =>
+        Object.keys(COLUMNS).some((c) => has(c) !== COLUMNS[c].on);
+
       // What is on screen. `page` is null on the list, or the page opened from it.
       const view = {
+        cols: usual(),
         state: "admin",
         cat: null,
         lang: "es",
@@ -851,6 +1130,7 @@
         scroll: 0,
       };
       const app = document.getElementById("app");
+      const panel = document.getElementById("panel");
       const t = () => TEXT[view.lang];
       const isHelper = () => /helper/.test(view.state);
 
@@ -887,23 +1167,71 @@
       // Tablets and computers show a table, phones show rows.
       const wide = matchMedia("(min-width: 48rem)");
 
+      const isPrice = (column) => column === "box" || column === "unit";
+      const tableColumns = () => Object.keys(COLUMNS).filter(has);
+
+      // One price of a product. When its only price is hidden, a short note says
+      // so, and the product never looks as if it had no price.
+      function priceOf(p, column) {
+        const other = column === "box" ? "unit" : "box";
+        if (p[column] === null)
+          return has(other)
+            ? ""
+            : `<small>${other === "box" ? t().onlyBox : t().onlyUnit}</small>`;
+        return one(p[column], column === "box" ? boxCaption(p) : t().unit);
+      }
+
       function table(rows) {
         const s = t();
-        return `<div class="table glass still"><table><thead><tr><th scope="col" class="c-name">${s.product}</th><th scope="col" class="c-brand">${s.brand}</th><th scope="col" class="c-price num">${s.box}</th><th scope="col" class="c-price num">${s.unit}</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+        const columns = tableColumns();
+        const total = columns.reduce(
+          (sum, column) => sum + COLUMNS[column].share,
+          NAME_SHARE,
+        );
+        const head = (label, share, kind = "") =>
+          `<th scope="col" class="${kind}" style="width: ${(100 * share) / total}%">${label}</th>`;
+        return `<div class="table glass still"><table><thead><tr>${head(s.product, NAME_SHARE)}${columns.map((c) => head(s[c], COLUMNS[c].share, isPrice(c) ? "num" : "")).join("")}</tr></thead><tbody>${rows}</tbody></table></div>`;
+      }
+
+      function cell(p, column) {
+        if (isPrice(column))
+          return `<td class="num"><span class="prices">${priceOf(p, column)}</span></td>`;
+        if (column === "updated")
+          return `<td class="date"><span class="brandname">${date(p.updated)}</span></td>`;
+        return `<td><span class="brandname">${esc(p[column] ?? "")}</span></td>`;
       }
 
       function tableRow(p) {
-        return `<tr data-open="${esc(p.name)}"><td><a href="#" class="name">${esc(p.name)}</a></td><td><span class="brandname">${esc(p.brand ?? "")}</span></td><td class="num"><span class="prices">${one(p.box, boxCaption(p))}</span></td><td class="num"><span class="prices">${one(p.unit, t().unit)}</span></td></tr>`;
+        return `<tr data-open="${esc(p.name)}"><td><a href="#" class="name">${esc(p.name)}</a></td>${tableColumns()
+          .map((column) => cell(p, column))
+          .join("")}</tr>`;
       }
 
       const bone = (width) =>
         `<span class="line bone" style="width: ${width}px"></span>`;
       const boneRow = () =>
-        `<tr><td>${bone(220)}</td><td>${bone(110)}</td><td class="num">${bone(80)}</td><td class="num">${bone(70)}</td></tr>`;
+        `<tr><td>${bone(220)}</td>${tableColumns()
+          .map((c) => `<td class="${isPrice(c) ? "num" : ""}">${bone(80)}</td>`)
+          .join("")}</tr>`;
 
       function row(p) {
-        const box = boxCaption(p);
-        return `<li><a href="#" class="row glass still" data-open="${esc(p.name)}"><span class="what"><span class="name">${esc(p.name)}</span>${p.brand ? `<span class="brandname">${esc(p.brand)}</span>` : ""}</span><span class="prices">${one(p.box, box)}${one(p.unit, t().unit)}</span></a></li>`;
+        const facts = ["brand", "category"]
+          .filter((column) => has(column) && p[column])
+          .map((column) => esc(p[column]))
+          .join(" · ");
+        const line = (text) =>
+          text ? `<span class="brandname">${text}</span>` : "";
+        return `<li><a href="#" class="row glass still" data-open="${esc(p.name)}"><span class="what"><span class="name">${esc(p.name)}</span>${line(facts)}${line(has("updated") ? `${t().updated}: ${date(p.updated)}` : "")}</span><span class="prices">${["box", "unit"]
+          .filter(has)
+          .map((column) => priceOf(p, column))
+          .join("")}</span></a></li>`;
+      }
+
+      // The columns button, next to the category chips.
+      function columnsButton() {
+        const s = t();
+        const label = wide.matches ? s.columns : s.details;
+        return `<button type="button" class="cols" data-columns aria-haspopup="dialog" aria-expanded="${panel.open}" aria-label="${label}${changed() ? `, ${s.changed}` : ""}">${icon("columns", 22)}${wide.matches ? `<span>${s.columns}</span>` : ""}${changed() ? '<span class="dot"></span>' : ""}</button>`;
       }
 
       function message({ name, title, text, action = "", error = false }) {
@@ -915,7 +1243,7 @@
         if (view.page)
           return `<section class="message standin"><h2>${esc(view.page)}</h2><p class="muted">${s.standin}</p><button type="button" class="btn" data-back>${s.back}</button></section>`;
         if (view.state === "loading")
-          return `<div role="status" aria-label="${s.loading}" style="display: grid; gap: 16px"><div class="chips">${'<span class="chip bone"></span>'.repeat(4)}</div>${wide.matches ? table(boneRow().repeat(8)) : `<div class="list">${'<div class="row glass bone"></div>'.repeat(6)}</div>`}</div>`;
+          return `<div role="status" aria-label="${s.loading}" style="display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px"><div class="filters"><div class="chips">${'<span class="chip bone"></span>'.repeat(4)}</div><span class="cols bone" style="width: ${wide.matches ? 136 : 48}px"></span></div>${wide.matches ? table(boneRow().repeat(8)) : `<div class="list">${'<div class="row glass bone"></div>'.repeat(6)}</div>`}</div>`;
         if (view.state === "error")
           return message({
             name: "alert",
@@ -937,7 +1265,7 @@
           view.state === "offline"
             ? `<div class="banner" role="status">${icon("offline")}<div><strong>${s.offlineTitle}</strong>${s.offline}</div></div>`
             : "";
-        return `${offline}<div class="chips" role="group" aria-label="${s.categories}">${chip(s.all, products.length, null)}${categories.map((c) => chip(c, count(c), c)).join("")}</div>${
+        return `${offline}<div class="filters"><div class="chips" role="group" aria-label="${s.categories}">${chip(s.all, products.length, null)}${categories.map((c) => chip(c, count(c), c)).join("")}</div>${columnsButton()}</div>${
           list.length
             ? wide.matches
               ? table(list.map(tableRow).join(""))
@@ -982,9 +1310,9 @@
         const calm =
           root.classList.contains("shot") ||
           matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const clear = chips.clientWidth - 24; // without the faded end
         chips.scrollTo({
-          left:
-            picked.offsetLeft - (chips.clientWidth - picked.offsetWidth) / 2,
+          left: picked.offsetLeft - (clear - picked.offsetWidth) / 2,
           behavior: calm ? "instant" : "smooth",
         });
       }
@@ -999,6 +1327,90 @@
           shown(catalog().products).length,
         );
       }
+
+      // The last price left can't be hidden.
+      const locked = (column) =>
+        isPrice(column) && !has(column === "box" ? "unit" : "box");
+
+      function fillPanel() {
+        const s = t();
+        const labels = { ...s, box: s.boxPrice, unit: s.unitPrice };
+        const focused = panel.contains(document.activeElement)
+          ? document.activeElement.dataset.toggle
+          : null;
+        panel.innerHTML = `<div class="grab"></div><h2 id="panel-title" tabindex="-1" autofocus>${wide.matches ? s.columns : s.details}</h2><p class="hint">${s.columnsHint}</p><div class="opt"><span>${s.product}</span><small>${s.always}</small></div>${Object.keys(
+          COLUMNS,
+        )
+          .map(
+            (c) =>
+              `<button type="button" class="opt" role="switch" aria-checked="${has(c)}" aria-disabled="${locked(c)}" data-toggle="${c}"><span>${labels[c]}${locked(c) ? `<small>${s.keepOne}</small>` : ""}</span><span class="switch"></span></button>`,
+          )
+          .join(
+            "",
+          )}<div class="ends"><button type="button" class="btn second" data-reset>${s.reset}</button><button type="button" class="btn" data-done>${s.done}</button></div>`;
+        if (focused) panel.querySelector(`[data-toggle="${focused}"]`).focus();
+      }
+
+      function openPanel() {
+        fillPanel();
+        const button = app.querySelector("[data-columns]");
+        if (!button) return;
+        if (wide.matches) {
+          const place = button.getBoundingClientRect();
+          const width = document.documentElement.clientWidth;
+          panel.style.inset = `${place.bottom + scrollY + 8}px ${width - place.right}px auto auto`;
+          panel.show();
+        } else {
+          panel.style.inset = "";
+          document.documentElement.style.overflow = "hidden";
+          panel.showModal();
+        }
+        button.setAttribute("aria-expanded", "true");
+      }
+
+      panel.addEventListener("close", () => {
+        document.documentElement.style.overflow = "";
+        const button = app.querySelector("[data-columns]");
+        button?.setAttribute("aria-expanded", "false");
+        button?.focus({ preventScroll: true });
+      });
+
+      panel.addEventListener("click", (event) => {
+        const el = event.target.closest("button");
+        if (event.target === panel && !wide.matches) {
+          // Inside the sheet's own padding is not "outside".
+          if (event.clientY < panel.getBoundingClientRect().top) panel.close();
+          return;
+        }
+        if (!el) return;
+        if ("done" in el.dataset) return panel.close();
+        const column = el.dataset.toggle;
+        if ("reset" in el.dataset) view.cols = usual();
+        else if (locked(column)) return;
+        else
+          view.cols = has(column)
+            ? view.cols.filter((c) => c !== column)
+            : [...view.cols, column];
+        saveColumns();
+        render();
+        fillPanel();
+        if ("reset" in el.dataset) panel.querySelector("[data-reset]").focus();
+      });
+
+      // On a bigger screen, a tap outside only closes the panel.
+      document.addEventListener(
+        "click",
+        (event) => {
+          if (!panel.open || panel.contains(event.target)) return;
+          event.preventDefault();
+          event.stopPropagation();
+          panel.close();
+        },
+        true,
+      );
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && panel.open && wide.matches) panel.close();
+      });
 
       function open(page) {
         if (view.page === null) {
@@ -1015,7 +1427,8 @@
         if (!el) return;
         event.preventDefault();
         const { cat, open: product, nav: to } = el.dataset;
-        if (cat !== undefined) pick(cat || null);
+        if ("columns" in el.dataset) openPanel();
+        else if (cat !== undefined) pick(cat || null);
         else if (product) open(product);
         else if ("all" in el.dataset) pick(null);
         else if ("back" in el.dataset) history.back();
@@ -1066,9 +1479,19 @@
         view.cat = options.get("cat");
         view.page = null;
         document.documentElement.classList.toggle("shot", options.has("shot"));
+        const asked = options.get("cols")?.split(",");
+        if (asked)
+          view.cols = Object.keys(COLUMNS).filter((c) => asked.includes(c));
+        else view.cols = options.has("shot") ? usual() : savedColumns();
+        if (!has("box") && !has("unit")) view.cols.push("unit");
+        if (panel.open) panel.close();
         render();
+        if (options.has("panel")) openPanel();
       }
-      wide.addEventListener("change", render);
+      wide.addEventListener("change", () => {
+        if (panel.open) panel.close();
+        render();
+      });
       addEventListener("hashchange", fromAddress);
       fromAddress();
     </script>
