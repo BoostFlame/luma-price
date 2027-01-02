@@ -139,6 +139,15 @@ Never paste `supabase/seed.sql` itself: it also holds three accounts with a publ
 1. In the SQL Editor, run `delete from public.products where id::text like 'aaaaaaaa-0000-4000-8000-%';`
 2. In Table Editor, delete the sample categories. The database refuses to delete one that a product still uses. A category the store itself uses must stay, even if it has a sample name.
 
+### Store currency in SpeedSix-Dev
+
+PR previews that show prices will need the store's currency setting. Add it by hand, once, after this change is merged. Production gets it only through [Deploy](deploy.md), so don't run it in SpeedSix-Prod.
+
+1. On your computer, open the project folder on an up-to-date `master`.
+2. In Supabase, open SpeedSix-Dev and check that the project name at the top says **SpeedSix-Dev**.
+3. In SQL Editor, paste everything in `supabase/migrations/20270101130000_store_settings.sql` and press Run. The products and categories change (`20270101120000_products_and_categories.sql`) must already be there. If it says something "already exists", the change was applied before: go on.
+4. In Table Editor, check that `store_settings` has one row with `BOB`.
+
 ### Only if password resets are used again
 
 Nothing in the app links to them. They need your own email sending service (SMTP, because Supabase's built-in sender is only for testing), the "Reset password" email template (subject `Crea tu contraseña nueva / Create your new password`, body from `supabase/templates/recovery.html`) and a minimum password length of 8 with no extra character rules.

@@ -56,7 +56,7 @@ Add `glass` to a surface: 22 px background blur with 180% saturation, a thin lig
 - System font stack: `-apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, Roboto, sans-serif` (Tailwind `font-sans`). No web fonts to download.
 - Body 17 px, line height 1.35. Small text never below 13 px (used only for price captions like "Caja × 12").
 - Screen titles 22 px bold; detail product name 26 px bold; sign-in app name 32 px bold.
-- **Prices are large and bold**: 20 px in list rows, 32 px on the detail screen, weight 800, tabular numbers, never wrapped. Format with `Intl.NumberFormat` and the store currency setting.
+- **Prices are large and bold**: 20 px in list rows, 32 px on the detail screen, weight 800, tabular numbers, never wrapped. Always use `formatPrice` from `src/lib/money/format-price.ts`, with the store's currency.
 - Names can be long: let them wrap (`overflow-wrap: anywhere`); prices stay on one line.
 
 ## Screen sizes

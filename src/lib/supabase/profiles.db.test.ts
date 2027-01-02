@@ -284,7 +284,10 @@ describe.skipIf(!runDbTests)("profiles and roles", () => {
         begin;
         set local lock_timeout = '10s';
         -- The catalog's policies and triggers depend on is_admin() and
-        -- set_updated_at(), so its rollback runs first.
+        -- set_updated_at(), so its rollback runs first. Before it goes the
+        -- store settings rollback, whose policies depend on is_admin() and on
+        -- the catalog's is_active_user().
+        ${read("rollbacks", "20270101130000_store_settings.sql")}
         ${read("rollbacks", "20270101120000_products_and_categories.sql")}
         ${read("rollbacks")}
         select 'removed',
