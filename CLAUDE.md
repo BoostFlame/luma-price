@@ -57,7 +57,7 @@ Add a dependency only when it removes real work; say why in the PR.
 - **Validation**: validate all input at the server boundary with Zod; share schemas with forms.
 - **Search text**: lowercase and strip accents in one shared function ("azucar" matches "azúcar"); test it with real product names.
 - **Security**: secrets only in env vars; never commit `.env*`. Service-role key never reaches the client.
-- **Small units**: small components and functions; colocate tests (`*.test.ts`).
+- **Small, reusable units**: each component or function has one clear job; colocate tests (`*.test.ts`). Before adding one, look for an existing one to reuse or extend. When a second place needs the same thing, share it instead of copying it. Don't create a shared component, option or layer for a use that doesn't exist yet, and don't split code only to make files shorter.
 - **Names**: code and commits in English; UI text in Spanish and English via i18n only, never hardcoded.
 - **Performance budget**: search results under 200 ms on a mid-range phone with 500 products.
 - Lint (ESLint) and format (Prettier) must pass; no `any` without a comment explaining why.
