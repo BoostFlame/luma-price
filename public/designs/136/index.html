@@ -85,11 +85,13 @@ main { display:flex; flex-direction:column; gap:16px; padding:20px var(--side) 3
 .prices dd { font-size:32px; line-height:1.15; font-weight:800; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .prices div { display:flex; flex-direction:column-reverse; }
 .facts { padding-block:6px; }
-.facts div,.updated { display:flex; gap:16px; align-items:center; min-height:52px; padding:12px 0; }
-.facts div { justify-content:space-between; border-bottom:1px solid var(--border); }
+.facts div { display:flex; gap:16px; align-items:center; min-height:52px; padding:12px 0; justify-content:space-between; border-bottom:1px solid var(--border); }
 .facts dt { flex:none; color:var(--muted-foreground); }
 .facts dd { min-width:0; font-weight:700; text-align:right; overflow-wrap:anywhere; }
-.updated { gap:10px; font-size:15px; text-wrap:balance; color:var(--muted-foreground); } .updated svg { flex:none; }
+/* Created, then updated. "por <name>" moves to its own line as a whole when it doesn't fit beside the date. */
+.dates { display:grid; gap:12px; padding:16px 0; font-size:15px; color:var(--muted-foreground); }
+.dates p { display:flex; gap:10px; align-items:center; } .dates svg { flex:none; }
+.dates p > span { min-width:0; } .dates span span { display:inline-block; max-width:100%; text-wrap:balance; overflow-wrap:anywhere; }
 @media (min-width:768px) {
   .detail { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .card { padding:24px; } .facts { padding-block:8px; }
@@ -105,7 +107,6 @@ main { display:flex; flex-direction:column; gap:16px; padding:20px var(--side) 3
 .sk i { display:block; height:16px; border-radius:8px; background:var(--muted); animation:pulse 2s ease infinite; }
 :root[data-theme="dark"] .sk i { background:var(--border); }
 :root:not([data-theme="dark"]) .sk i { background:#dfe3ec; }
-.sk .line:last-child { border:0; }
 @media (min-width:768px) { .sk .line { position:relative; } .sk .line i:not(:last-child) { max-width:min(38%,170px); }.sk .line i + i { position:absolute; left:min(calc(44% + 16px),216px); } }
 @keyframes pulse { 50% { opacity:.5; } }
 
@@ -161,18 +162,21 @@ dialog[open] { animation:up .32s ease; } @keyframes up { from { transform:transl
 <script>
 const TEXT = {
   es: { back:"Volver a productos", box:"Caja", unit:"Unidad", category:"Categoría", brand:"Marca", units:"Unidades por caja",
-    updated:"Actualizado el {d}", missingTitle:"No encontramos este producto", missing:"Puede que el enlace esté incompleto o que el producto ya no esté en la lista.",
+    created:"Creado el {d}", updated:"Actualizado el {d}", by:"por {n}", missingTitle:"No encontramos este producto", missing:"Puede que el enlace esté incompleto o que el producto ya no esté en la lista.",
     see:"Ver todos los productos", offTitle:"Sin conexión", off:"Algunas páginas no se abrirán hasta que vuelva el internet.",
     errTitle:"No pudimos abrir esta página", err:"Revisa tu conexión e intenta otra vez.", retry:"Intentar otra vez", loading:"Cargando…",
     all:"Todas", categories:"Categorías", products:"Productos", home:"Inicio", users:"Usuarios", settings:"Ajustes", nav:"Navegación", account:"Mi cuenta", close:"Cerrar", admin:"Administrador", helper:"Ayudante",
     language:"Idioma", theme:"Tema", light:"Claro", dark:"Oscuro", system:"Sistema", langOff:"Necesitas internet para cambiar el idioma.", other:"Esta página no cambia en este diseño." },
   en: { back:"Back to products", box:"Box", unit:"Unit", category:"Category", brand:"Brand", units:"Units per box",
-    updated:"Updated {d}", missingTitle:"We couldn't find this product", missing:"The link may be incomplete, or the product is no longer on the list.",
+    created:"Created {d}", updated:"Updated {d}", by:"by {n}", missingTitle:"We couldn't find this product", missing:"The link may be incomplete, or the product is no longer on the list.",
     see:"See all products", offTitle:"You're offline", off:"Some pages won't open until the internet is back.",
     errTitle:"We couldn't open this page", err:"Check your connection and try again.", retry:"Try again", loading:"Loading…",
     all:"All", categories:"Categories", products:"Products", home:"Home", users:"Users", settings:"Settings", nav:"Navigation", account:"My account", close:"Close", admin:"Admin", helper:"Helper",
     language:"Language", theme:"Theme", light:"Light", dark:"Dark", system:"System", langOff:"You need internet to change the language.", other:"This page doesn't change in this design." },
 };
+// Made-up people. Date created, and who made the last change (null: nobody recorded). Anything not listed: November 28, 2026 and Ana Flores.
+const CREATED = { 2:"2026-12-12", 5:"2026-12-05", 12:"2027-01-02" };
+const BY = { 3:null, 5:"Luis Choque", 7:"María Fernanda Quispe Mamani de Gutiérrez" };
 // id, name, brand, category, box price, unit price, units per box, updated (centavos)
 const PRODUCTS = [
   [1,"Coca-Cola 2 L","Coca-Cola","Bebidas",7200,1300,6,"2026-12-28"],
@@ -191,14 +195,14 @@ const PRODUCTS = [
   [20,"Chocolate amargo intenso Para Ti 100 g","Para Ti","Galletas y dulces",24000,null,10,"2026-12-09"],
   [22,"Jabón Ola limón 220 g","Ola","Limpieza",30000,700,48,"2026-12-10"],
   [23,"Lavavajillas Bristar limón 1050 ml","Bristar","Limpieza",21600,1900,12,"2026-12-11"],
-].map(([id,name,brand,category,box,unit,units,date]) => ({id,name,brand,category,box,unit,units,date}))
+].map(([id,name,brand,category,box,unit,units,date]) => ({id,name,brand,category,box,unit,units,date,created:CREATED[id]||"2026-11-28",by:id in BY?BY[id]:"Ana Flores"}))
  .sort((a,b) => a.name.localeCompare(b.name,"es",{sensitivity:"base"}));
 // Made up, to check the longest texts and prices. Not in the list.
-const EXTREME = { id:99, name:"Galletas Trigueñas con salvado La Suprema 1 kg, contiene 4 paquetes de 250 g cada uno", brand:"Industrias Alimenticias La Suprema de Cochabamba", category:"Galletas, dulces y productos de repostería", box:9999999, unit:125000, units:80, date:"2026-09-30" };
+const EXTREME = { id:99, name:"Galletas Trigueñas con salvado La Suprema 1 kg, contiene 4 paquetes de 250 g cada uno", brand:"Industrias Alimenticias La Suprema de Cochabamba", category:"Galletas, dulces y productos de repostería", box:9999999, unit:125000, units:80, date:"2026-09-30", created:"2026-09-22", by:"Maximiliano Alejandro Fernández de Córdova y Villarroel Santa Cruz" };
 
 const ICON = (d, size=24) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const I = {
-  back:'<path d="M15 5l-7 7 7 7"/>', clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  back:'<path d="M15 5l-7 7 7 7"/>', clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', created:'<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M8 3v4M16 3v4M12 10v6M9 13h6"/>',
   box:'<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/>', alert:'<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5M12 16.2v.1"/>',
   off:'<path d="M3 3l18 18M5 12.5a10 10 0 0 1 5-2.7M14.5 10a10 10 0 0 1 4.5 2.5M8.5 16a5 5 0 0 1 7 0M12 19.5v.1M2 9a15 15 0 0 1 4.5-2.8M11 5a15 15 0 0 1 11 4"/>',
   home:'<path d="M4 11l8-7 8 7v8a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H5.5A1.5 1.5 0 0 1 4 19z"/>',
@@ -229,10 +233,10 @@ function detail(p) {
   const facts = [["brand",p.brand],["category",p.category],["units",p.units]].filter(([,v]) => v)
     .map(([k,v]) => `<div><dt>${t(k)}</dt><dd>${esc(v)}</dd></div>`).join("");
   return `${backButton()}<article class="detail"><section class="card glass"><h1 tabindex="-1">${esc(p.name)}</h1><dl class="prices">${prices}</dl></section>
-    <section class="card glass facts"><dl>${facts}</dl><p class="updated">${ICON(I.clock,20)}<span>${t("updated").replace("{d}",longDate(p.date))}</span></p></section></article>`;
+    <section class="card glass facts"><dl>${facts}</dl><footer class="dates"><p>${ICON(I.created,20)}<span><span>${t("created").replace("{d}",longDate(p.created))}</span></span></p><p>${ICON(I.clock,20)}<span><span>${t("updated").replace("{d}",longDate(p.date))}</span>${p.by?` <span>${t("by").replace("{n}",esc(p.by))}</span>`:""}</span></p></footer></section></article>`;
 }
 const skeleton = () => `${backButton()}<div class="detail sk" role="status" aria-label="${t("loading")}"><div class="card glass"><i style="width:82%;height:26px"></i><div style="display:flex;gap:28px;margin-top:22px"><i style="width:128px;height:52px"></i><i style="width:104px;height:52px"></i></div></div>
-  <div class="card glass facts">${[[22,30],[30,26],[42,10],[64,0]].map(([a,b]) => `<div class="line"><i style="width:${a}%"></i>${b?`<i style="width:${b}%"></i>`:""}</div>`).join("")}</div></div>`.replaceAll('class="line"','class="line" role="presentation"');
+  <div class="card glass facts">${[[22,30],[30,26],[42,10]].map(([a,b]) => `<div class="line"><i style="width:${a}%"></i><i style="width:${b}%"></i></div>`).join("")}<footer class="dates"><i style="width:56%"></i><i style="width:78%"></i></footer></div></div>`.replaceAll('class="line"','class="line" role="presentation"');
 
 function list() {
   const names = [...new Set(PRODUCTS.map((p) => p.category))].sort((a,b) => a.localeCompare(b,"es"));
@@ -266,7 +270,7 @@ function draw() {
   const select = (key,label,options,value) => `<label>${label}<select data-key="${key}">${options.map(([v,l]) => `<option value="${v}" ${v===value?"selected":""}>${l}</option>`).join("")}</select></label>`;
   $("proto").hidden = q.has("bare");
   $("proto").innerHTML = `<p><strong>Prototype controls</strong> (not part of the app). The list is a simplified copy of the one already built, without its brand and column buttons. Sign out is left out of the account menu.</p>` +
-    select("route","Page",[["list","Product list"],["product-2","Product: box and unit"],["product-5","Product: unit only"],["product-6","Product: box only"],["product-12","Product: no brand"],["product-99","Product: longest texts"],["product-404","Product: not found"]],route()) +
+    select("route","Page",[["list","Product list"],["product-2","Product: box and unit"],["product-5","Product: unit only"],["product-6","Product: box only"],["product-12","Product: no brand"],["product-3","Product: no person recorded"],["product-7","Product: long person's name"],["product-99","Product: longest texts"],["product-404","Product: not found"]],route()) +
     select("mode","State",[["normal","Normal"],["loading","Loading"],["error","Error"],["offline","Offline, product already open"],["offline-unopened","Offline, product not opened yet"]],state.mode) +
     select("role","Role",[["admin","Admin"],["helper","Helper"]],state.role) + select("lang","Language",[["es","Español"],["en","English"]],state.lang) + select("theme","Theme",[["system","System"],["light","Light"],["dark","Dark"]],state.theme);
 }
