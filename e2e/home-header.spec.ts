@@ -41,11 +41,13 @@ test("the shell fits at 360, 768, 1280 and 1920 px in both languages, with tabs 
       const navigation = page.getByRole("navigation", { name: nav });
       const button = header.getByRole("button", { name: account });
 
+      // The account button first: a placeholder header shows until it loads,
+      // and measuring while React swaps the two finds nothing.
+      const avatar = await box(button);
       const bar = await box(header);
       const brand = await box(
         header.getByRole("link", { name: "LumaPrice", exact: true }),
       );
-      const avatar = await box(button);
       await expect(navigation, at).toHaveCount(1);
       await expect(navigation.getByRole("link"), at).toHaveCount(links.length);
       await expectNoSidewaysScroll(page);
