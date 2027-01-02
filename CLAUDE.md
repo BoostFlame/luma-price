@@ -49,6 +49,7 @@ Add a dependency only when it removes real work; say why in the PR.
 
 ## Operations
 - **Keep-alive**: daily GitHub Actions read against SpeedSix-Dev and SpeedSix-Prod, so neither free project pauses (they pause after 7 idle days). See `docs/operations/keep-alive.md`.
+- **Dev database**: after every merge, GitHub Actions applies new migrations to SpeedSix-Dev and loads the sample products. Never paste SQL there by hand. See `docs/operations/dev-database.md`.
 - **Backups**: nightly encrypted database export from GitHub Actions, kept 30 days (free tier has no backups). See `docs/operations/backups.md`.
 
 ## Coding rules

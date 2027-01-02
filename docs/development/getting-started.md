@@ -36,7 +36,7 @@ The first `pnpm db:start` loads three made-up accounts from `supabase/seed.sql`,
 
 It also loads 25 real products with sample prices in 6 categories.
 
-The three accounts exist only locally and in CI, so never load `seed.sql` into a hosted project. The sample products alone can also be [loaded by hand into SpeedSix-Dev](../operations/environments.md#sample-products-in-speedsix-dev), never into production.
+The three accounts exist only locally and in CI, so never load `seed.sql` into a hosted project. The sample products alone are also [loaded into SpeedSix-Dev](../operations/dev-database.md) after every merge, never into production.
 
 Sign in with "Entrar con correo y contraseña" and one of these accounts. The Google button works only after the optional setup in [Google sign-in on your computer](#google-sign-in-on-your-computer).
 

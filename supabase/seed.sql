@@ -3,8 +3,8 @@
 -- THE WHOLE FILE IS FOR THE LOCAL DATABASE AND CI ONLY. Its made-up accounts
 -- have a public password, so never load this file into a hosted project.
 -- The part between the two sample-data marks at the end holds only sample
--- categories and products. That part alone may also be loaded by hand into
--- SpeedSix-Dev, with scripts/sample-data.mjs (docs/operations/environments.md),
+-- categories and products. That part alone is also loaded into SpeedSix-Dev after
+-- every merge, by scripts/dev-database.mjs (docs/operations/dev-database.md),
 -- never into production.
 -- Deploy runs `db push` without `--include-seed`, so nothing here gets there.
 -- Never put real store data or real accounts here: this file is committed.

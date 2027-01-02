@@ -10,6 +10,10 @@ supabase/rollbacks/
 supabase/config.jsonc
 supabase/seed.sql
 
+# Run with the dev database's password after every merge (dev-database.yml)
+scripts/dev-database.mjs
+scripts/sample-data.mjs
+
 # Workflows, agent prompts and agent rules
 .github/
 .claude/

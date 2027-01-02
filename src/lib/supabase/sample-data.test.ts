@@ -6,8 +6,8 @@ import { pathToFileURL } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-// The sample products are for the local database, CI and, loaded by hand,
-// SpeedSix-Dev (spec 002, AC-1.8). The sample accounts and production never.
+// The sample products are for the local database, CI and SpeedSix-Dev
+// (spec 002, AC-1.8). The sample accounts and production never.
 const root = path.resolve(__dirname, "../../..");
 const script = path.join(root, "scripts/sample-data.mjs");
 const read = (file: string) => readFileSync(path.join(root, file), "utf8");

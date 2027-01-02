@@ -44,8 +44,9 @@ Rules for the secret key:
 | Preview | Vercel > Project > Settings > Environment Variables, scope "Preview", with SpeedSix-Dev's values. |
 | Production | Same page, scope "Production", with SpeedSix-Prod's values. A change here reaches the live app only with the next Deploy. |
 | Deploy (GitHub Actions) | Repository secrets `SUPABASE_DB_URL`, `VERCEL_TOKEN`, `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`, used only by the Deploy workflow. See [Deploys](deploy.md). |
+| Dev database (GitHub Actions) | Repository secret `SUPABASE_DEV_DB_URL`: SpeedSix-Dev's connection string. Used only by the Dev database workflow, which also reads the two `KEEPALIVE_` addresses to check it isn't production. See [The dev database](dev-database.md). |
 | Backup (GitHub Actions) | Repository secret `BACKUP_PASSPHRASE`, which encrypts each backup, plus the same `SUPABASE_DB_URL` as Deploy. Used only by the Backup workflow. Keep a copy of the passphrase outside GitHub. See [Backups](backups.md). |
-| Keep-alive (GitHub Actions) | Repository secrets `KEEPALIVE_DEV_URL`, `KEEPALIVE_DEV_KEY`, `KEEPALIVE_PROD_URL` and `KEEPALIVE_PROD_KEY`: each project's address and publishable key. Used only by the Keep-alive workflow. See [Keep-alive](keep-alive.md). |
+| Keep-alive (GitHub Actions) | Repository secrets `KEEPALIVE_DEV_URL`, `KEEPALIVE_DEV_KEY`, `KEEPALIVE_PROD_URL` and `KEEPALIVE_PROD_KEY`: each project's address and publishable key. Used by the Keep-alive workflow. See [Keep-alive](keep-alive.md). |
 
 ## To do for the project owner
 
@@ -54,13 +55,14 @@ The app works locally without these. Before previews and production can use a da
 1. Create two Supabase projects (free plan) at https://supabase.com: one for dev, one for production. Both exist: SpeedSix-Dev and SpeedSix-Prod.
 2. For each, copy the project's address (`https://<project>.supabase.co`), the publishable key and a secret key (see [The variables](#the-variables)).
 3. Add them in Vercel as described above: SpeedSix-Dev's values for Preview, SpeedSix-Prod's for Production.
-4. Never paste these keys, `SUPABASE_DB_URL`, `BACKUP_PASSPHRASE` or `VERCEL_TOKEN` in an issue, PR, chat or file in the repo. If one leaks, rotate it (Supabase: Project Settings > API Keys, or Database > Settings for the password; Vercel: Account Settings > Tokens) and update Vercel and the GitHub secret.
+4. Never paste these keys, `SUPABASE_DB_URL`, `SUPABASE_DEV_DB_URL`, `BACKUP_PASSPHRASE` or `VERCEL_TOKEN` in an issue, PR, chat or file in the repo. If one leaks, rotate it (Supabase: Project Settings > API Keys, or Database > Settings for the password; Vercel: Account Settings > Tokens) and update Vercel and the GitHub secret.
 5. Do the one-time deploy setup in [Deploys](deploy.md) (the four GitHub repository secrets).
 6. Do the one-time backup setup in [Backups](backups.md) (the `BACKUP_PASSPHRASE` secret).
 7. In **both** Supabase projects, open the Auth settings and turn off new sign-ups. Accounts are created by an Admin. `supabase/config.jsonc` turns sign-ups off only locally and in CI, and every new account gets an active Helper profile, so do this before the store's data goes in.
 8. Create the first Admin: see [The first Admin](first-admin.md).
 9. Set up sign-in in **each** Supabase project: see [Google sign-in](#google-sign-in).
 10. Do the one-time keep-alive setup in [Keep-alive](keep-alive.md) (the four `KEEPALIVE_` repository secrets).
+11. Do the one-time dev database setup in [The dev database](dev-database.md) (the `SUPABASE_DEV_DB_URL` secret).
 
 ## Google sign-in
 
@@ -113,40 +115,15 @@ Follow this order, or nobody can get in:
 - Reopening the app days later, the person is still signed in. Repeat the sign-in on an iPhone with the app on the home screen.
 - With the Email provider off: Google sign-in works, adding an account works and the password option is hidden. Turn it on again and the option returns.
 
-For the Users page, first apply its database change to SpeedSix-Dev (`supabase/migrations/20261231060000_manage_people.sql`). Previews never do it by themselves. Then check:
+For the Users page, check:
 
 - A person added on the page signs in with Google and has the role that was picked.
 - After that sign-in, their name shows on the Users page.
 - No email arrives when they are added.
 
-### Sample products in SpeedSix-Dev
+### Database changes and sample products in SpeedSix-Dev
 
-PR previews use SpeedSix-Dev and need products to show. Loading them is done by hand. They are real products with sample prices, not the store's prices. **Never do this in SpeedSix-Prod.**
-
-1. On your computer, open the project folder on an up-to-date `master`, after the change that added the sample products is merged.
-2. In Supabase, open SpeedSix-Dev and check that the project name at the top says **SpeedSix-Dev**.
-3. Apply the database change once: open SQL Editor, paste everything in `supabase/migrations/20270101120000_products_and_categories.sql` and press Run. The earlier files in `supabase/migrations/` must already be there. If it says something "already exists", the change was applied before: go on.
-4. Copy the samples. On a Mac, run `node scripts/sample-data.mjs | pbcopy`. On another computer, run `node scripts/sample-data.mjs` and copy everything it prints.
-5. In a new SQL Editor query, paste. Check that accents read well (for example "Azúcar extrafina Guabirá 1 kg"), check the project name again and press Run.
-6. In Table Editor, check that `products` has the 25 samples and `categories` the 6 sample names.
-
-Running it again adds nothing and changes no other data, except that a sample product someone deleted, or a sample category someone deleted or renamed, comes back.
-
-Never paste `supabase/seed.sql` itself: it also holds three accounts with a public password.
-
-**To take the samples out** (also after loading them into the wrong project):
-
-1. In the SQL Editor, run `delete from public.products where id::text like 'aaaaaaaa-0000-4000-8000-%';`
-2. In Table Editor, delete the sample categories. The database refuses to delete one that a product still uses. A category the store itself uses must stay, even if it has a sample name.
-
-### Store currency in SpeedSix-Dev
-
-PR previews that show prices will need the store's currency setting. Add it by hand, once, after this change is merged. Production gets it only through [Deploy](deploy.md), so don't run it in SpeedSix-Prod.
-
-1. On your computer, open the project folder on an up-to-date `master`.
-2. In Supabase, open SpeedSix-Dev and check that the project name at the top says **SpeedSix-Dev**.
-3. In SQL Editor, paste everything in `supabase/migrations/20270101130000_store_settings.sql` and press Run. The products and categories change (`20270101120000_products_and_categories.sql`) must already be there. If it says something "already exists", the change was applied before: go on.
-4. In Table Editor, check that `store_settings` has one row with `BOB`.
+Nothing to do by hand: after every merge, the `Dev database` workflow applies the new database changes to SpeedSix-Dev and loads the sample products. See [The dev database](dev-database.md).
 
 ### Only if password resets are used again
 
@@ -154,4 +131,4 @@ Nothing in the app links to them. They need your own email sending service (SMTP
 
 Every page needs the Supabase variables, previews included: without them the app shows an error.
 
-Database changes reach production only when the project owner runs the Deploy workflow (see [Deploys](deploy.md)). The nightly backup is described in [Backups](backups.md). The daily keep-alive is described in [Keep-alive](keep-alive.md).
+Database changes reach production only when the project owner runs the Deploy workflow (see [Deploys](deploy.md)). They reach SpeedSix-Dev by themselves after each merge (see [The dev database](dev-database.md)). The nightly backup is described in [Backups](backups.md). The daily keep-alive is described in [Keep-alive](keep-alive.md).
