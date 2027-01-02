@@ -384,6 +384,85 @@
         color: var(--muted-foreground);
       }
 
+      /* From 768 px: one table instead of the rows */
+      .table {
+        border-radius: 24px;
+        overflow: hidden;
+      }
+      .table table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      .table th,
+      .table td {
+        padding: 10px 12px;
+        text-align: left;
+        vertical-align: middle;
+        overflow-wrap: anywhere;
+      }
+      .table :is(th, td):first-child {
+        padding-left: 22px;
+      }
+      .table :is(th, td):last-child {
+        padding-right: 22px;
+      }
+      .table thead th {
+        height: 48px;
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--muted-foreground);
+        background: var(--muted);
+      }
+      .table .c-name {
+        width: 42%;
+      }
+      .table .c-brand {
+        width: 26%;
+      }
+      .table .c-price {
+        width: 16%;
+      }
+      .table .num {
+        text-align: right;
+        white-space: nowrap;
+        overflow-wrap: normal;
+      }
+      .table tbody tr {
+        height: 68px;
+        border-top: 1px solid var(--border);
+        transition: background-color 150ms ease;
+      }
+      .table tbody tr[data-open] {
+        cursor: pointer;
+      }
+      .table tbody tr[data-open]:hover {
+        background: var(--accent);
+      }
+      .table tbody tr:focus-within {
+        outline: 3px solid var(--ring);
+        outline-offset: -3px;
+      }
+      .table tbody tr:last-child:focus-within {
+        border-radius: 0 0 23px 23px;
+      }
+      .table a {
+        color: inherit;
+        text-decoration: none;
+        outline: none;
+      }
+      .table .brandname {
+        margin: 0;
+      }
+      .line {
+        display: block;
+        height: 16px;
+        border-radius: 8px;
+        background: var(--border);
+      }
+      .num .line {
+        margin-left: auto;
+      }
+
       /* Messages */
       h1,
       h2 {
@@ -505,10 +584,6 @@
         .chip {
           max-width: 100%;
         }
-        .list {
-          gap: 16px;
-          grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
-        }
         .message {
           padding: 56px 24px;
         }
@@ -550,6 +625,8 @@
           title: "Productos",
           categories: "Categorías",
           all: "Todas",
+          product: "Producto",
+          brand: "Marca",
           box: "Caja",
           unit: "Unidad",
           count: (n) => `${n} ${n === 1 ? "producto" : "productos"}`,
@@ -578,6 +655,8 @@
           title: "Products",
           categories: "Categories",
           all: "All",
+          product: "Product",
+          brand: "Brand",
           box: "Box",
           unit: "Unit",
           count: (n) => `${n} ${n === 1 ? "product" : "products"}`,
@@ -799,12 +878,31 @@
         return `<button type="button" class="chip" aria-pressed="${on}" data-cat="${esc(value ?? "")}"><span>${esc(label)}</span> <span class="n">${count}</span></button>`;
       }
 
+      const one = (cents, caption) =>
+        cents === null
+          ? ""
+          : `<span><b>${price(cents)}</b><small>${caption}</small></span>`;
+      const boxCaption = (p) => t().box + (p.units ? ` × ${p.units}` : "");
+
+      // Tablets and computers show a table, phones show rows.
+      const wide = matchMedia("(min-width: 48rem)");
+
+      function table(rows) {
+        const s = t();
+        return `<div class="table glass still"><table><thead><tr><th scope="col" class="c-name">${s.product}</th><th scope="col" class="c-brand">${s.brand}</th><th scope="col" class="c-price num">${s.box}</th><th scope="col" class="c-price num">${s.unit}</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+      }
+
+      function tableRow(p) {
+        return `<tr data-open="${esc(p.name)}"><td><a href="#" class="name">${esc(p.name)}</a></td><td><span class="brandname">${esc(p.brand ?? "")}</span></td><td class="num"><span class="prices">${one(p.box, boxCaption(p))}</span></td><td class="num"><span class="prices">${one(p.unit, t().unit)}</span></td></tr>`;
+      }
+
+      const bone = (width) =>
+        `<span class="line bone" style="width: ${width}px"></span>`;
+      const boneRow = () =>
+        `<tr><td>${bone(220)}</td><td>${bone(110)}</td><td class="num">${bone(80)}</td><td class="num">${bone(70)}</td></tr>`;
+
       function row(p) {
-        const one = (cents, caption) =>
-          cents === null
-            ? ""
-            : `<span><b>${price(cents)}</b><small>${caption}</small></span>`;
-        const box = t().box + (p.units ? ` × ${p.units}` : "");
+        const box = boxCaption(p);
         return `<li><a href="#" class="row glass still" data-open="${esc(p.name)}"><span class="what"><span class="name">${esc(p.name)}</span>${p.brand ? `<span class="brandname">${esc(p.brand)}</span>` : ""}</span><span class="prices">${one(p.box, box)}${one(p.unit, t().unit)}</span></a></li>`;
       }
 
@@ -817,7 +915,7 @@
         if (view.page)
           return `<section class="message standin"><h2>${esc(view.page)}</h2><p class="muted">${s.standin}</p><button type="button" class="btn" data-back>${s.back}</button></section>`;
         if (view.state === "loading")
-          return `<div role="status" aria-label="${s.loading}" style="display: grid; gap: 16px"><div class="chips">${'<span class="chip bone"></span>'.repeat(4)}</div><div class="list">${'<div class="row glass bone"></div>'.repeat(6)}</div></div>`;
+          return `<div role="status" aria-label="${s.loading}" style="display: grid; gap: 16px"><div class="chips">${'<span class="chip bone"></span>'.repeat(4)}</div>${wide.matches ? table(boneRow().repeat(8)) : `<div class="list">${'<div class="row glass bone"></div>'.repeat(6)}</div>`}</div>`;
         if (view.state === "error")
           return message({
             name: "alert",
@@ -841,7 +939,9 @@
             : "";
         return `${offline}<div class="chips" role="group" aria-label="${s.categories}">${chip(s.all, products.length, null)}${categories.map((c) => chip(c, count(c), c)).join("")}</div>${
           list.length
-            ? `<ul class="list">${list.map(row).join("")}</ul>`
+            ? wide.matches
+              ? table(list.map(tableRow).join(""))
+              : `<ul class="list">${list.map(row).join("")}</ul>`
             : message({
                 name: "box",
                 title: s.emptyTitle,
@@ -911,7 +1011,7 @@
       }
 
       app.addEventListener("click", (event) => {
-        const el = event.target.closest("button, a");
+        const el = event.target.closest("button, [data-open]");
         if (!el) return;
         event.preventDefault();
         const { cat, open: product, nav: to } = el.dataset;
@@ -968,6 +1068,7 @@
         document.documentElement.classList.toggle("shot", options.has("shot"));
         render();
       }
+      wide.addEventListener("change", render);
       addEventListener("hashchange", fromAddress);
       fromAddress();
     </script>
