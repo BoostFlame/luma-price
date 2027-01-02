@@ -88,7 +88,7 @@ main { display:flex; flex-direction:column; gap:16px; padding:20px var(--side) 3
 .facts div { display:flex; gap:16px; align-items:center; min-height:52px; padding:12px 0; justify-content:space-between; border-bottom:1px solid var(--border); }
 .facts dt { flex:none; color:var(--muted-foreground); }
 .facts dd { min-width:0; font-weight:700; text-align:right; overflow-wrap:anywhere; }
-/* Created, then updated. "por <name>" moves to its own line as a whole when it doesn't fit beside the date. */
+/* Created, then updated. "por <name>" (Admin only) moves to its own line as a whole when it doesn't fit beside the date. */
 .dates { display:grid; gap:12px; padding:16px 0; font-size:15px; color:var(--muted-foreground); }
 .dates p { display:flex; gap:10px; align-items:center; } .dates svg { flex:none; }
 .dates p > span { min-width:0; } .dates span span { display:inline-block; max-width:100%; text-wrap:balance; overflow-wrap:anywhere; }
@@ -228,12 +228,14 @@ const backButton = () => `<button class="btn glass back" data-do="back">${ICON(I
 const message = (icon, title, text, action="", error=false) => `<section class="message glass" ${error?'role="alert"':""}><span class="round ${error?"error":""}">${ICON(icon,30)}</span><h1 tabindex="-1">${title}</h1><p>${text}</p>${action}</section>`;
 
 function detail(p) {
+  // Only an Admin gets the name. In the app the server and database must never send it to a Helper.
+  const by = state.role==="admin" ? p.by : null;
   const prices = [["box",boxLabel(p)],["unit",t("unit")]].filter(([k]) => p[k]!==null)
     .map(([k,label]) => `<div><dt>${label}</dt><dd>${price(p[k])}</dd></div>`).join("");
   const facts = [["brand",p.brand],["category",p.category],["units",p.units]].filter(([,v]) => v)
     .map(([k,v]) => `<div><dt>${t(k)}</dt><dd>${esc(v)}</dd></div>`).join("");
   return `${backButton()}<article class="detail"><section class="card glass"><h1 tabindex="-1">${esc(p.name)}</h1><dl class="prices">${prices}</dl></section>
-    <section class="card glass facts"><dl>${facts}</dl><footer class="dates"><p>${ICON(I.created,20)}<span><span>${t("created").replace("{d}",longDate(p.created))}</span></span></p><p>${ICON(I.clock,20)}<span><span>${t("updated").replace("{d}",longDate(p.date))}</span>${p.by?` <span>${t("by").replace("{n}",esc(p.by))}</span>`:""}</span></p></footer></section></article>`;
+    <section class="card glass facts"><dl>${facts}</dl><footer class="dates"><p>${ICON(I.created,20)}<span><span>${t("created").replace("{d}",longDate(p.created))}</span></span></p><p>${ICON(I.clock,20)}<span><span>${t("updated").replace("{d}",longDate(p.date))}</span>${by?` <span>${t("by").replace("{n}",esc(by))}</span>`:""}</span></p></footer></section></article>`;
 }
 const skeleton = () => `${backButton()}<div class="detail sk" role="status" aria-label="${t("loading")}"><div class="card glass"><i style="width:82%;height:26px"></i><div style="display:flex;gap:28px;margin-top:22px"><i style="width:128px;height:52px"></i><i style="width:104px;height:52px"></i></div></div>
   <div class="card glass facts">${[[22,30],[30,26],[42,10]].map(([a,b]) => `<div class="line"><i style="width:${a}%"></i><i style="width:${b}%"></i></div>`).join("")}<footer class="dates"><i style="width:56%"></i><i style="width:78%"></i></footer></div></div>`.replaceAll('class="line"','class="line" role="presentation"');
@@ -269,7 +271,7 @@ function draw() {
   $("menu").innerHTML = `<div class="grab"></div><div class="head"><h2>${t("account")}</h2><button class="close" data-do="close" aria-label="${t("close")}">${ICON(I.close)}</button></div><div class="who"><i class="avatar" style="font-style:normal">${initial}</i><div>${admin?"admin@tienda.bo":"ayudante@tienda.bo"}<br><span>${t(state.role)}</span></div></div>${seg("lang",[["es","Español"],["en","English"]],offline(),offline()?t("langOff"):"")}${seg("theme",[["light",t("light")],["dark",t("dark")],["system",t("system")]])}`;
   const select = (key,label,options,value) => `<label>${label}<select data-key="${key}">${options.map(([v,l]) => `<option value="${v}" ${v===value?"selected":""}>${l}</option>`).join("")}</select></label>`;
   $("proto").hidden = q.has("bare");
-  $("proto").innerHTML = `<p><strong>Prototype controls</strong> (not part of the app). The list is a simplified copy of the one already built, without its brand and column buttons. Sign out is left out of the account menu.</p>` +
+  $("proto").innerHTML = `<p><strong>Prototype controls</strong> (not part of the app). The list is a simplified copy of the one already built, without its brand and column buttons. Sign out is left out of the account menu. Only the Admin role shows who last updated a product.</p>` +
     select("route","Page",[["list","Product list"],["product-2","Product: box and unit"],["product-5","Product: unit only"],["product-6","Product: box only"],["product-12","Product: no brand"],["product-3","Product: no person recorded"],["product-7","Product: long person's name"],["product-99","Product: longest texts"],["product-404","Product: not found"]],route()) +
     select("mode","State",[["normal","Normal"],["loading","Loading"],["error","Error"],["offline","Offline, product already open"],["offline-unopened","Offline, product not opened yet"]],state.mode) +
     select("role","Role",[["admin","Admin"],["helper","Helper"]],state.role) + select("lang","Language",[["es","Español"],["en","English"]],state.lang) + select("theme","Theme",[["system","System"],["light","Light"],["dark","Dark"]],state.theme);
