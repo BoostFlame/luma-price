@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
+import { FIVE_CHECKS } from "./checks.ts";
 import { type AgentKind, agentName, WRITERS } from "./claude.ts";
 import { MAX_TRIES } from "./config.ts";
 import { promptFor, textOf, ticketFile, writeInput } from "./context.ts";
+import { TYPES_FILE } from "./database.ts";
 import type { GitHub, Issue } from "./github.ts";
 import type { Logger } from "./log.ts";
 import {
@@ -13,7 +15,12 @@ import {
 } from "./planned-tests.ts";
 import { clean, type Plan, planComment } from "./render.ts";
 import type { Repo } from "./repo.ts";
-import type { AgentRun, CommandResult, Sandbox } from "./sandbox.ts";
+import {
+  type AgentRun,
+  type CommandResult,
+  type Sandbox,
+  TYPES_CHECK,
+} from "./sandbox.ts";
 import { problems, type Schema } from "./schema.ts";
 import type { Reply, Step, Store, Ticket, TicketData } from "./store.ts";
 
@@ -74,6 +81,9 @@ export class TextChanged extends Error {
 
 export const tail = (text: string, size = 3000) =>
   text.length > size ? `...${text.slice(-size)}` : text;
+/** A failed check for the agent that fixes it. The types need their whole difference, not only its end. */
+export const failedCheck = (r: CommandResult) =>
+  `The ${r.name} check failed:\n${tail(r.log, r.name === TYPES_CHECK ? 20_000 : undefined)}`;
 
 /** Steps where a change the project owner asks for goes to the designer. */
 export const isDesign = (step: Step | undefined): boolean =>
@@ -277,17 +287,29 @@ export class AgentSteps {
     const saved = this.c.store.finishedRun(ticket) as CommandResult[] | null;
     if (saved) return saved;
     this.c.store.startRun(ticket);
+    const types =
+      list === FIVE_CHECKS &&
+      (await this.changesTables(ticket.data.head ?? ""));
     const results = await this.c.sandbox.checks({
       issue: ticket.issue,
       dir: this.runDir(ticket),
       branch: ticket.data.branch ?? "",
       commit,
       commands: list,
+      types,
       signal,
     });
     this.c.at?.("checks finished");
     this.c.store.finishRun(ticket, results);
     return results;
+  }
+  /** Only these tickets can make the types file wrong, so no other ticket is sent back for it. */
+  private async changesTables(head: string): Promise<boolean> {
+    const { repo } = this.c;
+    return (await repo.changes(await repo.forkPoint(head), head)).some(
+      ({ path: file }) =>
+        file.startsWith("supabase/migrations/") || file === TYPES_FILE,
+    );
   }
   protected report(results: CommandResult[]): TestReport {
     const all: TestReport = { results: [], broken: [] };

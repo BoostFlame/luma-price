@@ -38,7 +38,7 @@ Follow `plan-template.md`: nine sections, always in that order. Name things exac
    - The fields are `criterion`, `file` (`null` for a screenshot), `test`, `type` (`unit`, `database`, `e2e`, `role` or `screenshot`), `expected_today` and `why_today`.
    - Set `expected_today` to `pass` only for a criterion that already holds and must keep holding, and say so in the reason. Otherwise it is `fail`.
    - Use the type `screenshot` for purely visual work that no test can check, and name the approved design or rule to compare with.
-6. **Files** (`files`): every file to add, change or delete and the exact change: components, functions, props, routes, schema fields and message keys by name. Include `messages/es.json` and `messages/en.json` for new text, `docs/pages/<page>.md` when a page changes and `supabase/migrations/` when the schema changes.
+6. **Files** (`files`): every file to add, change or delete and the exact change: components, functions, props, routes, schema fields and message keys by name. Include `messages/es.json` and `messages/en.json` for new text, `docs/pages/<page>.md` when a page changes and `supabase/migrations/` and `src/lib/database.types.ts` when the schema changes. The developer writes that types file by hand, because it has no database, and the runner compares it with the real tables. So name the fields to add, and never plan to run `pnpm db:types` or `pnpm db:migrate`.
 7. **Steps** (`steps`): the order of work, with what is true after each step. The app still builds after every one.
 8. **Technical choices** (`technical_choices`): what you decided alone, and why.
 9. **Not included** (`not_included`): what this ticket leaves out.

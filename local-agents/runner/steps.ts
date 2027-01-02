@@ -1,5 +1,9 @@
 import { FIVE_CHECKS, newTests } from "./checks.ts";
-import { type DeveloperAnswer as BuildAnswer, tail } from "./agents.ts";
+import {
+  type DeveloperAnswer as BuildAnswer,
+  failedCheck,
+  tail,
+} from "./agents.ts";
 import { MAX_ROUNDS } from "./config.ts";
 import { DesignSteps, NOT_SCANNED } from "./design.ts";
 import { promptFor, writeInput } from "./context.ts";
@@ -17,6 +21,7 @@ import {
   questionsComment,
   type VersionNote,
 } from "./render.ts";
+import { TYPES_CHECK } from "./sandbox.ts";
 import type { Ticket } from "./store.ts";
 
 type ArchitectAnswer = {
@@ -425,7 +430,7 @@ export class Steps extends DesignSteps {
     if (failed.length || planned.length) {
       const problem = [
         ...planned.map((p) => `- ${p}`),
-        ...failed.map((r) => `- The ${r.name} check failed:\n${tail(r.log)}`),
+        ...failed.map((r) => `- ${failedCheck(r)}`),
       ].join("\n");
       return this.again(ticket, ticket.data.pushed ? "fix" : "build", problem, {
         sameRound: undefined,
@@ -435,6 +440,7 @@ export class Steps extends DesignSteps {
       data: {
         checked: ticket.data.head,
         databaseTests: databaseTests(this.report(results)),
+        typesChecked: results.some((r) => r.name === TYPES_CHECK && r.ok),
       },
     });
     log.say(ticket.issue, "all five checks passed");

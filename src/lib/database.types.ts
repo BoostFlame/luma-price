@@ -47,14 +47,14 @@ export type Database = {
           created_at?: string;
           id?: string;
           name: string;
-          name_key?: string;
+          name_key?: never;
           updated_at?: string;
         };
         Update: {
           created_at?: string;
           id?: string;
           name?: string;
-          name_key?: string;
+          name_key?: never;
           updated_at?: string;
         };
         Relationships: [];

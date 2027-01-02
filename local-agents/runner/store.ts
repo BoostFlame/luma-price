@@ -130,6 +130,8 @@ export type TicketData = {
   /** Master was added before the reviewers looked, so the round doesn't go up. */
   sameRound?: boolean;
   /** The database tests in the last full check: how many ran in each file, and how many were skipped. */
+  /** The runner compared the database types file with the real tables, and it matched. */
+  typesChecked?: boolean;
   databaseTests?: { file: string; passed: number; skipped: number }[];
   /** What QA found last, for a look at only what master changed. */
   qaResults?: unknown;

@@ -11,7 +11,7 @@ import {
   WRITERS,
 } from "./claude.ts";
 import { AGENTS } from "./config.ts";
-import { INBOX, PROJECT, type TestDatabase } from "./database.ts";
+import { INBOX, PROJECT, type TestDatabase, TYPES_FILE } from "./database.ts";
 import { LABEL, limits, NAME, NET } from "./docker.ts";
 import { exec, must, ToolError } from "./exec.ts";
 import { clean } from "./render.ts";
@@ -68,8 +68,13 @@ export type CheckJob = {
   branch: string;
   commit: string;
   commands: Command[];
+  /** Also compare the database types file with the real tables. */
+  types?: boolean;
   signal: AbortSignal;
 };
+
+/** The extra check's name in the results. */
+export const TYPES_CHECK = "database types";
 
 /** Where agents and checks run. Tests use a stand-in without Docker. */
 export type Sandbox = {
@@ -539,6 +544,29 @@ export class DockerSandbox implements Sandbox {
     };
   }
 
+  /** Compares the commit's types file with what the running test database gives. */
+  private async compareTypes(job: CheckJob): Promise<CommandResult> {
+    const written = (await this.repo.file(job.commit, TYPES_FILE)) ?? "";
+    const real = await this.database.types();
+    const ok = written === real;
+    let log = `${TYPES_FILE} matches the real tables.`;
+    if (!ok) {
+      writeFileSync(path.join(job.dir, "types-written.ts"), written);
+      writeFileSync(path.join(job.dir, "types-real.ts"), real);
+      const diff = await exec(
+        "git",
+        [
+          ...["diff", "--no-index", "--no-ext-diff", "--no-color"],
+          ...["types-written.ts", "types-real.ts"],
+        ],
+        { cwd: job.dir },
+      );
+      log = `${TYPES_FILE} doesn't match the real tables. Apply exactly this difference to it by hand (\`-\` is what the file has now, \`+\` is what the database gives):\n${diff.stdout}`;
+    }
+    writeFileSync(path.join(job.dir, "database-types.log"), log);
+    return { name: TYPES_CHECK, ok, log, report: null };
+  }
+
   async checks(job: CheckJob): Promise<CommandResult[]> {
     const volumes = await this.workspace(
       "checks",
@@ -593,6 +621,7 @@ export class DockerSandbox implements Sandbox {
         }
         results.push({ name: command.name, ok: run.code === 0, log, report });
       }
+      if (job.types) results.push(await this.compareTypes(job));
       return results;
     } finally {
       await this.database.stop();
