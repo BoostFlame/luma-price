@@ -1,0 +1,975 @@
+<!doctype html>
+<!--
+  Design prototype for ticket 135: the product list on the home page. Not app code.
+  Colors, sizes and components follow docs/designs/design-system.md.
+  Address options: #state=<name>&cat=<category>&lang=es|en&theme=light|dark&shot=1
+  (shot hides the review bar).
+-->
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="robots" content="noindex" />
+    <title>LumaPrice · Inicio (diseño 135)</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --background: #f5f6fb;
+        --foreground: #111827;
+        --card: #ffffff;
+        --primary: #3730a3;
+        --primary-foreground: #ffffff;
+        --muted: #eef0f5;
+        --muted-foreground: #4b5563;
+        --accent: #e0e7ff;
+        --accent-foreground: #1e1b6b;
+        --destructive: #b91c1c;
+        --border: #c9ceda;
+        --ring: #3730a3;
+        --glass: rgb(255 255 255 / 0.74);
+        --glass-solid: #ffffff;
+        --glass-border: rgb(255 255 255 / 0.85);
+        --glass-shadow:
+          0 8px 30px rgb(55 48 163 / 0.12), 0 1px 2px rgb(17 24 39 / 0.06);
+        --blob-1: #c7d2fe;
+        --blob-2: #e9d5ff;
+        --blob-3: #bae6fd;
+        --text-body: 1.0625rem;
+        --text-title: 1.375rem;
+        --side: 18px;
+      }
+      :root[data-theme="dark"] {
+        color-scheme: dark;
+        --background: #0b0f19;
+        --foreground: #f3f4f6;
+        --card: #151b2b;
+        --primary: #a5b4fc;
+        --primary-foreground: #0b0f19;
+        --muted: #1c2338;
+        --muted-foreground: #aab2c5;
+        --accent: #2a3358;
+        --accent-foreground: #e0e7ff;
+        --destructive: #fca5a5;
+        --border: #2b3450;
+        --ring: #a5b4fc;
+        --glass: rgb(24 30 48 / 0.72);
+        --glass-solid: #151b2b;
+        --glass-border: rgb(255 255 255 / 0.12);
+        --glass-shadow:
+          0 10px 34px rgb(0 0 0 / 0.45), 0 1px 2px rgb(0 0 0 / 0.4);
+        --blob-1: #2e2a8a;
+        --blob-2: #4c1d95;
+        --blob-3: #0c4a6e;
+      }
+      @media (min-width: 48rem) {
+        :root {
+          --text-body: 1rem;
+          --text-title: 1.25rem;
+          --side: clamp(24px, 2.5vw, 32px);
+        }
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      body {
+        background: var(--background);
+        color: var(--foreground);
+        font-family:
+          -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI",
+          system-ui, Roboto, sans-serif;
+        font-size: var(--text-body);
+        line-height: 1.35;
+        overflow-wrap: break-word;
+      }
+      body::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        z-index: -1;
+        pointer-events: none;
+        opacity: 0.7;
+        background:
+          radial-gradient(
+            420px 360px at 8% -4%,
+            var(--blob-1),
+            transparent 70%
+          ),
+          radial-gradient(
+            380px 340px at 100% 30%,
+            var(--blob-2),
+            transparent 70%
+          ),
+          radial-gradient(
+            420px 380px at 0% 100%,
+            var(--blob-3),
+            transparent 70%
+          );
+      }
+      button,
+      select {
+        font: inherit;
+        color: inherit;
+      }
+      button {
+        cursor: pointer;
+        border: 0;
+        background: none;
+      }
+      svg {
+        flex: none;
+        display: block;
+      }
+      :focus-visible {
+        outline: 3px solid var(--ring);
+        outline-offset: 2px;
+      }
+      .sr {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+      .glass {
+        background: var(--glass);
+        -webkit-backdrop-filter: blur(22px) saturate(180%);
+        backdrop-filter: blur(22px) saturate(180%);
+        border: 1px solid var(--glass-border);
+        box-shadow: var(--glass-shadow);
+      }
+      /* Product rows: the glass look without the live blur. Only the soft page
+         color is behind them, so it looks the same and 500 rows scroll well. */
+      .glass.still {
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+      }
+      @media (prefers-reduced-transparency: reduce) {
+        .glass {
+          background: var(--glass-solid);
+          -webkit-backdrop-filter: none;
+          backdrop-filter: none;
+        }
+      }
+
+      /* Review bar: only for this prototype, never part of the app. */
+      .review {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        padding: 6px 10px;
+        background: #111827;
+        color: #ffffff;
+        font-size: 14px;
+      }
+      .review select,
+      .review button {
+        min-height: 44px;
+        border-radius: 10px;
+        background: #ffffff;
+        color: #111827;
+        border: 0;
+        padding: 0 10px;
+        font-weight: 600;
+      }
+      .review select {
+        flex: 1;
+        min-width: 0;
+        max-width: 420px;
+      }
+      .review :focus-visible {
+        outline-color: #a5b4fc;
+      }
+      .shot .review {
+        display: none;
+      }
+
+      /* App frame, as built in ticket 18 */
+      .top {
+        position: sticky;
+        top: 10px;
+        z-index: 30;
+        margin: 10px 10px 0;
+        min-height: 64px;
+        border-radius: 24px;
+        padding: 0 8px 0 16px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .brand {
+        margin-right: auto;
+        min-height: 44px;
+        font-size: 1.375rem;
+        font-weight: 700;
+        padding: 0;
+      }
+      .top nav {
+        display: none;
+      }
+      .avatar {
+        width: 48px;
+        height: 48px;
+        flex: none;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        background: var(--accent);
+        color: var(--accent-foreground);
+        border: 1.5px solid var(--primary);
+        font-size: 18px;
+        font-weight: 700;
+      }
+      main {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        padding: 20px var(--side) 32px;
+      }
+      .tabs {
+        position: fixed;
+        inset: auto 20px calc(14px + env(safe-area-inset-bottom));
+        z-index: 30;
+        display: flex;
+        gap: 4px;
+        padding: 6px;
+        border-radius: 32px;
+      }
+      .tabs button {
+        flex: 1;
+        min-width: 0;
+        min-height: 60px;
+        border-radius: 26px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--muted-foreground);
+      }
+      .top nav button[aria-current="page"],
+      .tabs button[aria-current="page"] {
+        background: var(--accent);
+        color: var(--accent-foreground);
+      }
+      .tab-room {
+        height: calc(84px + env(safe-area-inset-bottom));
+      }
+
+      /* Category chips: one line that scrolls sideways on a phone, edge to
+         edge, so a cut-off chip shows there is more. */
+      .chips {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: -6px calc(-1 * var(--side));
+        padding: 6px var(--side);
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scrollbar-width: none;
+      }
+      .chips::-webkit-scrollbar {
+        display: none;
+      }
+      .chip {
+        flex: none;
+        max-width: 280px;
+        min-height: 48px;
+        padding: 6px 16px;
+        border-radius: 24px;
+        border: 1.5px solid var(--border);
+        background: var(--card);
+        color: var(--foreground);
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 16px;
+        font-weight: 600;
+        line-height: 1.2;
+        text-align: left;
+        transition: transform 150ms ease;
+      }
+      .chip > span:first-child {
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      .chip .n {
+        color: var(--muted-foreground);
+        font-weight: 400;
+        font-variant-numeric: tabular-nums;
+      }
+      .chip:active {
+        transform: scale(0.97);
+      }
+      .chip[aria-pressed="true"] {
+        background: var(--primary);
+        border-color: var(--primary);
+        color: var(--primary-foreground);
+        font-weight: 700;
+      }
+      .chip[aria-pressed="true"] .n {
+        color: inherit;
+      }
+
+      /* Product rows */
+      .list {
+        list-style: none;
+        padding: 0;
+        display: grid;
+        gap: 12px;
+      }
+      .list li {
+        min-width: 0;
+      }
+      .row {
+        width: 100%;
+        height: 100%;
+        min-height: 84px;
+        border-radius: 24px;
+        padding: 14px 18px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        color: inherit;
+        text-align: left;
+        text-decoration: none;
+        transition: transform 150ms ease;
+      }
+      .row:hover {
+        transform: translateY(-2px);
+      }
+      .row:active {
+        transform: scale(0.985);
+      }
+      .what {
+        flex: 1;
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      .name {
+        display: block;
+        font-weight: 700;
+        /* Keeps "900 ml" from leaving "ml" alone on the last line. */
+        text-wrap: balance;
+      }
+      .brandname {
+        display: block;
+        margin-top: 2px;
+        font-size: 15px;
+        color: var(--muted-foreground);
+      }
+      .prices {
+        flex: none;
+        display: grid;
+        gap: 8px;
+        text-align: right;
+        white-space: nowrap;
+      }
+      .prices b {
+        display: block;
+        font-size: 20px;
+        font-weight: 800;
+        line-height: 1.2;
+        font-variant-numeric: tabular-nums;
+      }
+      .prices small {
+        display: block;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--muted-foreground);
+      }
+
+      /* Messages */
+      h1,
+      h2 {
+        font-size: var(--text-title);
+        font-weight: 700;
+        line-height: 1.25;
+        text-wrap: balance;
+      }
+      .muted {
+        color: var(--muted-foreground);
+      }
+      .btn {
+        min-height: 48px;
+        min-width: 120px;
+        border-radius: 16px;
+        padding: 8px 20px;
+        font-size: 16px;
+        font-weight: 600;
+        background: var(--primary);
+        color: var(--primary-foreground);
+        transition: transform 150ms ease;
+      }
+      .btn:active {
+        transform: scale(0.97);
+      }
+      .banner {
+        display: flex;
+        gap: 12px;
+        border-radius: 24px;
+        padding: 14px 16px;
+        font-size: 16px;
+        background: var(--accent);
+        color: var(--accent-foreground);
+      }
+      .banner strong {
+        display: block;
+      }
+      .message {
+        border-radius: 24px;
+        padding: 36px 20px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 12px;
+        text-align: center;
+      }
+      .message p {
+        max-width: 34rem;
+        text-wrap: balance;
+      }
+      .disc {
+        width: 64px;
+        height: 64px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        background: var(--accent);
+        color: var(--accent-foreground);
+      }
+      .disc.error {
+        background: var(--card);
+        color: var(--destructive);
+        border: 1.5px solid var(--destructive);
+      }
+      .standin {
+        border: 2px dashed var(--muted-foreground);
+        background: var(--card);
+      }
+      .bone {
+        animation: pulse 2s ease infinite;
+      }
+      .chip.bone {
+        width: 112px;
+      }
+      @keyframes pulse {
+        50% {
+          opacity: 0.5;
+        }
+      }
+
+      @media (min-width: 48rem) {
+        .top {
+          top: 14px;
+          margin: 14px var(--side) 0;
+          padding: 0 10px 0 22px;
+          gap: 14px;
+        }
+        .brand {
+          margin-right: 10px;
+          font-size: var(--text-title);
+        }
+        .top nav {
+          display: flex;
+          gap: 4px;
+        }
+        .top nav button {
+          min-height: 48px;
+          padding: 0 16px;
+          border-radius: 24px;
+          display: flex;
+          gap: 8px;
+          align-items: center;
+          font-weight: 600;
+          color: var(--muted-foreground);
+        }
+        .avatar {
+          margin-left: auto;
+        }
+        .tabs,
+        .tab-room {
+          display: none;
+        }
+        .chips {
+          flex-wrap: wrap;
+          overflow: visible;
+          margin: 0;
+          padding: 0;
+        }
+        .chip {
+          max-width: 100%;
+        }
+        .list {
+          gap: 16px;
+          grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+        }
+        .message {
+          padding: 56px 24px;
+        }
+      }
+      /* The computer that takes the screenshots has no bold system font. */
+      .shot body {
+        font-family: "Liberation Sans", Arial, sans-serif;
+      }
+      .shot *,
+      .shot *::before {
+        animation: none !important;
+        transition: none !important;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          animation: none !important;
+          transition: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="review">
+      <select id="state" aria-label="Design state"></select>
+      <button id="lang" type="button"></button>
+      <button id="theme" type="button"></button>
+    </div>
+    <div id="app"></div>
+    <div id="live" class="sr" role="status"></div>
+
+    <script>
+      const TEXT = {
+        es: {
+          home: "Inicio",
+          users: "Usuarios",
+          settings: "Ajustes",
+          nav: "Navegación",
+          account: "Abrir mi cuenta",
+          title: "Productos",
+          categories: "Categorías",
+          all: "Todas",
+          box: "Caja",
+          unit: "Unidad",
+          count: (n) => `${n} ${n === 1 ? "producto" : "productos"}`,
+          noneTitle: "Todavía no hay productos",
+          noneAdmin: "Pronto podrás agregarlos desde aquí.",
+          noneHelper: "Pide a un administrador que los agregue.",
+          emptyTitle: "Esta categoría todavía no tiene productos",
+          empty: "Elige otra categoría o vuelve a ver todos los productos.",
+          offlineTitle: "Sin conexión",
+          offline:
+            "Algunas páginas no se abrirán hasta que vuelva el internet.",
+          errorTitle: "No pudimos abrir esta página",
+          error: "Revisa tu conexión e intenta otra vez.",
+          retry: "Intentar otra vez",
+          loading: "Cargando…",
+          back: "Volver",
+          standin:
+            "Esta página no es parte de este diseño. Vuelve para ver la misma categoría y el mismo lugar de la lista.",
+        },
+        en: {
+          home: "Home",
+          users: "Users",
+          settings: "Settings",
+          nav: "Navigation",
+          account: "Open my account",
+          title: "Products",
+          categories: "Categories",
+          all: "All",
+          box: "Box",
+          unit: "Unit",
+          count: (n) => `${n} ${n === 1 ? "product" : "products"}`,
+          noneTitle: "There are no products yet",
+          noneAdmin: "You'll be able to add them here soon.",
+          noneHelper: "Ask an admin to add them.",
+          emptyTitle: "This category has no products yet",
+          empty: "Pick another category or go back to every product.",
+          offlineTitle: "You're offline",
+          offline: "Some pages won't open until the internet is back.",
+          errorTitle: "We couldn't open this page",
+          error: "Check your connection and try again.",
+          retry: "Try again",
+          loading: "Loading…",
+          back: "Back",
+          standin:
+            "This page isn't part of this design. Go back to see the same category and the same place in the list.",
+        },
+      };
+
+      const STATES = {
+        admin: "List · Admin",
+        helper: "List · Helper",
+        loading: "Loading",
+        error: "Error",
+        offline: "Offline (read only)",
+        "empty-admin": "Empty catalog · Admin",
+        "empty-helper": "Empty catalog · Helper",
+        long: "Long names and big prices",
+        many: "500 products (scroll test)",
+      };
+
+      const CATEGORIES = [
+        "Abarrotes",
+        "Bebidas",
+        "Galletas y dulces",
+        "Lácteos",
+        "Limpieza",
+        "Cuidado personal",
+        "Mascotas",
+      ];
+      // The sample products of supabase/seed.sql:
+      // name, brand, category, box price, unit price (centavos), units per box.
+      const PRODUCTS = [
+        ["Coca-Cola 2 L", "Coca-Cola", 1, 7200, 1300, 6],
+        ["Cerveza Paceña Pilsener lata 440 ml", "Paceña", 1, 24000, 1120, 24],
+        ["Agua mineral Viscachani 2 L", "Viscachani", 1, 4200, 800, 6],
+        ["Néctar de durazno Pura Vida 2 L", "Pura Vida", 1, null, 1800, null],
+        ["Azúcar extrafina Guabirá 1 kg", "Guabirá", 0, null, 800, null],
+        ["Aceite Fino Clásico 900 ml", "Fino", 0, 26400, null, 12],
+        ["Harina de trigo Famosa 1 kg", "Famosa", 0, 9600, 1030, 10],
+        [
+          "Café Copacabana Tradicional 500 g",
+          "Copacabana",
+          0,
+          null,
+          6000,
+          null,
+        ],
+        ["Té con canela Windsor 20 sobres", "Windsor", 0, 9600, 900, 12],
+        [
+          "Huevos marrones grandes Sofía 30 unidades",
+          "Sofía",
+          0,
+          null,
+          3250,
+          null,
+        ],
+        ["Papa holandesa 1 kg", null, 0, null, 1900, null],
+        ["Cebolla roja 1 kg", null, 0, null, 1700, null],
+        ["Leche fresca natural PIL 946 ml", "PIL", 3, 8400, 750, 12],
+        ["Mantequilla con sal PIL 200 g", "PIL", 3, null, 2400, null],
+        ["Queso criollo San Germán 500 g", "San Germán", 3, null, 3970, null],
+        ["Yogurt de durazno Delizia 2 L", "Delizia", 3, null, 3300, null],
+        ["Wafer sabor chocolate Mabel's 107 g", "Mabel's", 2, 6000, 570, 12],
+        [
+          "Galletas Suprem Crackers La Suprema 220 g",
+          "La Suprema",
+          2,
+          7800,
+          700,
+          12,
+        ],
+        [
+          "Galletas Trigueñas con salvado La Suprema 1 kg, contiene 4 paquetes de 250 g cada uno",
+          "La Suprema",
+          2,
+          12000,
+          2600,
+          5,
+        ],
+        [
+          "Chocolate amargo intenso Para Ti 100 g",
+          "Para Ti",
+          2,
+          24000,
+          null,
+          10,
+        ],
+        ["Lavandina Bristar 3,8 L", "Bristar", 4, null, 2800, null],
+        ["Jabón Ola limón 220 g", "Ola", 4, 30000, 700, 48],
+        ["Lavavajillas Bristar limón 1050 ml", "Bristar", 4, 21600, 1900, 12],
+        [
+          "Papel higiénico Nacional Selecto 12 rollos",
+          "Nacional",
+          5,
+          null,
+          3200,
+          null,
+        ],
+        [
+          "Pañales Huggies Natural Care XXG, 2 paquetes de 38 unidades",
+          "Huggies",
+          5,
+          null,
+          19900,
+          null,
+        ],
+      ].map(([name, brand, category, box, unit, units]) => ({
+        name,
+        brand,
+        category: CATEGORIES[category],
+        box,
+        unit,
+        units,
+      }));
+      const LONG_CATEGORY =
+        "Artículos de limpieza para el hogar, la cocina y la lavandería";
+      // Made up only to push the layout: long texts and the biggest prices.
+      const LONG = [
+        {
+          name: "Aceite vegetal comestible para uso de restaurantes y pensiones, bidón grande con tapa de seguridad",
+          brand:
+            "Industrias Alimenticias y Distribuidora Familiar del Oriente Boliviano",
+          category: "Abarrotes",
+          box: 9999999,
+          unit: 1250000,
+          units: 144,
+        },
+        {
+          name: "Detergenteconcentradomultiusoextrafuerte 15 kg",
+          brand: null,
+          category: LONG_CATEGORY,
+          box: 125000,
+          unit: null,
+          units: null,
+        },
+      ];
+
+      const ICON = {
+        home: '<path d="M4 11l8-7 8 7v8a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H5.5A1.5 1.5 0 0 1 4 19z" />',
+        users:
+          '<circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.2a6.5 6.5 0 0 1 3.5 5.8" />',
+        settings:
+          '<path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.8" /><circle cx="8" cy="17" r="2.8" />',
+        alert:
+          '<circle cx="12" cy="12" r="9" /><path d="M12 7.5v5M12 16.2v.1" />',
+        offline:
+          '<path d="M3 3l18 18M5 12.5a10 10 0 0 1 5-2.7M14.5 10a10 10 0 0 1 4.5 2.5M8.5 16a5 5 0 0 1 7 0M12 19.5v.1M2 9a15 15 0 0 1 4.5-2.8M11 5a15 15 0 0 1 11 4" />',
+        box: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9" />',
+      };
+      const icon = (name, size = 24) =>
+        `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
+
+      const esc = (text) =>
+        text.replace(
+          /[&<>"]/g,
+          (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
+        );
+      const key = (text) =>
+        text
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .toLowerCase();
+      const byKey = (a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0);
+      const amount = new Intl.NumberFormat("es-BO", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+        useGrouping: true,
+      });
+      const price = (cents) => `Bs\u00a0${amount.format(cents / 100)}`;
+
+      // What is on screen. `page` is null on the list, or the page opened from it.
+      const view = {
+        state: "admin",
+        cat: null,
+        lang: "es",
+        theme: matchMedia("(prefers-color-scheme: dark)").matches
+          ? "dark"
+          : "light",
+        page: null,
+        scroll: 0,
+      };
+      const app = document.getElementById("app");
+      const t = () => TEXT[view.lang];
+      const isHelper = () => /helper/.test(view.state);
+
+      function catalog() {
+        let products = PRODUCTS;
+        if (view.state.startsWith("empty")) products = [];
+        if (view.state === "long") products = [...PRODUCTS, ...LONG];
+        if (view.state === "many")
+          products = Array.from({ length: 20 }, (_, i) =>
+            PRODUCTS.map((p) => ({ ...p, name: `${p.name} (${i + 1})` })),
+          ).flat();
+        const categories =
+          view.state === "long" ? [...CATEGORIES, LONG_CATEGORY] : CATEGORIES;
+        return {
+          products: [...products].sort((a, b) => byKey(a.name, b.name)),
+          categories: [...categories].sort(byKey),
+        };
+      }
+
+      const shown = (products) =>
+        view.cat ? products.filter((p) => p.category === view.cat) : products;
+
+      function chip(label, count, value) {
+        const on = value === view.cat;
+        return `<button type="button" class="chip" aria-pressed="${on}" data-cat="${esc(value ?? "")}"><span>${esc(label)}</span> <span class="n">${count}</span></button>`;
+      }
+
+      function row(p) {
+        const one = (cents, caption) =>
+          cents === null
+            ? ""
+            : `<span><b>${price(cents)}</b><small>${caption}</small></span>`;
+        const box = t().box + (p.units ? ` × ${p.units}` : "");
+        return `<li><a href="#" class="row glass still" data-open="${esc(p.name)}"><span class="what"><span class="name">${esc(p.name)}</span>${p.brand ? `<span class="brandname">${esc(p.brand)}</span>` : ""}</span><span class="prices">${one(p.box, box)}${one(p.unit, t().unit)}</span></a></li>`;
+      }
+
+      function message({ name, title, text, action = "", error = false }) {
+        return `<section class="message glass" ${error ? 'role="alert"' : ""}><span class="disc ${error ? "error" : ""}">${icon(name, 30)}</span><h2>${title}</h2><p class="muted">${text}</p>${action}</section>`;
+      }
+
+      function content() {
+        const s = t();
+        if (view.page)
+          return `<section class="message standin"><h2>${esc(view.page)}</h2><p class="muted">${s.standin}</p><button type="button" class="btn" data-back>${s.back}</button></section>`;
+        if (view.state === "loading")
+          return `<div role="status" aria-label="${s.loading}" style="display: grid; gap: 16px"><div class="chips">${'<span class="chip bone"></span>'.repeat(4)}</div><div class="list">${'<div class="row glass bone"></div>'.repeat(6)}</div></div>`;
+        if (view.state === "error")
+          return message({
+            name: "alert",
+            title: s.errorTitle,
+            text: s.error,
+            error: true,
+            action: `<button type="button" class="btn" data-retry>${s.retry}</button>`,
+          });
+        const { products, categories } = catalog();
+        if (!products.length)
+          return message({
+            name: "box",
+            title: s.noneTitle,
+            text: isHelper() ? s.noneHelper : s.noneAdmin,
+          });
+        const list = shown(products);
+        const count = (c) => products.filter((p) => p.category === c).length;
+        const offline =
+          view.state === "offline"
+            ? `<div class="banner" role="status">${icon("offline")}<div><strong>${s.offlineTitle}</strong>${s.offline}</div></div>`
+            : "";
+        return `${offline}<div class="chips" role="group" aria-label="${s.categories}">${chip(s.all, products.length, null)}${categories.map((c) => chip(c, count(c), c)).join("")}</div>${
+          list.length
+            ? `<ul class="list">${list.map(row).join("")}</ul>`
+            : message({
+                name: "box",
+                title: s.emptyTitle,
+                text: s.empty,
+                action: `<button type="button" class="btn" data-all>${s.all}</button>`,
+              })
+        }`;
+      }
+
+      function nav(size) {
+        const s = t();
+        return ["home", "users", "settings"]
+          .map((name) => {
+            const current =
+              name === "home" ? view.page === null : view.page === s[name];
+            return `<button type="button" data-nav="${name}" ${current ? 'aria-current="page"' : ""}>${icon(name, size)}<span>${s[name]}</span></button>`;
+          })
+          .join("");
+      }
+
+      function render() {
+        const s = t();
+        const root = document.documentElement;
+        root.lang = view.lang;
+        root.dataset.theme = view.theme;
+        document.getElementById("state").value = view.state;
+        document.getElementById("lang").textContent =
+          view.lang === "es" ? "English" : "Español";
+        document.getElementById("theme").textContent =
+          view.theme === "dark" ? "Light" : "Dark";
+        // The chip row keeps its place, then the picked chip moves into view.
+        const before = app.querySelector(".chips")?.scrollLeft ?? 0;
+        app.innerHTML = `<header class="top glass"><button type="button" class="brand" data-nav="home">LumaPrice</button>${isHelper() ? "" : `<nav aria-label="${s.nav}">${nav(20)}</nav>`}<button type="button" class="avatar" data-nav="account" aria-label="${s.account}">${isHelper() ? "L" : "A"}</button></header><main><h1 class="sr">${s.title}</h1>${content()}</main>${isHelper() ? "" : `<div class="tab-room"></div><nav class="tabs glass" aria-label="${s.nav}">${nav(24)}</nav>`}`;
+        const chips = app.querySelector(".chips[role=group]");
+        const picked = chips?.querySelector('[aria-pressed="true"]');
+        if (!picked) return;
+        chips.scrollLeft = before;
+        const calm =
+          root.classList.contains("shot") ||
+          matchMedia("(prefers-reduced-motion: reduce)").matches;
+        chips.scrollTo({
+          left:
+            picked.offsetLeft - (chips.clientWidth - picked.offsetWidth) / 2,
+          behavior: calm ? "instant" : "smooth",
+        });
+      }
+
+      function pick(cat) {
+        view.cat = cat;
+        render();
+        app
+          .querySelector('.chip[aria-pressed="true"]')
+          ?.focus({ preventScroll: true });
+        document.getElementById("live").textContent = t().count(
+          shown(catalog().products).length,
+        );
+      }
+
+      function open(page) {
+        if (view.page === null) {
+          view.scroll = scrollY;
+          history.pushState({ page }, "");
+        } else history.replaceState({ page }, "");
+        view.page = page;
+        render();
+        scrollTo(0, 0);
+      }
+
+      app.addEventListener("click", (event) => {
+        const el = event.target.closest("button, a");
+        if (!el) return;
+        event.preventDefault();
+        const { cat, open: product, nav: to } = el.dataset;
+        if (cat !== undefined) pick(cat || null);
+        else if (product) open(product);
+        else if ("all" in el.dataset) pick(null);
+        else if ("back" in el.dataset) history.back();
+        else if ("retry" in el.dataset) {
+          view.state = "loading";
+          render();
+          setTimeout(() => {
+            view.state = "admin";
+            render();
+          }, 900);
+        } else if (to === "home") {
+          if (view.page !== null) history.back();
+        } else if (to) open(t()[to]);
+      });
+
+      // Back from a page: the same chip and the same place in the list.
+      history.scrollRestoration = "manual";
+      addEventListener("popstate", (event) => {
+        view.page = event.state?.page ?? null;
+        render();
+        scrollTo(0, view.page === null ? view.scroll : 0);
+      });
+
+      const states = document.getElementById("state");
+      states.innerHTML = Object.entries(STATES)
+        .map(([value, label]) => `<option value="${value}">${label}</option>`)
+        .join("");
+      states.addEventListener("change", () => {
+        Object.assign(view, { state: states.value, cat: null, page: null });
+        render();
+        scrollTo(0, 0);
+      });
+      document.getElementById("lang").addEventListener("click", () => {
+        view.lang = view.lang === "es" ? "en" : "es";
+        render();
+      });
+      document.getElementById("theme").addEventListener("click", () => {
+        view.theme = view.theme === "dark" ? "light" : "dark";
+        render();
+      });
+
+      function fromAddress() {
+        const options = new URLSearchParams(location.hash.slice(1));
+        if (STATES[options.get("state")]) view.state = options.get("state");
+        if (TEXT[options.get("lang")]) view.lang = options.get("lang");
+        if (/^(light|dark)$/.test(options.get("theme")))
+          view.theme = options.get("theme");
+        view.cat = options.get("cat");
+        view.page = null;
+        document.documentElement.classList.toggle("shot", options.has("shot"));
+        render();
+      }
+      addEventListener("hashchange", fromAddress);
+      fromAddress();
+    </script>
+  </body>
+</html>
