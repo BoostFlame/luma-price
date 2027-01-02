@@ -4,6 +4,7 @@ import {
   ADMIN_STATE,
   expectNoSidewaysScroll,
   expectTitle,
+  openAccountMenu,
   visit,
 } from "./support/accounts";
 import {
@@ -560,4 +561,27 @@ test("the temporary product page shows the name, the coming soon note and Back i
     await expect(page).toHaveURL(home);
     await expect(entry(page, "Coca-Cola 2 L")).toBeVisible();
   }
+});
+
+test("Back after switching to English on a product opens the list in English", async ({
+  page,
+}) => {
+  await visit(page, "/");
+  await entry(page, "Coca-Cola 2 L").getByRole("link").click();
+  await expectTitle(page, "Coca-Cola 2 L");
+
+  const menu = await openAccountMenu(page);
+  await menu.getByText("English", { exact: true }).click();
+  await expect(page).toHaveURL(/\/en\/products\//);
+  // The menu opens again in the new language; close it to reach the page.
+  const account = page.getByRole("dialog", { name: "My account" });
+  await expect(account.getByRole("radio", { name: "English" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(account).toBeHidden();
+
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+
+  await expect(page).toHaveURL(/\/en$/);
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(entry(page, "Coca-Cola 2 L")).toBeVisible();
 });

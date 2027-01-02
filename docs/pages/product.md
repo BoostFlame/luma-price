@@ -28,7 +28,7 @@ Reads the product's `name` on the server, with the person's own login.
 
 ## Actions
 
-- **Back**: after opening the product from the list, returns to it with the same filters and place. Opened directly, it goes to Home.
+- **Back**: after opening the product from the list, returns to it with the same filters and place. Opened directly, it goes to Home. After switching language on this page, it opens Home in the new language.
 
 It needs a connection.
 
@@ -38,4 +38,4 @@ It needs a connection.
 
 ## Tests
 
-`e2e/catalog.spec.ts`: the name, the note and Back in both languages, coming back to the list, and a signed-out visit.
+`e2e/catalog.spec.ts`: the name, the note and Back in both languages, coming back to the list (also after switching language), and a signed-out visit. `src/components/catalog/back-to-list.test.tsx`: where Back goes.

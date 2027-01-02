@@ -1,20 +1,24 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
 import { useRouter } from "@/i18n/navigation";
-import { cameFromList } from "@/lib/catalog/list-view";
+import { canGoBack } from "@/lib/catalog/list-view";
 
-/** Goes back to the list as it was, or to the list when opened directly. */
+/**
+ * Goes back to the list as it was. Opens it instead when the product was opened
+ * directly or the language changed since.
+ */
 export function BackToList() {
   const t = useTranslations("Product");
   const router = useRouter();
+  const locale = useLocale();
 
   return (
     <Button
       type="button"
-      onClick={() => (cameFromList() ? router.back() : router.push("/"))}
+      onClick={() => (canGoBack(locale) ? router.back() : router.push("/"))}
     >
       {t("back")}
     </Button>
