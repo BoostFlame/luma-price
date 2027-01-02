@@ -4,7 +4,8 @@
   Colors, sizes and components follow docs/designs/design-system.md.
   Address options: #state=<name>&cat=<category>&lang=es|en&theme=light|dark&shot=1
   (shot hides the review bar), &cols=brand,category,updated,box,unit (what is
-  shown) and &panel=1 (opens the columns panel).
+  shown) and &panel=1 (opens the columns panel). &brand=<brand> picks a brand,
+  &brands=1 opens the brand list and &find=<text> types in its box.
 -->
 <html lang="es">
   <head>
@@ -483,6 +484,197 @@
         color: var(--foreground);
         border: 1.5px solid var(--border);
       }
+      /* Brand filter: one button on its own line under the chips, so it takes no
+         room from them and sits apart from the columns button. Squarer than a
+         chip, with an arrow, because it opens a list. */
+      .tools {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 12px;
+      }
+      .by-brand {
+        justify-self: start;
+        display: flex;
+        max-width: min(100%, 480px);
+        border-radius: 16px;
+        border: 1.5px solid var(--border);
+        background: var(--card);
+        color: var(--foreground);
+        font-size: 16px;
+        font-weight: 600;
+        line-height: 1.2;
+      }
+      .by-brand button {
+        min-width: 48px;
+        min-height: 48px;
+        border-radius: 14px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+      }
+      .by-brand [data-brands] {
+        min-width: 0;
+        padding: 6px 12px 6px 14px;
+        text-align: left;
+      }
+      /* A very long brand stops after two lines; the list shows it whole. */
+      .by-brand [data-brands] span {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
+        overflow-wrap: anywhere;
+      }
+      .by-brand:has([aria-expanded="true"]) {
+        background: var(--accent);
+        color: var(--accent-foreground);
+        border-color: var(--primary);
+      }
+      .by-brand.on {
+        background: var(--primary);
+        color: var(--primary-foreground);
+        border-color: var(--primary);
+        font-weight: 700;
+      }
+      .by-brand [data-clear-brand] {
+        flex: none;
+        position: relative;
+      }
+      .by-brand [data-clear-brand]::before {
+        content: "";
+        position: absolute;
+        inset: 12px auto 12px 0;
+        width: 1.5px;
+        background: currentcolor;
+        opacity: 0.5;
+      }
+
+      /* Brand list: a bottom sheet on a phone, a small menu from 768 px. It's as
+         tall as its brands need when it opens, then keeps that height while
+         typing, so nothing jumps. */
+      .brands[open] {
+        display: flex;
+        flex-direction: column;
+        max-height: min(85vh, 680px);
+        overflow: hidden;
+        padding-bottom: 0;
+      }
+      .brands .head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .brands .close {
+        width: 48px;
+        height: 48px;
+        margin-right: -10px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+      }
+      .brands .hint {
+        margin: 0 0 8px;
+        overflow-wrap: anywhere;
+      }
+      .find {
+        flex: none;
+        position: relative;
+        margin-bottom: 8px;
+      }
+      .find svg {
+        position: absolute;
+        left: 14px;
+        top: 15px;
+        color: var(--muted-foreground);
+        pointer-events: none;
+      }
+      .find input {
+        width: 100%;
+        height: 52px;
+        padding: 0 14px 0 46px;
+        border-radius: 16px;
+        border: 1.5px solid var(--muted-foreground);
+        background: var(--card);
+        color: var(--foreground);
+        font: inherit;
+        font-size: 16px;
+        appearance: none;
+      }
+      .find input::placeholder {
+        color: var(--muted-foreground);
+        opacity: 1;
+      }
+      .find input::-webkit-search-cancel-button {
+        display: none;
+      }
+      .brandlist {
+        flex: 1;
+        min-height: 0;
+        margin: 0 -8px;
+        padding: 0 0 calc(18px + env(safe-area-inset-bottom));
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        list-style: none;
+        position: relative;
+      }
+      .brandlist li + li {
+        border-top: 1px solid var(--border);
+      }
+      .brandlist button {
+        width: 100%;
+        min-height: 52px;
+        padding: 8px;
+        display: grid;
+        grid-template-columns: 24px minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 10px;
+        border-radius: 12px;
+        font-size: 16px;
+        font-weight: 600;
+        line-height: 1.25;
+        text-align: left;
+        overflow-wrap: anywhere;
+      }
+      .brandlist button:focus-visible {
+        outline-offset: -3px;
+      }
+      .brandlist button:hover,
+      .brandlist button[aria-pressed="true"] {
+        background: var(--accent);
+        color: var(--accent-foreground);
+      }
+      .brandlist button > svg {
+        grid-column: 1;
+      }
+      .brandlist button > span {
+        grid-column: 2;
+      }
+      .brandlist .n {
+        grid-column: 3;
+        color: var(--muted-foreground);
+        font-weight: 400;
+        font-variant-numeric: tabular-nums;
+      }
+      .brandlist button:is(:hover, [aria-pressed="true"]) .n {
+        color: inherit;
+      }
+      .brands .nobrand {
+        padding: 20px 8px;
+        text-align: center;
+        overflow-wrap: anywhere;
+      }
+      @media (min-width: 48rem) {
+        .brands[open] {
+          max-height: 440px;
+        }
+        .brands .head {
+          display: none;
+        }
+        .brandlist {
+          padding-bottom: 12px;
+        }
+      }
       @keyframes rise {
         from {
           transform: translateY(100%);
@@ -818,6 +1010,7 @@
       class="panel glass"
       aria-labelledby="panel-title"
     ></dialog>
+    <dialog id="brands" class="panel glass brands"></dialog>
     <div id="live" class="sr" role="status"></div>
 
     <script>
@@ -855,6 +1048,15 @@
           noneHelper: "Pide a un administrador que los agregue.",
           emptyTitle: "Esta categoría todavía no tiene productos",
           empty: "Elige otra categoría o vuelve a ver todos los productos.",
+          bothTitle: (brand, cat) => `No hay productos de ${brand} en ${cat}`,
+          both: "Prueba con otra marca u otra categoría, o quita los filtros.",
+          clear: "Quitar filtros",
+          clearBrand: (brand) => `Quitar la marca ${brand}`,
+          findBrand: "Buscar marca",
+          brandsIn: (cat) => `Solo marcas de ${cat}`,
+          noBrand: (text) => `Ninguna marca coincide con “${text}”`,
+          noBrands: "Esta categoría no tiene marcas",
+          close: "Cerrar",
           offlineTitle: "Sin conexión",
           offline:
             "Algunas páginas no se abrirán hasta que vuelva el internet.",
@@ -864,7 +1066,7 @@
           loading: "Cargando…",
           back: "Volver",
           standin:
-            "Esta página no es parte de este diseño. Vuelve para ver la misma categoría y el mismo lugar de la lista.",
+            "Esta página no es parte de este diseño. Vuelve para ver la misma categoría, la misma marca y el mismo lugar de la lista.",
         },
         en: {
           home: "Home",
@@ -899,6 +1101,15 @@
           noneHelper: "Ask an admin to add them.",
           emptyTitle: "This category has no products yet",
           empty: "Pick another category or go back to every product.",
+          bothTitle: (brand, cat) => `There are no ${brand} products in ${cat}`,
+          both: "Try another brand or category, or clear the filters.",
+          clear: "Clear filters",
+          clearBrand: (brand) => `Clear the brand ${brand}`,
+          findBrand: "Find a brand",
+          brandsIn: (cat) => `Only brands in ${cat}`,
+          noBrand: (text) => `No brand matches “${text}”`,
+          noBrands: "This category has no brands",
+          close: "Close",
           offlineTitle: "You're offline",
           offline: "Some pages won't open until the internet is back.",
           errorTitle: "We couldn't open this page",
@@ -907,7 +1118,7 @@
           loading: "Loading…",
           back: "Back",
           standin:
-            "This page isn't part of this design. Go back to see the same category and the same place in the list.",
+            "This page isn't part of this design. Go back to see the same category, the same brand and the same place in the list.",
         },
       };
 
@@ -920,6 +1131,7 @@
         "empty-admin": "Empty catalog · Admin",
         "empty-helper": "Empty catalog · Helper",
         long: "Long names and big prices",
+        mixed: "Same brand typed differently",
         many: "500 products (scroll test)",
       };
 
@@ -1044,7 +1256,27 @@
         },
       ];
 
+      // Made up to show one brand typed in several ways.
+      const MIXED = [
+        ["Yogurt bebible de frutilla 1 L", "Pil", "Lácteos", 1200],
+        ["Leche en polvo entera 800 g", "pil", "Abarrotes", 7800],
+        ["Jamón de pollo 200 g", "SOFIA", "Abarrotes", 1850],
+      ].map(([name, brand, category, unit]) => ({
+        name,
+        brand,
+        category,
+        box: null,
+        unit,
+        units: null,
+        updated: new Date(2026, 11, 20),
+      }));
+
       const ICON = {
+        tag: '<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h6.2l8 8a1.8 1.8 0 0 1 0 2.5l-5.2 5.2a1.8 1.8 0 0 1-2.5 0l-8-8zM8.5 8.5v.1" />',
+        down: '<path d="M6 9.5l6 6 6-6" />',
+        close: '<path d="M6 6l12 12M18 6L6 18" />',
+        check: '<path d="M5 12.5l4.5 4.5L19 7.5" />',
+        search: '<circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" />',
         home: '<path d="M4 11l8-7 8 7v8a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H5.5A1.5 1.5 0 0 1 4 19z" />',
         users:
           '<circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.2a6.5 6.5 0 0 1 3.5 5.8" />',
@@ -1122,6 +1354,7 @@
         cols: usual(),
         state: "admin",
         cat: null,
+        brand: null, // without capitals or accents: "sofia"
         lang: "es",
         theme: matchMedia("(prefers-color-scheme: dark)").matches
           ? "dark"
@@ -1131,6 +1364,7 @@
       };
       const app = document.getElementById("app");
       const panel = document.getElementById("panel");
+      const brands = document.getElementById("brands");
       const t = () => TEXT[view.lang];
       const isHelper = () => /helper/.test(view.state);
 
@@ -1138,6 +1372,7 @@
         let products = PRODUCTS;
         if (view.state.startsWith("empty")) products = [];
         if (view.state === "long") products = [...PRODUCTS, ...LONG];
+        if (view.state === "mixed") products = [...PRODUCTS, ...MIXED];
         if (view.state === "many")
           products = Array.from({ length: 20 }, (_, i) =>
             PRODUCTS.map((p) => ({ ...p, name: `${p.name} (${i + 1})` })),
@@ -1150,8 +1385,39 @@
         };
       }
 
-      const shown = (products) =>
+      const inCategory = (products) =>
         view.cat ? products.filter((p) => p.category === view.cat) : products;
+      const brandKey = (p) => (p.brand ? key(p.brand.trim()) : null);
+      const ofBrand = (products) =>
+        view.brand
+          ? products.filter((p) => brandKey(p) === view.brand)
+          : products;
+      const shown = (products) => ofBrand(inCategory(products));
+
+      // Each brand once, A to Z. Spellings that differ only in capitals or
+      // accents count together, under the one used most; if two are used
+      // equally, the one with more accents.
+      function brandsOf(products) {
+        const spellings = {};
+        for (const p of products) {
+          if (!p.brand) continue;
+          const names = (spellings[brandKey(p)] ??= {});
+          names[p.brand.trim()] = (names[p.brand.trim()] ?? 0) + 1;
+        }
+        const accents = (name) => name.normalize("NFD").length;
+        return Object.entries(spellings)
+          .map(([id, names]) => ({
+            id,
+            name: Object.keys(names).sort(
+              (a, b) => names[b] - names[a] || accents(b) - accents(a),
+            )[0],
+            count: Object.values(names).reduce((sum, n) => sum + n, 0),
+          }))
+          .sort((a, b) => byKey(a.name, b.name));
+      }
+      // The name comes from the whole catalog, so it's the same in every category.
+      const brandName = (id) =>
+        brandsOf(catalog().products).find((b) => b.id === id)?.name ?? "";
 
       function chip(label, count, value) {
         const on = value === view.cat;
@@ -1234,6 +1500,14 @@
         return `<button type="button" class="cols" data-columns aria-haspopup="dialog" aria-expanded="${panel.open}" aria-label="${label}${changed() ? `, ${s.changed}` : ""}">${icon("columns", 22)}${wide.matches ? `<span>${s.columns}</span>` : ""}${changed() ? '<span class="dot"></span>' : ""}</button>`;
       }
 
+      // The brand button, on its own line. With a brand picked it shows the
+      // name, and a second button clears it.
+      function brandButton() {
+        const s = t();
+        const name = view.brand && esc(brandName(view.brand));
+        return `<div class="by-brand ${name ? "on" : ""}"><button type="button" data-brands aria-haspopup="dialog" aria-expanded="${brands.open}">${icon("tag", 20)}<span>${s.brand}${name ? `: ${name}` : ""}</span>${name ? "" : icon("down", 20)}</button>${name ? `<button type="button" data-clear-brand aria-label="${s.clearBrand(name)}">${icon("close", 20)}</button>` : ""}</div>`;
+      }
+
       function message({ name, title, text, action = "", error = false }) {
         return `<section class="message glass" ${error ? 'role="alert"' : ""}><span class="disc ${error ? "error" : ""}">${icon(name, 30)}</span><h2>${title}</h2><p class="muted">${text}</p>${action}</section>`;
       }
@@ -1243,7 +1517,7 @@
         if (view.page)
           return `<section class="message standin"><h2>${esc(view.page)}</h2><p class="muted">${s.standin}</p><button type="button" class="btn" data-back>${s.back}</button></section>`;
         if (view.state === "loading")
-          return `<div role="status" aria-label="${s.loading}" style="display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px"><div class="filters"><div class="chips">${'<span class="chip bone"></span>'.repeat(4)}</div><span class="cols bone" style="width: ${wide.matches ? 136 : 48}px"></span></div>${wide.matches ? table(boneRow().repeat(8)) : `<div class="list">${'<div class="row glass bone"></div>'.repeat(6)}</div>`}</div>`;
+          return `<div role="status" aria-label="${s.loading}" style="display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px"><div class="tools"><div class="filters"><div class="chips">${'<span class="chip bone"></span>'.repeat(4)}</div><span class="cols bone" style="width: ${wide.matches ? 136 : 48}px"></span></div><span class="by-brand bone" style="width: 124px; height: 51px"></span></div>${wide.matches ? table(boneRow().repeat(8)) : `<div class="list">${'<div class="row glass bone"></div>'.repeat(6)}</div>`}</div>`;
         if (view.state === "error")
           return message({
             name: "alert",
@@ -1260,22 +1534,33 @@
             text: isHelper() ? s.noneHelper : s.noneAdmin,
           });
         const list = shown(products);
-        const count = (c) => products.filter((p) => p.category === c).length;
+        // With a brand picked, the chips count only its products.
+        const counted = ofBrand(products);
+        const count = (c) => counted.filter((p) => p.category === c).length;
+        const nothing = view.brand
+          ? {
+              title: s.bothTitle(
+                esc(brandName(view.brand)),
+                esc(view.cat ?? ""),
+              ),
+              text: s.both,
+              action: `<button type="button" class="btn" data-all>${s.clear}</button>`,
+            }
+          : {
+              title: s.emptyTitle,
+              text: s.empty,
+              action: `<button type="button" class="btn" data-all>${s.all}</button>`,
+            };
         const offline =
           view.state === "offline"
             ? `<div class="banner" role="status">${icon("offline")}<div><strong>${s.offlineTitle}</strong>${s.offline}</div></div>`
             : "";
-        return `${offline}<div class="filters"><div class="chips" role="group" aria-label="${s.categories}">${chip(s.all, products.length, null)}${categories.map((c) => chip(c, count(c), c)).join("")}</div>${columnsButton()}</div>${
+        return `${offline}<div class="tools"><div class="filters"><div class="chips" role="group" aria-label="${s.categories}">${chip(s.all, counted.length, null)}${categories.map((c) => chip(c, count(c), c)).join("")}</div>${columnsButton()}</div>${brandButton()}</div>${
           list.length
             ? wide.matches
               ? table(list.map(tableRow).join(""))
               : `<ul class="list">${list.map(row).join("")}</ul>`
-            : message({
-                name: "box",
-                title: s.emptyTitle,
-                text: s.empty,
-                action: `<button type="button" class="btn" data-all>${s.all}</button>`,
-              })
+            : message({ name: "box", ...nothing })
         }`;
       }
 
@@ -1317,12 +1602,11 @@
         });
       }
 
-      function pick(cat) {
-        view.cat = cat;
+      // `filters` is { cat }, { brand } or both; the one left out stays.
+      function pick(filters, focus = '.chip[aria-pressed="true"]') {
+        Object.assign(view, filters);
         render();
-        app
-          .querySelector('.chip[aria-pressed="true"]')
-          ?.focus({ preventScroll: true });
+        app.querySelector(focus)?.focus({ preventScroll: true });
         document.getElementById("live").textContent = t().count(
           shown(catalog().products).length,
         );
@@ -1351,28 +1635,104 @@
         if (focused) panel.querySelector(`[data-toggle="${focused}"]`).focus();
       }
 
-      function openPanel() {
-        fillPanel();
-        const button = app.querySelector("[data-columns]");
-        if (!button) return;
+      // A sheet on a phone; on bigger screens a menu under its button, lined up
+      // with the button's right side (columns) or left side (brand).
+      function openUnder(dialog, button) {
         if (wide.matches) {
           const place = button.getBoundingClientRect();
           const width = document.documentElement.clientWidth;
-          panel.style.inset = `${place.bottom + scrollY + 8}px ${width - place.right}px auto auto`;
-          panel.show();
+          const top = `${place.bottom + scrollY + 8}px`;
+          dialog.style.inset =
+            dialog === panel
+              ? `${top} ${width - place.right}px auto auto`
+              : `${top} auto auto ${place.left - 2}px`;
+          dialog.show();
         } else {
-          panel.style.inset = "";
+          dialog.style.inset = "";
           document.documentElement.style.overflow = "hidden";
-          panel.showModal();
+          dialog.showModal();
         }
         button.setAttribute("aria-expanded", "true");
       }
 
-      panel.addEventListener("close", () => {
-        document.documentElement.style.overflow = "";
+      function openPanel() {
+        fillPanel();
         const button = app.querySelector("[data-columns]");
-        button?.setAttribute("aria-expanded", "false");
-        button?.focus({ preventScroll: true });
+        if (button) openUnder(panel, button);
+      }
+
+      for (const [dialog, opener] of [
+        [panel, "[data-columns]"],
+        [brands, "[data-brands]"],
+      ])
+        dialog.addEventListener("close", () => {
+          document.documentElement.style.overflow = "";
+          const button = app.querySelector(opener);
+          button?.setAttribute("aria-expanded", "false");
+          button?.focus({ preventScroll: true });
+        });
+
+      // The brands that match what was typed, with "Todas" first until then.
+      function fillBrands(typed = "") {
+        const s = t();
+        const products = inCategory(catalog().products);
+        const names = Object.fromEntries(
+          brandsOf(catalog().products).map((b) => [b.id, b.name]),
+        );
+        const all = brandsOf(products).map((b) => ({ ...b, name: names[b.id] }));
+        const wanted = key(typed.trim());
+        const found = all.filter((b) => b.id.includes(wanted));
+        const item = (id, name, count) => {
+          const on = id === view.brand;
+          return `<li><button type="button" aria-pressed="${on}" data-brand="${esc(id ?? "")}">${on ? icon("check", 22) : ""}<span>${esc(name)}</span> <span class="n">${count}</span></button></li>`;
+        };
+        const note = !all.length
+          ? s.noBrands
+          : found.length
+            ? ""
+            : s.noBrand(esc(typed.trim()));
+        brands.querySelector(".brandlist").innerHTML =
+          (wanted ? "" : item(null, s.all, products.length)) +
+          found.map((b) => item(b.id, b.name, b.count)).join("") +
+          (note ? `<li class="nobrand muted" role="status">${note}</li>` : "");
+      }
+
+      function openBrands() {
+        const button = app.querySelector("[data-brands]");
+        if (!button) return;
+        const s = t();
+        // On a phone the keyboard stays away until the box is tapped.
+        const first = wide.matches ? "autofocus" : "";
+        brands.setAttribute("aria-label", s.brand);
+        brands.innerHTML = `<div class="grab"></div><div class="head"><h2 tabindex="-1" ${first ? "" : "autofocus"}>${s.brand}</h2><button type="button" class="close" data-close aria-label="${s.close}">${icon("close")}</button></div>${view.cat ? `<p class="hint">${s.brandsIn(esc(view.cat))}</p>` : ""}<div class="find">${icon("search", 22)}<input type="search" ${first} autocomplete="off" enterkeyhint="done" aria-label="${s.findBrand}" placeholder="${s.findBrand}" /></div><ul class="brandlist"></ul>`;
+        fillBrands();
+        brands.style.height = "";
+        openUnder(brands, button);
+        brands.style.height = `${brands.offsetHeight}px`;
+        const list = brands.querySelector(".brandlist");
+        const picked = list.querySelector('[aria-pressed="true"]');
+        if (picked)
+          list.scrollTop = picked.offsetTop - list.clientHeight / 2 + 26;
+      }
+
+      brands.addEventListener("input", (event) => {
+        fillBrands(event.target.value);
+        brands.querySelector(".brandlist").scrollTop = 0;
+      });
+      brands.addEventListener("click", (event) => {
+        const el = event.target.closest("button");
+        if (!el) {
+          const outside =
+            event.target === brands &&
+            !wide.matches &&
+            event.clientY < brands.getBoundingClientRect().top;
+          if (outside) brands.close();
+          return;
+        }
+        const { brand } = el.dataset;
+        brands.close();
+        if (brand !== undefined)
+          pick({ brand: brand || null }, "[data-brands]");
       });
 
       panel.addEventListener("click", (event) => {
@@ -1397,19 +1757,21 @@
         if ("reset" in el.dataset) panel.querySelector("[data-reset]").focus();
       });
 
-      // On a bigger screen, a tap outside only closes the panel.
+      // On a bigger screen, a tap outside only closes the open menu.
+      const opened = () => [panel, brands].find((dialog) => dialog.open);
       document.addEventListener(
         "click",
         (event) => {
-          if (!panel.open || panel.contains(event.target)) return;
+          const dialog = opened();
+          if (!dialog || dialog.contains(event.target)) return;
           event.preventDefault();
           event.stopPropagation();
-          panel.close();
+          dialog.close();
         },
         true,
       );
       document.addEventListener("keydown", (event) => {
-        if (event.key === "Escape" && panel.open && wide.matches) panel.close();
+        if (event.key === "Escape" && wide.matches) opened()?.close();
       });
 
       function open(page) {
@@ -1428,9 +1790,12 @@
         event.preventDefault();
         const { cat, open: product, nav: to } = el.dataset;
         if ("columns" in el.dataset) openPanel();
-        else if (cat !== undefined) pick(cat || null);
+        else if ("brands" in el.dataset) openBrands();
+        else if ("clearBrand" in el.dataset)
+          pick({ brand: null }, "[data-brands]");
+        else if (cat !== undefined) pick({ cat: cat || null });
         else if (product) open(product);
-        else if ("all" in el.dataset) pick(null);
+        else if ("all" in el.dataset) pick({ cat: null, brand: null });
         else if ("back" in el.dataset) history.back();
         else if ("retry" in el.dataset) {
           view.state = "loading";
@@ -1444,7 +1809,7 @@
         } else if (to) open(t()[to]);
       });
 
-      // Back from a page: the same chip and the same place in the list.
+      // Back from a page: the same chip, brand and place in the list.
       history.scrollRestoration = "manual";
       addEventListener("popstate", (event) => {
         view.page = event.state?.page ?? null;
@@ -1457,7 +1822,12 @@
         .map(([value, label]) => `<option value="${value}">${label}</option>`)
         .join("");
       states.addEventListener("change", () => {
-        Object.assign(view, { state: states.value, cat: null, page: null });
+        Object.assign(view, {
+          state: states.value,
+          cat: null,
+          brand: null,
+          page: null,
+        });
         render();
         scrollTo(0, 0);
       });
@@ -1477,6 +1847,7 @@
         if (/^(light|dark)$/.test(options.get("theme")))
           view.theme = options.get("theme");
         view.cat = options.get("cat");
+        view.brand = key(options.get("brand") ?? "") || null;
         view.page = null;
         document.documentElement.classList.toggle("shot", options.has("shot"));
         const asked = options.get("cols")?.split(",");
@@ -1484,12 +1855,17 @@
           view.cols = Object.keys(COLUMNS).filter((c) => asked.includes(c));
         else view.cols = options.has("shot") ? usual() : savedColumns();
         if (!has("box") && !has("unit")) view.cols.push("unit");
-        if (panel.open) panel.close();
+        opened()?.close();
         render();
         if (options.has("panel")) openPanel();
+        if (options.has("brands")) openBrands();
+        if (options.has("find")) {
+          brands.querySelector("input").value = options.get("find");
+          fillBrands(options.get("find"));
+        }
       }
       wide.addEventListener("change", () => {
-        if (panel.open) panel.close();
+        opened()?.close();
         render();
       });
       addEventListener("hashchange", fromAddress);
