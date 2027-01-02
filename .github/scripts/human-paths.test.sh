@@ -21,6 +21,7 @@ check 0 "src/proxy.ts" "$real" $'src/proxy.ts\r'
 check 0 "supabase/rollbacks/20261222120000_profiles_and_roles.sql" "$real" $'src/lib/money.ts\nsupabase/rollbacks/20261222120000_profiles_and_roles.sql'
 check 0 "src/lib/roles.ts" "$real" $'src/lib/roles.ts\nmessages/es.json'
 check 0 "scripts/first-admin.mjs" "$real" "scripts/first-admin.mjs"
+check 0 $'scripts/dev-database.mjs\nscripts/sample-data.mjs' "$real" $'scripts/dev-database.mjs\nscripts/sample-data.mjs'
 check 0 $'local-agents/merge.md\nlocal-agents/schemas/merge.json' "$real" $'src/lib/money.ts\nlocal-agents/merge.md\nlocal-agents/schemas/merge.json'
 # A folder pattern doesn't match a file that only starts with the same name.
 check 1 "" "$real" $'src/lib/supabase-helpers.ts\nsupabase/migrations-notes.md\nsupabase/rollbacks-notes.md\n.githubignore\nlocal-agents-notes.md\ndocs/workflow/local-agents.md'

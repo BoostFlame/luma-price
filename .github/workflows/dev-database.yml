@@ -1,0 +1,49 @@
+# Updates SpeedSix-Dev, the online test database behind PR previews, after every merge
+# to master: applies the new database changes, then loads the sample products. It never
+# touches production: only the Deploy workflow does.
+#
+# - It must never run on a pull request: this job holds the dev database's password.
+# - scripts/dev-database.mjs refuses any database that isn't SpeedSix-Dev. That script
+#   and scripts/sample-data.mjs are in .github/human-review-paths.txt, so they change
+#   only with the project owner's approval. Run no other code from the repo here, and
+#   never install the app's packages.
+# Doc: docs/operations/dev-database.md
+name: Dev database
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time: two runs must never change the database together.
+concurrency:
+  group: dev-database
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: Update SpeedSix-Dev
+    if: ${{ github.ref == 'refs/heads/master' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+      # Installs the exact Supabase CLI version in pnpm-lock.yaml.
+      - uses: supabase/setup-cli@v3
+      - name: Apply new database changes and load the samples
+        env:
+          SUPABASE_DEV_DB_URL: ${{ secrets.SUPABASE_DEV_DB_URL }}
+          # Only to check that the address above is SpeedSix-Dev and not production.
+          KEEPALIVE_DEV_URL: ${{ secrets.KEEPALIVE_DEV_URL }}
+          KEEPALIVE_PROD_URL: ${{ secrets.KEEPALIVE_PROD_URL }}
+          PGSSLMODE: require
+        run: node scripts/dev-database.mjs

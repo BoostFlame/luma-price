@@ -1,7 +1,7 @@
-// Prints the sample categories and products from supabase/seed.sql, for loading
-// by hand into SpeedSix-Dev: `node scripts/sample-data.mjs`. It only prints text
-// and never connects to a database. Never use its output in production. See
-// docs/operations/environments.md.
+// Takes only the sample categories and products out of supabase/seed.sql.
+// scripts/dev-database.mjs loads them into SpeedSix-Dev after every merge. Run
+// alone (`node scripts/sample-data.mjs`), it prints them and connects to nothing.
+// Never use its output in production. See docs/operations/dev-database.md.
 import { readFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
