@@ -299,6 +299,8 @@ Open tickets with the `ready` label, only when the project owner's account added
 
 An agent gets 3 tries for a step before the runner asks. If Docker, GitHub or the test database fails, the runner tries again after 5 minutes, 3 times at most.
 
+**If it stops with "RPC failed; HTTP 400"**, GitHub refused an upload. This happened with a design's screenshots: git sends anything over 1 MB as a stream, and GitHub didn't accept that. The runner now sends uploads of up to 50 MB in one piece. If you see the error again, look at how large the upload is.
+
 ### Where things are
 
 Everything is in the folder `.luma-agents` in the Mac's home folder, outside the project:
