@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { execFileSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import {
   mkdirSync,
   mkdtempSync,
@@ -7,8 +8,11 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { gunzipSync } from "node:zlib";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { Refused, Repo } from "./repo.ts";
@@ -101,6 +105,62 @@ it("pushes a new branch, and later only what comes on top", async () => {
   // Again after a crash: nothing to do.
   await repo.push(7, BRANCH, second, false);
   expect(remote("refs/heads/master")).toBe(base);
+});
+
+it("sends a large push in one piece, because GitHub refuses a streamed one", async () => {
+  // A small stand-in for GitHub over HTTP that, like GitHub, answers 400 to a streamed upload.
+  const origin = path.join(dir, "origin.git");
+  const server = createServer((request, response) => {
+    const chunks: Buffer[] = [];
+    request.on("data", (chunk: Buffer) => chunks.push(chunk));
+    request.on("end", () => {
+      const service = /git-(upload|receive)-pack/.exec(request.url ?? "")?.[0];
+      const streamed = request.headers["transfer-encoding"] === "chunked";
+      if (!service || (service === "git-receive-pack" && streamed)) {
+        response.writeHead(400).end();
+        return;
+      }
+      const serve = (args: string[], input?: Buffer) =>
+        execFileSync(
+          "git",
+          [service.slice("git-".length), "--stateless-rpc", ...args, origin],
+          { input, stdio: ["pipe", "pipe", "ignore"] },
+        );
+      const asked = request.method === "GET";
+      response.setHeader(
+        "content-type",
+        `application/x-${service}-${asked ? "advertisement" : "result"}`,
+      );
+      if (asked) {
+        const line = `# service=${service}\n`;
+        const size = (line.length + 4).toString(16).padStart(4, "0");
+        response.write(`${size}${line}0000`);
+        response.end(serve(["--advertise-refs"]));
+        return;
+      }
+      const body = Buffer.concat(chunks);
+      const zipped = request.headers["content-encoding"] === "gzip";
+      response.end(serve([], zipped ? gunzipSync(body) : body));
+    });
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  try {
+    const { port } = server.address() as AddressInfo;
+    // Random text doesn't compress, so this stays over git's own limit of 1 MB.
+    const head = commit("docs(#7): screenshots", {
+      "a.txt": randomBytes(1_500_000).toString("base64"),
+    });
+    await hand();
+    await new Repo(dir, `http://127.0.0.1:${port}/origin.git`, "gh").push(
+      7,
+      BRANCH,
+      head,
+      false,
+    );
+    expect(remote(`refs/heads/${BRANCH}`)).toBe(head);
+  } finally {
+    server.close();
+  }
 });
 
 it("never overwrites commits that are only on GitHub", async () => {
